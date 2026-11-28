@@ -840,13 +840,31 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         if (filtroConciliacionMov === 'conciliados' && !m.conciliado) return false;
         if (filtroConciliacionMov === 'pendientes' && m.conciliado) return false;
         if (busquedaMov.trim()) {
-          const q = busquedaMov.toLowerCase();
-          const coincide =
+          const q = busquedaMov.trim().toLowerCase();
+          const qImporte = q.replace(/,/g, '.').replace(/\s+/g, '');
+          const rIva = obtenerResumenIvaMovimiento(m);
+          const candidatosImporte = [
+            m.total,
+            m.base_imponible,
+            rIva.totalDocumento,
+            rIva.baseTotal,
+            rIva.totalDocumento.toFixed(2),
+            rIva.baseTotal.toFixed(2),
+            rIva.totalDocumento.toFixed(4),
+            rIva.baseTotal.toFixed(4)
+          ]
+            .filter((v) => v !== null && v !== undefined)
+            .map((v) => String(v).replace(/,/g, '.').toLowerCase());
+
+          const coincideTexto =
             String(m.concepto || '').toLowerCase().includes(q) ||
             String(m.tercero || '').toLowerCase().includes(q) ||
             String(m.numero_factura || '').toLowerCase().includes(q) ||
             String(m.categoria || '').toLowerCase().includes(q);
-          if (!coincide) return false;
+          const coincideImporte =
+            qImporte.length > 0 && candidatosImporte.some((imp) => imp.includes(qImporte));
+
+          if (!coincideTexto && !coincideImporte) return false;
         }
         return true;
       })
@@ -5631,10 +5649,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
                     <input
                       type="text"
-                      placeholder="Buscar por concepto, tercero o nº..."
+                      placeholder="Buscar por concepto, tercero, nº o importe..."
                       value={busquedaMov}
                       onChange={(e) => setBusquedaMov(e.target.value)}
-                      className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none w-52"
+                      className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none w-64"
                     />
 
                     <select
