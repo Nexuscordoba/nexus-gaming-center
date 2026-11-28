@@ -534,6 +534,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   });
   const [exportandoCsv, setExportandoCsv] = useState<boolean>(false);
   const [exportandoZip, setExportandoZip] = useState<boolean>(false);
+  const [modalMarcarPagado, setModalMarcarPagado] = useState<{
+    mov: any;
+    fechaPago: string;
+    metodoPago: string;
+    conciliado: boolean;
+    procesando: boolean;
+  } | null>(null);
 
   const [modalElaboracion, setModalElaboracion] = useState<{
     articuloDestinoId: string;
@@ -808,6 +815,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       beneficioOperativoNeto,
       previsionTrimestralIva
     };
+  }, [movimientosGenerales]);
+
+  const resumenPendientes = useMemo(() => {
+    let cantidad = 0;
+    let total = 0;
+    for (const mov of movimientosGenerales) {
+      if (!mov.pagado) {
+        cantidad++;
+        total = redondear4Decimales(total + obtenerResumenIvaMovimiento(mov).totalDocumento);
+      }
+    }
+    return { cantidad, total };
   }, [movimientosGenerales]);
 
   const movimientosFiltrados = useMemo(() => {
@@ -1735,6 +1754,69 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       );
     } catch (err: any) {
       notificar('Error al actualizar conciliación bancaria: ' + err.message, 'error');
+    }
+  };
+
+  const abrirModalMarcarPagado = (mov: any) => {
+    setModalMarcarPagado({
+      mov,
+      fechaPago: mov.fecha_conciliacion || new Date().toISOString().split('T')[0],
+      metodoPago: normalizarMetodoPagoMovimiento(mov.metodo_pago || 'TRANSFERENCIA'),
+      conciliado: true,
+      procesando: false
+    });
+  };
+
+  const confirmarMarcarPagado = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalMarcarPagado || modalMarcarPagado.procesando) return;
+
+    const fechaLimpia = modalMarcarPagado.fechaPago.trim();
+    const matchFecha = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fechaLimpia);
+    const anio = matchFecha ? Number(matchFecha[1]) : 0;
+    if (!matchFecha || anio < 2020 || anio > 2100) {
+      notificar('La fecha de pago debe tener un formato válido (año entre 2020 y 2100).', 'error');
+      return;
+    }
+
+    setModalMarcarPagado((prev) => (prev ? { ...prev, procesando: true } : null));
+    try {
+      const metodoNorm = normalizarMetodoPagoMovimiento(modalMarcarPagado.metodoPago);
+      const { data, error } = await supabase
+        .from('movimientos_generales')
+        .update({
+          pagado: true,
+          metodo_pago: metodoNorm,
+          conciliado: modalMarcarPagado.conciliado,
+          fecha_conciliacion: fechaLimpia
+        })
+        .eq('id', modalMarcarPagado.mov.id)
+        .select();
+
+      if (error) throw error;
+
+      const actualizado =
+        data && data.length > 0
+          ? data[0]
+          : {
+              ...modalMarcarPagado.mov,
+              pagado: true,
+              metodo_pago: metodoNorm,
+              conciliado: modalMarcarPagado.conciliado,
+              fecha_conciliacion: fechaLimpia
+            };
+
+      setMovimientosGenerales((prev) =>
+        prev.map((m) => (m.id === modalMarcarPagado.mov.id ? actualizado : m))
+      );
+      setModalMarcarPagado(null);
+      notificar(
+        `Movimiento marcado como pagado (${fechaLimpia}${modalMarcarPagado.conciliado ? ' · conciliado' : ''}).`,
+        'ok'
+      );
+    } catch (err: any) {
+      notificar('Error al marcar movimiento como pagado: ' + err.message, 'error');
+      setModalMarcarPagado((prev) => (prev ? { ...prev, procesando: false } : null));
     }
   };
 
@@ -4034,6 +4116,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 </table>
               </div>
             </div>
+
           </div>
         )}
 
@@ -4550,6 +4633,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 </div>
               </div>
             </div>
+
           </div>
         )}
 
@@ -4765,6 +4849,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 </table>
               </div>
             </div>
+
           </div>
         )}
 
@@ -5492,6 +5577,30 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFiltroEstadoMov((prev) => (prev === 'pendiente' ? 'TODOS' : 'pendiente'))
+                      }
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer border ${
+                        filtroEstadoMov === 'pendiente'
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg shadow-amber-500/20'
+                          : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/40'
+                      }`}
+                      title="Filtrar rápidamente los movimientos pendientes de pago o cobro"
+                    >
+                      <span>⏳ Pendientes de pago</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] ${
+                          filtroEstadoMov === 'pendiente'
+                            ? 'bg-slate-950/20 text-slate-950'
+                            : 'bg-amber-500/20 text-amber-200'
+                        }`}
+                      >
+                        {resumenPendientes.cantidad} · {resumenPendientes.total.toFixed(2)} €
+                      </span>
+                    </button>
+
                     <input
                       type="text"
                       placeholder="Buscar por concepto, tercero o nº..."
@@ -5587,8 +5696,12 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           return (
                             <tr
                               key={m.id}
-                              className={`hover:bg-slate-800/30 transition-colors ${
-                                editandoMovimiento?.id === m.id ? 'bg-cyan-950/30' : ''
+                              className={`transition-colors ${
+                                editandoMovimiento?.id === m.id
+                                  ? 'bg-cyan-950/30'
+                                  : !m.pagado
+                                  ? 'bg-amber-500/[0.06] hover:bg-amber-500/[0.11]'
+                                  : 'hover:bg-slate-800/30'
                               }`}
                             >
                               <td className="p-3 text-slate-300 font-mono text-[11px] whitespace-nowrap">
@@ -5712,6 +5825,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                               </td>
                               <td className="p-3 text-center">
                                 <div className="inline-flex items-center gap-1">
+                                  {!m.pagado && (
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirModalMarcarPagado(m)}
+                                      className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[10px] font-black transition-colors cursor-pointer whitespace-nowrap"
+                                      title="Marcar pagado y registrar fecha de pago"
+                                    >
+                                      ✓ Marcar pagado
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => iniciarEdicionMovimiento(m)}
@@ -5808,6 +5931,114 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 )}
               </div>
             </div>
+
+            {/* MODAL RÁPIDO: MARCAR COMO PAGADO / COBRADO */}
+            {modalMarcarPagado && (
+              <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                <form
+                  onSubmit={confirmarMarcarPagado}
+                  className="w-full max-w-md bg-[#0f172a] border border-emerald-500/40 rounded-3xl p-6 space-y-4 shadow-2xl"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <div>
+                      <h3 className="text-base font-black text-white">✓ Marcar como Pagado / Cobrado</h3>
+                      <p className="text-xs text-slate-400 mt-0.5 truncate max-w-xs">
+                        {modalMarcarPagado.mov.tercero} · {modalMarcarPagado.mov.concepto}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModalMarcarPagado(null)}
+                      className="text-slate-400 hover:text-white p-1 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 flex items-center justify-between text-xs">
+                    <span className="text-slate-400 font-bold">Importe del documento:</span>
+                    <span className="font-mono font-black text-emerald-300 text-sm">
+                      {formatearImporte4Dec(obtenerResumenIvaMovimiento(modalMarcarPagado.mov).totalDocumento)} €
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Fecha de Pago</label>
+                      <input
+                        type="date"
+                        required
+                        min="2020-01-01"
+                        max="2100-12-31"
+                        value={modalMarcarPagado.fechaPago}
+                        onChange={(e) =>
+                          setModalMarcarPagado((prev) =>
+                            prev ? { ...prev, fechaPago: e.target.value } : null
+                          )
+                        }
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Método de Pago</label>
+                      <select
+                        value={modalMarcarPagado.metodoPago}
+                        onChange={(e) =>
+                          setModalMarcarPagado((prev) =>
+                            prev ? { ...prev, metodoPago: e.target.value } : null
+                          )
+                        }
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
+                      >
+                        {METODOS_PAGO_MOV.map((mp) => (
+                          <option key={mp.value} value={mp.value}>
+                            {mp.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2.5 bg-slate-900/60 border border-slate-800 rounded-xl p-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={modalMarcarPagado.conciliado}
+                      onChange={(e) =>
+                        setModalMarcarPagado((prev) =>
+                          prev ? { ...prev, conciliado: e.target.checked } : null
+                        )
+                      }
+                      className="rounded border-slate-700 bg-slate-950 text-cyan-500"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-white block">
+                        Marcar como conciliado en banco
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">
+                        Guardará la fecha de pago en conciliación bancaria (`conciliado = true`)
+                      </span>
+                    </div>
+                  </label>
+
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setModalMarcarPagado(null)}
+                      className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={modalMarcarPagado.procesando}
+                      className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider cursor-pointer shadow-lg"
+                    >
+                      {modalMarcarPagado.procesando ? 'Guardando...' : '✓ Confirmar Pago'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
           </div>
         )}
 
