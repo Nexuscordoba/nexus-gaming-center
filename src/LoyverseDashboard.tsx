@@ -203,7 +203,7 @@ const formatearImporte4Dec = (valor: number): string => {
 const extraerRutaBucketFacturasGastos = (rawUrlOrPath: string): string => {
   const raw = String(rawUrlOrPath || '').trim();
   if (!raw) return '';
-  const match = /\/object\/(?:public|sign)\/[^/]+\/(.+?)(?:\?.*)?$/i.exec(raw);
+  const match = /\/object\/(?:public|sign|authenticated)\/[^/]+\/(.+?)(?:\?.*)?$/i.exec(raw);
   if (match && match[1]) {
     try {
       return decodeURIComponent(match[1]);
@@ -214,25 +214,16 @@ const extraerRutaBucketFacturasGastos = (rawUrlOrPath: string): string => {
   if (/^https?:\/\//i.test(raw)) {
     const idx = raw.toLowerCase().indexOf(`/${BUCKET_FACTURAS_GASTOS}/`);
     if (idx !== -1) {
-      return raw.slice(idx + BUCKET_FACTURAS_GASTOS.length + 2).split('?')[0];
+      const extracted = raw.slice(idx + BUCKET_FACTURAS_GASTOS.length + 2).split('?')[0];
+      try {
+        return decodeURIComponent(extracted);
+      } catch {
+        return extracted;
+      }
     }
     return '';
   }
   return raw.replace(/^\/+/, '');
-};
-
-const construirUrlPublicaFactura = (path: string, fallbackUrl?: string): string => {
-  if (path) {
-    const { data } = supabase.storage.from(BUCKET_FACTURAS_GASTOS).getPublicUrl(path);
-    if (data?.publicUrl) return data.publicUrl;
-  }
-  if (fallbackUrl) {
-    return fallbackUrl.replace(
-      /(\/storage\/v1\/object\/(?:public|sign)\/)([^/]+)(\/)/i,
-      `$1${BUCKET_FACTURAS_GASTOS}$3`
-    );
-  }
-  return '';
 };
 
 const obtenerAdjuntosMovimiento = (m: any): AdjuntoMovimiento[] => {
@@ -240,8 +231,8 @@ const obtenerAdjuntosMovimiento = (m: any): AdjuntoMovimiento[] => {
   const vistos = new Set<string>();
 
   const agregarItem = (nombreRaw: string, pathRaw: string, urlRaw: string) => {
-    const path = pathRaw || extraerRutaBucketFacturasGastos(urlRaw);
-    const url = construirUrlPublicaFactura(path, urlRaw);
+    const path = extraerRutaBucketFacturasGastos(pathRaw) || extraerRutaBucketFacturasGastos(urlRaw);
+    const url = path || String(urlRaw || '').trim();
     const clave = (path || url).toLowerCase();
     if (!clave || vistos.has(clave)) return;
     vistos.add(clave);
@@ -1513,11 +1504,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             .upload(ruta, archivo, { cacheControl: '3600', upsert: true });
 
           if (!uploadError) {
-            const urlPublica = construirUrlPublicaFactura(ruta);
             adjuntosFinales.push({
               nombre: archivo.name,
               path: ruta,
-              url: urlPublica || ruta
+              url: ruta
             });
           } else {
             erroresSubida++;
@@ -1870,6 +1860,51 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     }
   };
 
+  const abrirAdjuntoMovimiento = async (adj: AdjuntoMovimiento) => {
+    const storagePath = adj.path || extraerRutaBucketFacturasGastos(adj.url);
+    if (!storagePath) {
+      if (adj.url && /^https?:\/\//i.test(adj.url)) {
+        window.open(adj.url, '_blank', 'noopener,noreferrer');
+      } else {
+        notificar('No se encontró la ruta del documento adjunto.', 'error');
+      }
+      return;
+    }
+
+    const nuevaPestana = window.open('about:blank', '_blank');
+    if (nuevaPestana) {
+      try {
+        nuevaPestana.opener = null;
+      } catch {
+        // ignorar si el navegador restringe opener
+      }
+    }
+
+    try {
+      const { data, error } = await supabase.storage
+        .from(BUCKET_FACTURAS_GASTOS)
+        .createSignedUrl(storagePath, 3600);
+
+      if (error || !data?.signedUrl) {
+        if (nuevaPestana) nuevaPestana.close();
+        notificar(
+          `No se pudo abrir el documento en ${BUCKET_FACTURAS_GASTOS}: ${error?.message || 'URL firmada no disponible'}`,
+          'error'
+        );
+        return;
+      }
+
+      if (nuevaPestana) {
+        nuevaPestana.location.href = data.signedUrl;
+      } else {
+        window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err: any) {
+      if (nuevaPestana) nuevaPestana.close();
+      notificar('Error al generar enlace firmado del documento: ' + err.message, 'error');
+    }
+  };
+
   const exportarZipAdjuntos = async () => {
     if (!fechaDesdeExport || !fechaHastaExport || fechaDesdeExport > fechaHastaExport) {
       notificar('Selecciona un rango de fechas válido (Fecha desde ≤ Fecha hasta).', 'error');
@@ -1920,22 +1955,14 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       for (const { mov, adj, idx } of itemsDescarga) {
         let fileBlob: Blob | null = null;
+        const storagePath = adj.path || extraerRutaBucketFacturasGastos(adj.url);
 
-        if (adj.path) {
+        if (storagePath) {
           const { data: storageData, error: storageErr } = await supabase.storage
             .from(BUCKET_FACTURAS_GASTOS)
-            .download(adj.path);
+            .download(storagePath);
           if (!storageErr && storageData) {
             fileBlob = storageData;
-          }
-        }
-
-        if (!fileBlob && adj.url) {
-          try {
-            const resp = await fetch(adj.url);
-            if (resp.ok) fileBlob = await resp.blob();
-          } catch {
-            // ignorar y contabilizar como fallido
           }
         }
 
@@ -5381,16 +5408,15 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                               key={`${adj.path || adj.url}_${idx}`}
                               className="flex items-center justify-between gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[10px]"
                             >
-                              <a
-                                href={adj.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 font-bold truncate"
-                                title={adj.nombre}
+                              <button
+                                type="button"
+                                onClick={() => abrirAdjuntoMovimiento(adj)}
+                                className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 font-bold truncate cursor-pointer text-left"
+                                title={`Abrir ${adj.nombre} (URL firmada)`}
                               >
                                 <ExternalLink className="h-3 w-3 shrink-0" />
                                 <span className="truncate">{adj.nombre}</span>
-                              </a>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -5668,17 +5694,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 {adjuntosMov.length > 0 ? (
                                   <div className="inline-flex items-center justify-center gap-1 flex-wrap max-w-[140px]">
                                     {adjuntosMov.map((adj, idx) => (
-                                      <a
+                                      <button
                                         key={`${adj.path || adj.url}_${idx}`}
-                                        href={adj.url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:text-cyan-200 text-[10px] font-bold"
-                                        title={`Abrir ${adj.nombre} (bucket ${BUCKET_FACTURAS_GASTOS})`}
+                                        type="button"
+                                        onClick={() => abrirAdjuntoMovimiento(adj)}
+                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:text-cyan-200 text-[10px] font-bold cursor-pointer"
+                                        title={`Abrir ${adj.nombre} (bucket privado ${BUCKET_FACTURAS_GASTOS})`}
                                       >
                                         <ExternalLink className="h-3 w-3" />
                                         {adjuntosMov.length > 1 && <span>{idx + 1}</span>}
-                                      </a>
+                                      </button>
                                     ))}
                                   </div>
                                 ) : (
