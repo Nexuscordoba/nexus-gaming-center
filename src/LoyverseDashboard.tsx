@@ -534,6 +534,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   });
   const [exportandoCsv, setExportandoCsv] = useState<boolean>(false);
   const [exportandoZip, setExportandoZip] = useState<boolean>(false);
+  const [fechasConciliacionBorrador, setFechasConciliacionBorrador] = useState<Record<string, string>>({});
   const [modalMarcarPagado, setModalMarcarPagado] = useState<{
     mov: any;
     fechaPago: string;
@@ -1723,6 +1724,14 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const actualizarConciliacionMovimiento = async (movId: string, nuevaFecha: string | null) => {
     try {
       const fechaLimpia = nuevaFecha && nuevaFecha.trim() ? nuevaFecha.trim() : null;
+      if (fechaLimpia) {
+        const matchFecha = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fechaLimpia);
+        const anio = matchFecha ? Number(matchFecha[1]) : 0;
+        if (!matchFecha || anio < 2000 || anio > 2100) {
+          notificar('La fecha de conciliación debe tener un año válido (entre 2000 y 2100).', 'error');
+          return;
+        }
+      }
       const conciliado = Boolean(fechaLimpia);
 
       const { data, error } = await supabase
@@ -1735,6 +1744,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         .select();
 
       if (error) throw error;
+
+      setFechasConciliacionBorrador((prev) => {
+        if (!(movId in prev)) return prev;
+        const next = { ...prev };
+        delete next[movId];
+        return next;
+      });
 
       if (data && data.length > 0) {
         setMovimientosGenerales((prev) => prev.map((m) => (m.id === movId ? data[0] : m)));
@@ -1755,6 +1771,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     } catch (err: any) {
       notificar('Error al actualizar conciliación bancaria: ' + err.message, 'error');
     }
+  };
+
+  const confirmarFechaConciliacionInline = (movId: string) => {
+    const fecha = (fechasConciliacionBorrador[movId] || '').trim();
+    if (!fecha) return;
+    const matchFecha = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
+    const anio = matchFecha ? Number(matchFecha[1]) : 0;
+    if (!matchFecha || anio < 2000 || anio > 2100) {
+      notificar('Introduce una fecha válida con año entre 2000 y 2100.', 'error');
+      return;
+    }
+    actualizarConciliacionMovimiento(movId, fecha);
   };
 
   const abrirModalMarcarPagado = (mov: any) => {
@@ -5783,13 +5811,36 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                   <div className="inline-flex items-center gap-1">
                                     <input
                                       type="date"
-                                      value=""
+                                      min="2000-01-01"
+                                      max="2100-12-31"
+                                      value={fechasConciliacionBorrador[m.id] ?? ''}
                                       onChange={(e) => {
-                                        if (e.target.value) actualizarConciliacionMovimiento(m.id, e.target.value);
+                                        const val = e.target.value;
+                                        setFechasConciliacionBorrador((prev) => ({
+                                          ...prev,
+                                          [m.id]: val
+                                        }));
+                                      }}
+                                      onBlur={() => confirmarFechaConciliacionInline(m.id)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          confirmarFechaConciliacionInline(m.id);
+                                        }
                                       }}
                                       className="bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-0.5 text-[10px] text-slate-300 w-28 cursor-pointer"
-                                      title="Asignar fecha de conciliación bancaria"
+                                      title="Escribe o selecciona la fecha y pulsa Enter, ✓ o sal del campo para guardar"
                                     />
+                                    {fechasConciliacionBorrador[m.id] && (
+                                      <button
+                                        type="button"
+                                        onClick={() => confirmarFechaConciliacionInline(m.id)}
+                                        className="px-1.5 py-0.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 text-[10px] font-black cursor-pointer"
+                                        title="Confirmar fecha"
+                                      >
+                                        ✓
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() =>
