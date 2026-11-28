@@ -1,5 +1,6 @@
 // src/LoyverseDashboard.tsx
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import JSZip from 'jszip';
 import { supabase } from './supabase';
 import HistorialCajas from './HistorialCajas';
 import GuisosAdminPanel from './GuisosAdminPanel';
@@ -22,7 +23,11 @@ import {
   ExternalLink,
   RefreshCw,
   X,
-  FileSpreadsheet
+  FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight,
+  Paperclip,
+  FolderArchive
 } from 'lucide-react';
 import { imprimirInformeInspeccionLaboral } from './InspectionReportPrint';
 import {
@@ -174,6 +179,102 @@ const normalizarMetodoPagoMovimiento = (metodo: string): string => {
 
 type ClaveTramoIva = '0' | '4' | '10' | '21';
 
+const BUCKET_FACTURAS_GASTOS = 'facturas_gastos';
+
+interface AdjuntoMovimiento {
+  nombre: string;
+  path: string;
+  url: string;
+}
+
+const redondear4Decimales = (valor: number): number => {
+  if (!Number.isFinite(valor)) return 0;
+  return Math.round((valor + Number.EPSILON) * 10000) / 10000;
+};
+
+const formatearImporte4Dec = (valor: number): string => {
+  const num = redondear4Decimales(Number(valor || 0));
+  return num.toLocaleString('es-ES', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4
+  });
+};
+
+const extraerRutaBucketFacturasGastos = (rawUrlOrPath: string): string => {
+  const raw = String(rawUrlOrPath || '').trim();
+  if (!raw) return '';
+  const match = /\/object\/(?:public|sign)\/[^/]+\/(.+?)(?:\?.*)?$/i.exec(raw);
+  if (match && match[1]) {
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return match[1];
+    }
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    const idx = raw.toLowerCase().indexOf(`/${BUCKET_FACTURAS_GASTOS}/`);
+    if (idx !== -1) {
+      return raw.slice(idx + BUCKET_FACTURAS_GASTOS.length + 2).split('?')[0];
+    }
+    return '';
+  }
+  return raw.replace(/^\/+/, '');
+};
+
+const construirUrlPublicaFactura = (path: string, fallbackUrl?: string): string => {
+  if (path) {
+    const { data } = supabase.storage.from(BUCKET_FACTURAS_GASTOS).getPublicUrl(path);
+    if (data?.publicUrl) return data.publicUrl;
+  }
+  if (fallbackUrl) {
+    return fallbackUrl.replace(
+      /(\/storage\/v1\/object\/(?:public|sign)\/)([^/]+)(\/)/i,
+      `$1${BUCKET_FACTURAS_GASTOS}$3`
+    );
+  }
+  return '';
+};
+
+const obtenerAdjuntosMovimiento = (m: any): AdjuntoMovimiento[] => {
+  const resultado: AdjuntoMovimiento[] = [];
+  const vistos = new Set<string>();
+
+  const agregarItem = (nombreRaw: string, pathRaw: string, urlRaw: string) => {
+    const path = pathRaw || extraerRutaBucketFacturasGastos(urlRaw);
+    const url = construirUrlPublicaFactura(path, urlRaw);
+    const clave = (path || url).toLowerCase();
+    if (!clave || vistos.has(clave)) return;
+    vistos.add(clave);
+    const nombreFallback = (path || url).split('/').pop()?.split('?')[0] || 'Documento';
+    resultado.push({
+      nombre: (nombreRaw || nombreFallback).trim(),
+      path,
+      url
+    });
+  };
+
+  if (Array.isArray(m?.adjuntos)) {
+    for (const item of m.adjuntos) {
+      if (!item) continue;
+      if (typeof item === 'string') {
+        agregarItem('', '', item);
+      } else if (typeof item === 'object') {
+        agregarItem(
+          String(item.nombre || item.name || ''),
+          String(item.path || ''),
+          String(item.url || item.publicUrl || '')
+        );
+      }
+    }
+  }
+
+  if (m?.adjunto_url && typeof m.adjunto_url === 'string') {
+    agregarItem('', '', m.adjunto_url);
+  }
+
+  return resultado;
+};
+
 const TRAMOS_IVA_VACIOS = (): Record<ClaveTramoIva, { base: string; total: string }> => ({
   '0': { base: '', total: '' },
   '4': { base: '', total: '' },
@@ -206,28 +307,28 @@ const obtenerResumenIvaMovimiento = (m: any) => {
   // Siempre sumar las cuotas reales por tramo (iva_4 + iva_10 + iva_21) cuando exista desglose;
   // usar cuota_iva únicamente como respaldo en registros antiguos sin desglose por tramos.
   if (tieneDesgloseTramos) {
-    const baseTotal = redondearMoneda(b0 + b4 + b10 + b21);
-    const cuotaIvaTotal = redondearMoneda(i4 + i10 + i21);
-    const totalDocumento = redondearMoneda(baseTotal + cuotaIvaTotal);
+    const baseTotal = redondear4Decimales(b0 + b4 + b10 + b21);
+    const cuotaIvaTotal = redondear4Decimales(i4 + i10 + i21);
+    const totalDocumento = redondear4Decimales(baseTotal + cuotaIvaTotal);
     return {
       esMultiIva,
       baseTotal,
       cuotaIvaTotal,
       totalDocumento,
-      tramos: tramosRaw.map((t) => ({ ...t, total: redondearMoneda(t.base + t.cuota) }))
+      tramos: tramosRaw.map((t) => ({ ...t, total: redondear4Decimales(t.base + t.cuota) }))
     };
   }
 
-  const baseTotal = Number(m?.base_imponible || 0);
+  const baseTotal = redondear4Decimales(Number(m?.base_imponible || 0));
   const tipoIva = Number(m?.tipo_iva || 0);
   const cuotaIvaTotal =
     m?.cuota_iva !== undefined && m?.cuota_iva !== null
-      ? Number(m.cuota_iva)
-      : redondearMoneda(baseTotal * (tipoIva / 100));
+      ? redondear4Decimales(Number(m.cuota_iva))
+      : redondear4Decimales(baseTotal * (tipoIva / 100));
   const totalDocumento =
     m?.total !== undefined && m?.total !== null
-      ? Number(m.total)
-      : redondearMoneda(baseTotal + cuotaIvaTotal);
+      ? redondear4Decimales(Number(m.total))
+      : redondear4Decimales(baseTotal + cuotaIvaTotal);
 
   return {
     esMultiIva: false,
@@ -419,10 +520,29 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [movMetodoPago, setMovMetodoPago] = useState<string>('TRANSFERENCIA');
   const [movPagado, setMovPagado] = useState<boolean>(true);
   const [movFechaConciliacion, setMovFechaConciliacion] = useState<string>('');
-  const [movArchivo, setMovArchivo] = useState<File | null>(null);
+  const [movArchivosNuevos, setMovArchivosNuevos] = useState<File[]>([]);
+  const [movAdjuntosExistentes, setMovAdjuntosExistentes] = useState<AdjuntoMovimiento[]>([]);
   const [editandoMovimiento, setEditandoMovimiento] = useState<any | null>(null);
   const [guardandoMovimiento, setGuardandoMovimiento] = useState<boolean>(false);
   const [sincronizandoCierres, setSincronizandoCierres] = useState<boolean>(false);
+  const [paginaMovimientos, setPaginaMovimientos] = useState<number>(1);
+  const [registrosPorPaginaMov, setRegistrosPorPaginaMov] = useState<number>(25);
+  const [anioTrimestreExport, setAnioTrimestreExport] = useState<number>(() => new Date().getFullYear());
+  const [fechaDesdeExport, setFechaDesdeExport] = useState<string>(() => {
+    const hoy = new Date();
+    const q = Math.floor(hoy.getMonth() / 3);
+    const mesInicio = String(q * 3 + 1).padStart(2, '0');
+    return `${hoy.getFullYear()}-${mesInicio}-01`;
+  });
+  const [fechaHastaExport, setFechaHastaExport] = useState<string>(() => {
+    const hoy = new Date();
+    const q = Math.floor(hoy.getMonth() / 3);
+    const mesFin = q * 3 + 3;
+    const ultimoDia = new Date(hoy.getFullYear(), mesFin, 0).getDate();
+    return `${hoy.getFullYear()}-${String(mesFin).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`;
+  });
+  const [exportandoCsv, setExportandoCsv] = useState<boolean>(false);
+  const [exportandoZip, setExportandoZip] = useState<boolean>(false);
 
   const [modalElaboracion, setModalElaboracion] = useState<{
     articuloDestinoId: string;
@@ -674,18 +794,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       const { baseTotal: b, cuotaIvaTotal: iva, totalDocumento: tot } = obtenerResumenIvaMovimiento(mov);
 
       if (mov.tipo === 'INGRESO') {
-        baseIngresos = redondearMoneda(baseIngresos + b);
-        cuotaIvaIngresos = redondearMoneda(cuotaIvaIngresos + iva);
-        totalIngresos = redondearMoneda(totalIngresos + tot);
+        baseIngresos = redondear4Decimales(baseIngresos + b);
+        cuotaIvaIngresos = redondear4Decimales(cuotaIvaIngresos + iva);
+        totalIngresos = redondear4Decimales(totalIngresos + tot);
       } else {
-        baseGastos = redondearMoneda(baseGastos + b);
-        cuotaIvaGastos = redondearMoneda(cuotaIvaGastos + iva);
-        totalGastos = redondearMoneda(totalGastos + tot);
+        baseGastos = redondear4Decimales(baseGastos + b);
+        cuotaIvaGastos = redondear4Decimales(cuotaIvaGastos + iva);
+        totalGastos = redondear4Decimales(totalGastos + tot);
       }
     }
 
-    const beneficioOperativoNeto = redondearMoneda(baseIngresos - baseGastos);
-    const previsionTrimestralIva = redondearMoneda(cuotaIvaIngresos - cuotaIvaGastos);
+    const beneficioOperativoNeto = redondear4Decimales(baseIngresos - baseGastos);
+    const previsionTrimestralIva = redondear4Decimales(cuotaIvaIngresos - cuotaIvaGastos);
 
     return {
       baseIngresos,
@@ -698,6 +818,59 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       previsionTrimestralIva
     };
   }, [movimientosGenerales]);
+
+  const movimientosFiltrados = useMemo(() => {
+    return movimientosGenerales
+      .filter((m) => {
+        if (filtroTipoMov !== 'TODOS' && m.tipo !== filtroTipoMov) return false;
+        if (filtroCategoriaMov !== 'TODAS' && m.categoria !== filtroCategoriaMov) return false;
+        if (filtroEstadoMov === 'pagado' && !m.pagado) return false;
+        if (filtroEstadoMov === 'pendiente' && m.pagado) return false;
+        if (filtroConciliacionMov === 'conciliados' && !m.conciliado) return false;
+        if (filtroConciliacionMov === 'pendientes' && m.conciliado) return false;
+        if (busquedaMov.trim()) {
+          const q = busquedaMov.toLowerCase();
+          const coincide =
+            String(m.concepto || '').toLowerCase().includes(q) ||
+            String(m.tercero || '').toLowerCase().includes(q) ||
+            String(m.numero_factura || '').toLowerCase().includes(q) ||
+            String(m.categoria || '').toLowerCase().includes(q);
+          if (!coincide) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const cmpFecha = String(b.fecha || '').localeCompare(String(a.fecha || ''));
+        if (cmpFecha !== 0) return cmpFecha;
+        return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+      });
+  }, [
+    movimientosGenerales,
+    filtroTipoMov,
+    filtroCategoriaMov,
+    filtroEstadoMov,
+    filtroConciliacionMov,
+    busquedaMov
+  ]);
+
+  const totalPaginasMov = Math.max(1, Math.ceil(movimientosFiltrados.length / registrosPorPaginaMov));
+  const paginaMovSegura = Math.min(Math.max(1, paginaMovimientos), totalPaginasMov);
+  const movimientosPaginados = useMemo(() => {
+    const inicio = (paginaMovSegura - 1) * registrosPorPaginaMov;
+    return movimientosFiltrados.slice(inicio, inicio + registrosPorPaginaMov);
+  }, [movimientosFiltrados, paginaMovSegura, registrosPorPaginaMov]);
+
+  useEffect(() => {
+    setPaginaMovimientos(1);
+  }, [
+    mesGastos,
+    filtroTipoMov,
+    filtroCategoriaMov,
+    filtroEstadoMov,
+    filtroConciliacionMov,
+    busquedaMov,
+    registrosPorPaginaMov
+  ]);
 
   const etiquetaPeriodoMov = useMemo(() => {
     if (mesGastos === 'TODOS' || !mesGastos.includes('-')) return null;
@@ -1112,16 +1285,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     if (modo === 'inverso' || campo === 'total') {
       setMovTotal(valorStr);
       const factor = 1 + tipoIva / 100;
-      const baseCalc = redondearMoneda(val / factor);
-      const cuotaCalc = redondearMoneda(val - baseCalc);
-      setMovBase(baseCalc > 0 ? baseCalc.toFixed(2) : '');
-      setMovCuotaIva(cuotaCalc > 0 ? cuotaCalc.toFixed(2) : '');
+      const baseCalc = redondear4Decimales(val / factor);
+      const cuotaCalc = redondear4Decimales(val - baseCalc);
+      setMovBase(baseCalc > 0 ? baseCalc.toFixed(4) : '');
+      setMovCuotaIva(cuotaCalc > 0 ? cuotaCalc.toFixed(4) : '');
     } else {
       setMovBase(valorStr);
-      const cuotaCalc = redondearMoneda(val * (tipoIva / 100));
-      const totalCalc = redondearMoneda(val + cuotaCalc);
-      setMovCuotaIva(cuotaCalc > 0 ? cuotaCalc.toFixed(2) : '');
-      setMovTotal(totalCalc > 0 ? totalCalc.toFixed(2) : '');
+      const cuotaCalc = redondear4Decimales(val * (tipoIva / 100));
+      const totalCalc = redondear4Decimales(val + cuotaCalc);
+      setMovCuotaIva(cuotaCalc > 0 ? cuotaCalc.toFixed(4) : '');
+      setMovTotal(totalCalc > 0 ? totalCalc.toFixed(4) : '');
     }
   };
 
@@ -1136,21 +1309,21 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
     setMovTramosIva((prev) => {
       if (campo === 'total') {
-        const baseCalc = redondearMoneda(val / factor);
+        const baseCalc = redondear4Decimales(val / factor);
         return {
           ...prev,
           [tramo]: {
-            base: val > 0 ? baseCalc.toFixed(2) : '',
+            base: val > 0 ? baseCalc.toFixed(4) : '',
             total: valorStr
           }
         };
       }
-      const totalCalc = redondearMoneda(val * factor);
+      const totalCalc = redondear4Decimales(val * factor);
       return {
         ...prev,
         [tramo]: {
           base: valorStr,
-          total: val > 0 ? totalCalc.toFixed(2) : ''
+          total: val > 0 ? totalCalc.toFixed(4) : ''
         }
       };
     });
@@ -1171,7 +1344,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setMovMetodoPago('TRANSFERENCIA');
     setMovPagado(true);
     setMovFechaConciliacion('');
-    setMovArchivo(null);
+    setMovArchivosNuevos([]);
+    setMovAdjuntosExistentes([]);
     setEditandoMovimiento(null);
   };
 
@@ -1186,7 +1360,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setMovMetodoPago(normalizarMetodoPagoMovimiento(mov.metodo_pago || 'TRANSFERENCIA'));
     setMovPagado(Boolean(mov.pagado));
     setMovFechaConciliacion(mov.fecha_conciliacion || '');
-    setMovArchivo(null);
+    setMovArchivosNuevos([]);
+    setMovAdjuntosExistentes(obtenerAdjuntosMovimiento(mov));
 
     const resumenIva = obtenerResumenIvaMovimiento(mov);
     if (resumenIva.esMultiIva) {
@@ -1194,11 +1369,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       const nuevosTramos = TRAMOS_IVA_VACIOS();
       (['0', '4', '10', '21'] as ClaveTramoIva[]).forEach((clave) => {
         const b = Number(mov[`base_${clave}`] || 0);
-        const cuota = clave === '0' ? 0 : Number(mov[`iva_${clave}`] || redondearMoneda(b * (Number(clave) / 100)));
+        const cuota = clave === '0' ? 0 : Number(mov[`iva_${clave}`] || redondear4Decimales(b * (Number(clave) / 100)));
         if (b > 0) {
           nuevosTramos[clave] = {
-            base: b.toFixed(2),
-            total: redondearMoneda(b + cuota).toFixed(2)
+            base: redondear4Decimales(b).toFixed(4),
+            total: redondear4Decimales(b + cuota).toFixed(4)
           };
         }
       });
@@ -1211,9 +1386,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       setMovTramosIva(TRAMOS_IVA_VACIOS());
       const tasa = Number(mov.tipo_iva ?? 21);
       setMovTipoIva(tasa);
-      setMovBase(resumenIva.baseTotal > 0 ? resumenIva.baseTotal.toFixed(2) : '');
-      setMovCuotaIva(resumenIva.cuotaIvaTotal > 0 ? resumenIva.cuotaIvaTotal.toFixed(2) : '');
-      setMovTotal(resumenIva.totalDocumento > 0 ? resumenIva.totalDocumento.toFixed(2) : '');
+      setMovBase(resumenIva.baseTotal > 0 ? resumenIva.baseTotal.toFixed(4) : '');
+      setMovCuotaIva(resumenIva.cuotaIvaTotal > 0 ? resumenIva.cuotaIvaTotal.toFixed(4) : '');
+      setMovTotal(resumenIva.totalDocumento > 0 ? resumenIva.totalDocumento.toFixed(4) : '');
     }
 
     document.getElementById('form-movimiento-general')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1241,7 +1416,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       }
     }
 
-    // Calcular importes según modo simple o multi-IVA
+    // Calcular importes según modo simple o multi-IVA a 4 decimales
     let baseVal = 0;
     let tipoIvaPrincipal = movTipoIva;
     let b0 = 0;
@@ -1254,18 +1429,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     let desgloseJson: any = null;
 
     if (movMultiIva) {
-      b0 = redondearMoneda(parseFloat(movTramosIva['0'].base) || 0);
-      b4 = redondearMoneda(parseFloat(movTramosIva['4'].base) || 0);
-      b10 = redondearMoneda(parseFloat(movTramosIva['10'].base) || 0);
-      b21 = redondearMoneda(parseFloat(movTramosIva['21'].base) || 0);
+      b0 = redondear4Decimales(parseFloat(movTramosIva['0'].base) || 0);
+      b4 = redondear4Decimales(parseFloat(movTramosIva['4'].base) || 0);
+      b10 = redondear4Decimales(parseFloat(movTramosIva['10'].base) || 0);
+      b21 = redondear4Decimales(parseFloat(movTramosIva['21'].base) || 0);
 
-      i4 = redondearMoneda(b4 * 0.04);
-      i10 = redondearMoneda(b10 * 0.1);
-      i21 = redondearMoneda(b21 * 0.21);
+      i4 = redondear4Decimales(b4 * 0.04);
+      i10 = redondear4Decimales(b10 * 0.1);
+      i21 = redondear4Decimales(b21 * 0.21);
 
-      baseVal = redondearMoneda(b0 + b4 + b10 + b21);
-      const cuotaTotal = redondearMoneda(i4 + i10 + i21);
-      const totalGeneral = redondearMoneda(baseVal + cuotaTotal);
+      baseVal = redondear4Decimales(b0 + b4 + b10 + b21);
+      const cuotaTotal = redondear4Decimales(i4 + i10 + i21);
+      const totalGeneral = redondear4Decimales(baseVal + cuotaTotal);
 
       if (totalGeneral <= 0) {
         notificar('Introduce al menos un importe mayor que 0 en alguno de los tramos de IVA.', 'error');
@@ -1283,9 +1458,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       const tramosObj: Record<string, { base: number; cuota: number; total: number }> = {};
       if (b0 > 0) tramosObj['0'] = { base: b0, cuota: 0, total: b0 };
-      if (b4 > 0) tramosObj['4'] = { base: b4, cuota: i4, total: redondearMoneda(b4 + i4) };
-      if (b10 > 0) tramosObj['10'] = { base: b10, cuota: i10, total: redondearMoneda(b10 + i10) };
-      if (b21 > 0) tramosObj['21'] = { base: b21, cuota: i21, total: redondearMoneda(b21 + i21) };
+      if (b4 > 0) tramosObj['4'] = { base: b4, cuota: i4, total: redondear4Decimales(b4 + i4) };
+      if (b10 > 0) tramosObj['10'] = { base: b10, cuota: i10, total: redondear4Decimales(b10 + i10) };
+      if (b21 > 0) tramosObj['21'] = { base: b21, cuota: i21, total: redondear4Decimales(b21 + i21) };
 
       desgloseJson = {
         multi_iva: Object.keys(tramosObj).length >= 2,
@@ -1294,13 +1469,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         total_general: totalGeneral
       };
     } else {
-      const totalVal = parseFloat(movTotal) || 0;
+      const totalVal = redondear4Decimales(parseFloat(movTotal) || 0);
       if (totalVal <= 0) {
         notificar('Introduce un importe total válido mayor que 0.', 'error');
         return;
       }
-      baseVal = parseFloat(movBase) || redondearMoneda(totalVal / (1 + movTipoIva / 100));
-      const cuotaSimple = redondearMoneda(totalVal - baseVal);
+      baseVal =
+        movBase.trim() !== ''
+          ? redondear4Decimales(parseFloat(movBase) || 0)
+          : redondear4Decimales(totalVal / (1 + movTipoIva / 100));
+      const cuotaSimple = redondear4Decimales(totalVal - baseVal);
       if (movTipoIva === 0) b0 = baseVal;
       if (movTipoIva === 4) {
         b4 = baseVal;
@@ -1319,34 +1497,46 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setGuardandoMovimiento(true);
 
     try {
-      let adjuntoUrl: string | null = editandoMovimiento?.adjunto_url || null;
+      const adjuntosFinales: AdjuntoMovimiento[] = [...movAdjuntosExistentes];
       const mesDelMovimiento = movFecha.slice(0, 7);
+      let erroresSubida = 0;
 
-      // Subir archivo a facturas_gastos en Supabase Storage si se ha seleccionado uno nuevo
-      if (movArchivo) {
+      // Subir todos los archivos nuevos al bucket facturas_gastos en Supabase Storage
+      for (const archivo of movArchivosNuevos) {
         try {
-          const extension = movArchivo.name.split('.').pop() || 'bin';
+          const extension = archivo.name.split('.').pop() || 'bin';
           const nombreArchivo = `${movTipo.toLowerCase()}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${extension}`;
           const ruta = `${mesDelMovimiento}/${nombreArchivo}`;
 
           const { error: uploadError } = await supabase.storage
-            .from('facturas_gastos')
-            .upload(ruta, movArchivo, { cacheControl: '3600', upsert: true });
+            .from(BUCKET_FACTURAS_GASTOS)
+            .upload(ruta, archivo, { cacheControl: '3600', upsert: true });
 
           if (!uploadError) {
-            const { data: publicData } = supabase.storage
-              .from('facturas_gastos')
-              .getPublicUrl(ruta);
-            adjuntoUrl = publicData?.publicUrl || ruta;
+            const urlPublica = construirUrlPublicaFactura(ruta);
+            adjuntosFinales.push({
+              nombre: archivo.name,
+              path: ruta,
+              url: urlPublica || ruta
+            });
           } else {
-            console.warn('No se pudo subir a facturas_gastos (se guardará sin adjunto):', uploadError);
+            erroresSubida++;
+            console.warn(`No se pudo subir ${archivo.name} a ${BUCKET_FACTURAS_GASTOS}:`, uploadError);
           }
         } catch (storageErr) {
+          erroresSubida++;
           console.warn('Excepción en storage upload:', storageErr);
         }
       }
 
-      // Nota: cuota_iva y total son columnas GENERATED ALWAYS AS ... STORED en PostgreSQL;
+      if (erroresSubida > 0) {
+        notificar(
+          `No se pudieron subir ${erroresSubida} archivo(s) al bucket ${BUCKET_FACTURAS_GASTOS}.`,
+          'error'
+        );
+      }
+
+      // Nota: cuota_iva y total son columnas GENERATED ALWAYS AS ... STORED a 4 decimales en PostgreSQL;
       // se omiten del payload para que PostgreSQL las calcule automáticamente.
       const payload = {
         fecha: movFecha,
@@ -1369,7 +1559,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         pagado: movPagado,
         fecha_conciliacion: fechaConciliacionLimpia,
         conciliado: Boolean(fechaConciliacionLimpia),
-        adjunto_url: adjuntoUrl
+        adjuntos: adjuntosFinales,
+        adjunto_url: adjuntosFinales[0]?.url || null
       };
 
       const estabaEditando = Boolean(editandoMovimiento);
@@ -1568,82 +1759,243 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     }
   };
 
-  const exportarCsvGestoria = () => {
-    if (movimientosGenerales.length === 0) {
-      notificar('No hay movimientos en este periodo para exportar.', 'info');
+  const aplicarTrimestreExport = (trimestre: 1 | 2 | 3 | 4, anioParam?: number) => {
+    const anio = anioParam ?? anioTrimestreExport;
+    const mesInicio = (trimestre - 1) * 3 + 1;
+    const mesFin = trimestre * 3;
+    const ultimoDia = new Date(anio, mesFin, 0).getDate();
+    setFechaDesdeExport(`${anio}-${String(mesInicio).padStart(2, '0')}-01`);
+    setFechaHastaExport(`${anio}-${String(mesFin).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`);
+  };
+
+  const exportarCsvGestoria = async () => {
+    if (!fechaDesdeExport || !fechaHastaExport || fechaDesdeExport > fechaHastaExport) {
+      notificar('Selecciona un rango de fechas válido (Fecha desde ≤ Fecha hasta).', 'error');
       return;
     }
 
-    const headers = [
-      'Fecha',
-      'Tipo Operación',
-      'Nº Factura / Ticket',
-      'Tercero / Razón Social',
-      'Concepto',
-      'Categoría Contable',
-      'Base Imponible Total (€)',
-      '% IVA',
-      'Cuota IVA Total (€)',
-      'Total Documento (€)',
-      'Base 0% (€)',
-      'Base 4% (€)',
-      'IVA 4% (€)',
-      'Base 10% (€)',
-      'IVA 10% (€)',
-      'Base 21% (€)',
-      'IVA 21% (€)',
-      'Método de Pago',
-      'Estado de Pago',
-      'Conciliado',
-      'Fecha Conciliación'
-    ];
+    setExportandoCsv(true);
+    try {
+      const { data: movimientosRango, error } = await supabase
+        .from('movimientos_generales')
+        .select('*')
+        .gte('fecha', fechaDesdeExport)
+        .lte('fecha', fechaHastaExport)
+        .order('fecha', { ascending: false })
+        .order('created_at', { ascending: false });
 
-    const filas = movimientosGenerales.map((m) => {
-      const { esMultiIva, baseTotal, cuotaIvaTotal, totalDocumento } = obtenerResumenIvaMovimiento(m);
-      const b0 = Number(m.base_0 || (Number(m.tipo_iva) === 0 ? baseTotal : 0));
-      const b4 = Number(m.base_4 || (Number(m.tipo_iva) === 4 ? baseTotal : 0));
-      const i4 = Number(m.iva_4 || (Number(m.tipo_iva) === 4 ? cuotaIvaTotal : 0));
-      const b10 = Number(m.base_10 || (Number(m.tipo_iva) === 10 ? baseTotal : 0));
-      const i10 = Number(m.iva_10 || (Number(m.tipo_iva) === 10 ? cuotaIvaTotal : 0));
-      const b21 = Number(m.base_21 || (Number(m.tipo_iva) === 21 ? baseTotal : 0));
-      const i21 = Number(m.iva_21 || (Number(m.tipo_iva) === 21 ? cuotaIvaTotal : 0));
+      if (error) throw error;
+      if (!movimientosRango || movimientosRango.length === 0) {
+        notificar('No hay movimientos en el rango de fechas seleccionado para exportar.', 'info');
+        return;
+      }
 
-      return [
-        m.fecha,
-        m.tipo,
-        `"${(m.numero_factura || '').replace(/"/g, '""')}"`,
-        `"${(m.tercero || '').replace(/"/g, '""')}"`,
-        `"${(m.concepto || '').replace(/"/g, '""')}"`,
-        `"${(ETIQUETAS_CATEGORIA_MOV[m.categoria] || m.categoria || '').replace(/"/g, '""')}"`,
-        baseTotal.toFixed(2),
-        esMultiIva ? 'MIXTO' : Number(m.tipo_iva || 0).toFixed(0) + '%',
-        cuotaIvaTotal.toFixed(2),
-        totalDocumento.toFixed(2),
-        b0.toFixed(2),
-        b4.toFixed(2),
-        i4.toFixed(2),
-        b10.toFixed(2),
-        i10.toFixed(2),
-        b21.toFixed(2),
-        i21.toFixed(2),
-        ETIQUETAS_METODO_PAGO_MOV[m.metodo_pago] || m.metodo_pago || '',
-        m.pagado ? 'PAGADO' : 'PENDIENTE',
-        m.conciliado ? 'SI' : 'NO',
-        m.fecha_conciliacion || ''
+      const headers = [
+        'Fecha',
+        'Tipo Operación',
+        'Nº Factura / Ticket',
+        'Tercero / Razón Social',
+        'Concepto',
+        'Categoría Contable',
+        'Base Imponible Total (€)',
+        '% IVA',
+        'Cuota IVA Total (€)',
+        'Total Documento (€)',
+        'Base 0% (€)',
+        'Base 4% (€)',
+        'IVA 4% (€)',
+        'Base 10% (€)',
+        'IVA 10% (€)',
+        'Base 21% (€)',
+        'IVA 21% (€)',
+        'Método de Pago',
+        'Estado de Pago',
+        'Conciliado',
+        'Fecha Conciliación',
+        'Nº Adjuntos'
       ];
-    });
 
-    const csvContent = '\uFEFF' + [headers.join(';'), ...filas.map((f) => f.join(';'))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `Nexus_Libro_Ingresos_Gastos_${mesGastos}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    notificar('CSV para gestoría generado y descargado correctamente.', 'ok');
+      const filas = movimientosRango.map((m) => {
+        const { esMultiIva, baseTotal, cuotaIvaTotal, totalDocumento } = obtenerResumenIvaMovimiento(m);
+        const b0 = redondear4Decimales(Number(m.base_0 || (Number(m.tipo_iva) === 0 ? baseTotal : 0)));
+        const b4 = redondear4Decimales(Number(m.base_4 || (Number(m.tipo_iva) === 4 ? baseTotal : 0)));
+        const i4 = redondear4Decimales(Number(m.iva_4 || (Number(m.tipo_iva) === 4 ? cuotaIvaTotal : 0)));
+        const b10 = redondear4Decimales(Number(m.base_10 || (Number(m.tipo_iva) === 10 ? baseTotal : 0)));
+        const i10 = redondear4Decimales(Number(m.iva_10 || (Number(m.tipo_iva) === 10 ? cuotaIvaTotal : 0)));
+        const b21 = redondear4Decimales(Number(m.base_21 || (Number(m.tipo_iva) === 21 ? baseTotal : 0)));
+        const i21 = redondear4Decimales(Number(m.iva_21 || (Number(m.tipo_iva) === 21 ? cuotaIvaTotal : 0)));
+        const numAdjuntos = obtenerAdjuntosMovimiento(m).length;
+
+        return [
+          m.fecha,
+          m.tipo,
+          `"${(m.numero_factura || '').replace(/"/g, '""')}"`,
+          `"${(m.tercero || '').replace(/"/g, '""')}"`,
+          `"${(m.concepto || '').replace(/"/g, '""')}"`,
+          `"${(ETIQUETAS_CATEGORIA_MOV[m.categoria] || m.categoria || '').replace(/"/g, '""')}"`,
+          baseTotal.toFixed(4),
+          esMultiIva ? 'MIXTO' : Number(m.tipo_iva || 0).toFixed(0) + '%',
+          cuotaIvaTotal.toFixed(4),
+          totalDocumento.toFixed(4),
+          b0.toFixed(4),
+          b4.toFixed(4),
+          i4.toFixed(4),
+          b10.toFixed(4),
+          i10.toFixed(4),
+          b21.toFixed(4),
+          i21.toFixed(4),
+          ETIQUETAS_METODO_PAGO_MOV[m.metodo_pago] || m.metodo_pago || '',
+          m.pagado ? 'PAGADO' : 'PENDIENTE',
+          m.conciliado ? 'SI' : 'NO',
+          m.fecha_conciliacion || '',
+          String(numAdjuntos)
+        ];
+      });
+
+      const csvContent = '\uFEFF' + [headers.join(';'), ...filas.map((f) => f.join(';'))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Nexus_Libro_Ingresos_Gastos_${fechaDesdeExport}_a_${fechaHastaExport}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      notificar(`CSV para gestoría generado (${movimientosRango.length} registros).`, 'ok');
+    } catch (err: any) {
+      notificar('Error al exportar CSV: ' + err.message, 'error');
+    } finally {
+      setExportandoCsv(false);
+    }
+  };
+
+  const exportarZipAdjuntos = async () => {
+    if (!fechaDesdeExport || !fechaHastaExport || fechaDesdeExport > fechaHastaExport) {
+      notificar('Selecciona un rango de fechas válido (Fecha desde ≤ Fecha hasta).', 'error');
+      return;
+    }
+
+    setExportandoZip(true);
+    try {
+      const { data: movimientosRango, error } = await supabase
+        .from('movimientos_generales')
+        .select('*')
+        .gte('fecha', fechaDesdeExport)
+        .lte('fecha', fechaHastaExport)
+        .order('fecha', { ascending: false })
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      if (!movimientosRango || movimientosRango.length === 0) {
+        notificar('No hay movimientos en el rango de fechas seleccionado.', 'info');
+        return;
+      }
+
+      const itemsDescarga: Array<{ mov: any; adj: AdjuntoMovimiento; idx: number }> = [];
+      for (const mov of movimientosRango) {
+        const adjuntos = obtenerAdjuntosMovimiento(mov);
+        adjuntos.forEach((adj, idx) => {
+          itemsDescarga.push({ mov, adj, idx: idx + 1 });
+        });
+      }
+
+      if (itemsDescarga.length === 0) {
+        notificar('No hay documentos adjuntos en el rango de fechas seleccionado.', 'info');
+        return;
+      }
+
+      const zip = new JSZip();
+      let descargados = 0;
+      let fallidos = 0;
+      const nombresUsados = new Set<string>();
+
+      const limpiarNombreSegmento = (txt: string) =>
+        String(txt || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-zA-Z0-9._-]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 40);
+
+      for (const { mov, adj, idx } of itemsDescarga) {
+        let fileBlob: Blob | null = null;
+
+        if (adj.path) {
+          const { data: storageData, error: storageErr } = await supabase.storage
+            .from(BUCKET_FACTURAS_GASTOS)
+            .download(adj.path);
+          if (!storageErr && storageData) {
+            fileBlob = storageData;
+          }
+        }
+
+        if (!fileBlob && adj.url) {
+          try {
+            const resp = await fetch(adj.url);
+            if (resp.ok) fileBlob = await resp.blob();
+          } catch {
+            // ignorar y contabilizar como fallido
+          }
+        }
+
+        if (!fileBlob) {
+          fallidos++;
+          continue;
+        }
+
+        const terceroClean = limpiarNombreSegmento(mov.tercero || 'Tercero');
+        const facturaClean = limpiarNombreSegmento(mov.numero_factura || '');
+        const nombreOriginal = limpiarNombreSegmento(adj.nombre || `doc_${idx}`);
+        let nombreZip = [
+          mov.fecha || 'sin-fecha',
+          mov.tipo || 'MOV',
+          terceroClean,
+          facturaClean,
+          `${idx}_${nombreOriginal}`
+        ]
+          .filter(Boolean)
+          .join('_');
+
+        if (nombresUsados.has(nombreZip.toLowerCase())) {
+          const dotIdx = nombreZip.lastIndexOf('.');
+          const suffix = `_${descargados + 1}`;
+          nombreZip =
+            dotIdx > 0
+              ? `${nombreZip.slice(0, dotIdx)}${suffix}${nombreZip.slice(dotIdx)}`
+              : `${nombreZip}${suffix}`;
+        }
+        nombresUsados.add(nombreZip.toLowerCase());
+
+        zip.file(nombreZip, fileBlob);
+        descargados++;
+      }
+
+      if (descargados === 0) {
+        notificar(`No se pudo descargar ningún documento del bucket ${BUCKET_FACTURAS_GASTOS}.`, 'error');
+        return;
+      }
+
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(zipBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Nexus_Documentos_${fechaDesdeExport}_a_${fechaHastaExport}.zip`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      if (fallidos > 0) {
+        notificar(`ZIP descargado con ${descargados} documento(s). ${fallidos} no pudieron descargarse.`, 'info');
+      } else {
+        notificar(`ZIP descargado con ${descargados} documento(s) del rango seleccionado.`, 'ok');
+      }
+    } catch (err: any) {
+      notificar('Error al generar ZIP de documentos: ' + err.message, 'error');
+    } finally {
+      setExportandoZip(false);
+    }
   };
 
   const cargarProveedores = async () => {
@@ -3209,7 +3561,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   }
 
   return (
-    <div className="min-h-screen bg-[#020617] text-white flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen bg-[#020617] text-white flex flex-col font-sans">
       {/* NOTIFICACIÓN FLOTANTE */}
       {mensajeToast && (
         <div
@@ -3226,74 +3578,76 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         </div>
       )}
 
-      {/* SIDEBAR DE NAVEGACIÓN */}
-      <aside className="w-full md:w-64 bg-[#0f172a] border-b md:border-b-0 md:border-r border-slate-800 p-5 flex flex-col justify-between shrink-0">
-        <div>
-          <div className="flex items-center gap-3 mb-8 pb-4 border-b border-slate-800">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center font-black text-xl shadow-lg">
+      {/* BARRA DE NAVEGACIÓN SUPERIOR COMPACTA */}
+      <header className="w-full bg-[#0f172a]/95 backdrop-blur border-b border-slate-800 px-4 py-2.5 sticky top-0 z-30">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center font-black text-sm shadow">
               N
             </div>
-            <div>
-              <h1 className="font-black text-base tracking-tight text-white">NEXUS POS</h1>
-              <p className="text-[10px] text-emerald-400 font-bold uppercase tracking-widest">
+            <div className="leading-tight">
+              <h1 className="font-black text-sm tracking-tight text-white">NEXUS POS</h1>
+              <p className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
                 👤 {adminVerificado.nombre}
               </p>
             </div>
           </div>
 
-          <nav className="space-y-1.5">
+          <nav className="flex items-center gap-1 overflow-x-auto py-0.5 flex-1 min-w-0 justify-start lg:justify-center">
             {[
-              { id: 'resumen', label: '📊 Resumen y Arqueo Z' },
-              { id: 'tickets', label: '🧾 Facturas y Tickets' },
+              { id: 'resumen', label: '📊 Resumen' },
+              { id: 'tickets', label: '🧾 Facturas' },
               { id: 'gastos', label: '💶 Ingresos y Gastos' },
-              { id: 'articulos', label: '🍔 Artículos y Escandallos' },
-              { id: 'inventario', label: '📦 Stock, Compras y Lotes' },
-              { id: 'guisos', label: '🍲 Guisos / Preventa' },
-              { id: 'mesas', label: '🪑 Mesas y Reservas' },
-              { id: 'empleados', label: '👥 Empleados y Turnos' },
-              { id: 'configuracion', label: '⚙️ Datos Fiscales' }
+              { id: 'articulos', label: '🍔 Artículos' },
+              { id: 'inventario', label: '📦 Stock' },
+              { id: 'guisos', label: '🍲 Guisos' },
+              { id: 'mesas', label: '🪑 Mesas' },
+              { id: 'empleados', label: '👥 Empleados' },
+              { id: 'configuracion', label: '⚙️ Fiscal' }
             ].map((item) => (
               <button
                 key={item.id}
                 onClick={() => setTabActiva(item.id as any)}
-                className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs transition-all flex items-center gap-2 ${
+                className={`px-2.5 py-1.5 rounded-lg font-bold text-xs transition-all whitespace-nowrap cursor-pointer ${
                   tabActiva === item.id
-                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
-                    : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'
+                    ? 'bg-indigo-600 text-white shadow shadow-indigo-600/25'
+                    : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
                 }`}
               >
                 {item.label}
               </button>
             ))}
           </nav>
-        </div>
 
-        <div className="mt-6 pt-4 border-t border-slate-800 space-y-2">
-          <button
-            onClick={() => {
-              setModalElaboracion({
-                articuloDestinoId: '',
-                cantidadResultante: '1',
-                ingredientesUsados: [],
-                observaciones: '',
-                procesando: false
-              });
-            }}
-            className="w-full py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-black text-xs transition-all"
-          >
-            👨‍🍳 Elaborar Producto / Lote
-          </button>
-          <button
-            onClick={() => setAdminVerificado(null)}
-            className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-slate-800 font-bold text-xs transition-all"
-          >
-            🔒 Bloquear Sesión
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => {
+                setModalElaboracion({
+                  articuloDestinoId: '',
+                  cantidadResultante: '1',
+                  ingredientesUsados: [],
+                  observaciones: '',
+                  procesando: false
+                });
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-black text-xs transition-all whitespace-nowrap cursor-pointer"
+              title="Elaborar Producto / Lote"
+            >
+              👨‍🍳 Elaborar
+            </button>
+            <button
+              onClick={() => setAdminVerificado(null)}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-slate-800 font-bold text-xs transition-all whitespace-nowrap cursor-pointer"
+              title="Bloquear Sesión"
+            >
+              🔒 Bloquear
+            </button>
+          </div>
         </div>
-      </aside>
+      </header>
 
-      {/* CONTENIDO PRINCIPAL */}
-      <main className="flex-1 p-5 md:p-8 overflow-y-auto space-y-8">
+      {/* CONTENIDO PRINCIPAL A ANCHO COMPLETO */}
+      <main className="flex-1 p-4 md:p-6 overflow-y-auto space-y-6 w-full">
         {/* ================= PESTAÑA 1: RESUMEN Y ARQUEO DE CAJA ================= */}
         {tabActiva === 'resumen' && (
           <div className="space-y-6">
@@ -4390,82 +4744,155 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         {/* ================= PESTAÑA: INGRESOS Y GASTOS GENERALES ================= */}
         {tabActiva === 'gastos' && (
           <div className="space-y-6 animate-fade-in">
-            {/* CABECERA Y FILTROS PRINCIPALES */}
-            <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
-                  <span>💶 Ingresos y Gastos Generales</span>
-                </h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Control económico, previsión trimestral de IVA y exportación para gestoría
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3 flex-wrap">
-                <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setMesGastos('TODOS')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                      mesGastos === 'TODOS'
-                        ? 'bg-cyan-500 text-slate-950 shadow'
-                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
-                    }`}
-                  >
-                    Todo el histórico
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMesGastos(mesSeleccionadoMov)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
-                      mesGastos !== 'TODOS'
-                        ? 'bg-indigo-600 text-white shadow'
-                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
-                    }`}
-                  >
-                    <Calendar className="h-3.5 w-3.5" />
-                    <span>Por mes</span>
-                  </button>
-                  {mesGastos !== 'TODOS' && (
-                    <div className="flex items-center px-2 border-l border-slate-700">
-                      <input
-                        type="month"
-                        value={mesSeleccionadoMov}
-                        min="2020-01"
-                        max="2100-12"
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            setMesSeleccionadoMov(e.target.value);
-                            setMesGastos(e.target.value);
-                          }
-                        }}
-                        className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
-                        title="Seleccionar mes concreto"
-                      />
-                    </div>
-                  )}
+            {/* CABECERA, FILTRO DE PERIODO Y EXPORTACIÓN POR RANGO / TRIMESTRES */}
+            <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+                    <span>💶 Ingresos y Gastos Generales</span>
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Control económico, previsión trimestral de IVA (4 decimales) y exportación para gestoría
+                  </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={sincronizarCierresCaja}
-                  disabled={sincronizandoCierres}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
-                  title="Importar cierres diarios del TPV (Z) como ingresos sin duplicados"
-                >
-                  <RefreshCw className={`h-4 w-4 ${sincronizandoCierres ? 'animate-spin' : ''}`} />
-                  <span>{sincronizandoCierres ? 'Importando...' : 'Sincronizar Cierres TPV'}</span>
-                </button>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 p-1 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => setMesGastos('TODOS')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                        mesGastos === 'TODOS'
+                          ? 'bg-cyan-500 text-slate-950 shadow'
+                          : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      Todo el histórico
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMesGastos(mesSeleccionadoMov)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+                        mesGastos !== 'TODOS'
+                          ? 'bg-indigo-600 text-white shadow'
+                          : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <Calendar className="h-3.5 w-3.5" />
+                      <span>Por mes</span>
+                    </button>
+                    {mesGastos !== 'TODOS' && (
+                      <div className="flex items-center px-2 border-l border-slate-700">
+                        <input
+                          type="month"
+                          value={mesSeleccionadoMov}
+                          min="2020-01"
+                          max="2100-12"
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setMesSeleccionadoMov(e.target.value);
+                              setMesGastos(e.target.value);
+                            }
+                          }}
+                          className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
+                          title="Seleccionar mes concreto"
+                        />
+                      </div>
+                    )}
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={exportarCsvGestoria}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold text-xs transition-all cursor-pointer"
-                  title="Exportar CSV oficial desglosado para la gestoría fiscal"
-                >
-                  <FileSpreadsheet className="h-4 w-4" />
-                  <span>Exportar CSV para Gestoría</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={sincronizarCierresCaja}
+                    disabled={sincronizandoCierres}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                    title="Importar cierres diarios del TPV (Z) como ingresos sin duplicados"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${sincronizandoCierres ? 'animate-spin' : ''}`} />
+                    <span>{sincronizandoCierres ? 'Importando...' : 'Sincronizar Cierres TPV'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* BARRA DE RANGO DE FECHAS Y ATAJOS TRIMESTRALES PARA EXPORTACIÓN */}
+              <div className="pt-3 border-t border-slate-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    Rango Exportación:
+                  </span>
+                  <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1">
+                    <span className="text-[10px] font-bold text-slate-400">Desde</span>
+                    <input
+                      type="date"
+                      value={fechaDesdeExport}
+                      min="2020-01-01"
+                      max="2100-12-31"
+                      onChange={(e) => setFechaDesdeExport(e.target.value)}
+                      className="bg-transparent text-xs font-mono font-bold text-white outline-none cursor-pointer"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1">
+                    <span className="text-[10px] font-bold text-slate-400">Hasta</span>
+                    <input
+                      type="date"
+                      value={fechaHastaExport}
+                      min="2020-01-01"
+                      max="2100-12-31"
+                      onChange={(e) => setFechaHastaExport(e.target.value)}
+                      className="bg-transparent text-xs font-mono font-bold text-white outline-none cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1 bg-slate-900 border border-slate-700 p-1 rounded-xl">
+                    <input
+                      type="number"
+                      min={2020}
+                      max={2100}
+                      value={anioTrimestreExport}
+                      onChange={(e) => {
+                        const y = Number(e.target.value) || new Date().getFullYear();
+                        setAnioTrimestreExport(y);
+                      }}
+                      className="w-16 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs font-mono font-bold text-cyan-300 text-center outline-none"
+                      title="Año para los atajos trimestrales"
+                    />
+                    {([1, 2, 3, 4] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => aplicarTrimestreExport(t)}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-black bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white transition-all cursor-pointer"
+                        title={`Seleccionar ${t}T ${anioTrimestreExport}`}
+                      >
+                        {t}T
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={exportarCsvGestoria}
+                    disabled={exportandoCsv}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 disabled:opacity-50 text-emerald-300 border border-emerald-500/30 font-bold text-xs transition-all cursor-pointer"
+                    title="Exportar CSV oficial desglosado para la gestoría fiscal en el rango seleccionado"
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    <span>{exportandoCsv ? 'Exportando CSV...' : 'Exportar CSV Gestoría'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={exportarZipAdjuntos}
+                    disabled={exportandoZip}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 disabled:opacity-50 text-indigo-300 border border-indigo-500/30 font-bold text-xs transition-all cursor-pointer"
+                    title="Descargar todos los documentos adjuntos del rango seleccionado en un archivo .zip"
+                  >
+                    <FolderArchive className="h-4 w-4" />
+                    <span>{exportandoZip ? 'Generando ZIP...' : 'Exportar ZIP Documentos'}</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -4550,18 +4977,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               </div>
             </div>
 
-            {/* FORMULARIO RÁPIDO DE APUNTE Y TABLA */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* FORMULARIO DE ALTA Y EDICIÓN */}
+            {/* FORMULARIO HORIZONTAL ARRIBA + TABLA A ANCHO COMPLETO DEBAJO */}
+            <div className="space-y-6">
+              {/* FORMULARIO HORIZONTAL DE ALTA Y EDICIÓN */}
               <form
                 id="form-movimiento-general"
                 onSubmit={guardarMovimientoGeneral}
-                className={`lg:col-span-4 bg-[#0f172a] border rounded-3xl p-6 space-y-4 self-start shadow-xl ${
+                className={`w-full bg-[#0f172a] border rounded-3xl p-5 space-y-4 shadow-xl ${
                   editandoMovimiento ? 'border-cyan-500/60 ring-1 ring-cyan-500/30' : 'border-slate-800'
                 }`}
               >
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3 gap-2 flex-wrap">
-                  <div>
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3 gap-3 flex-wrap">
+                  <div className="flex items-center gap-3 flex-wrap">
                     <h3 className="text-base font-black text-white flex items-center gap-2">
                       {editandoMovimiento ? (
                         <>
@@ -4579,35 +5006,51 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       <button
                         type="button"
                         onClick={limpiarFormMovimiento}
-                        className="text-[11px] font-bold text-rose-400 hover:text-rose-300 mt-0.5 cursor-pointer"
+                        className="text-[11px] font-bold text-rose-400 hover:text-rose-300 cursor-pointer"
                       >
                         ✕ Cancelar edición
                       </button>
                     )}
                   </div>
-                  <div className="flex rounded-xl bg-slate-900 p-1 border border-slate-700">
+
+                  <div className="flex items-center gap-3 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => { setMovTipo('GASTO'); setMovTipoIva(21); setMovCategoria('MATERIA_PRIMA'); }}
-                      className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                        movTipo === 'GASTO' ? 'bg-rose-500 text-white' : 'text-slate-400 hover:text-white'
+                      onClick={() => setMovMultiIva((prev) => !prev)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase transition-all cursor-pointer border ${
+                        movMultiIva
+                          ? 'bg-indigo-600 text-white border-indigo-400 shadow'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:text-white'
                       }`}
                     >
-                      Gasto
+                      {movMultiIva ? '✓ Multi-IVA Activo' : 'Activar Multi-IVA'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setMovTipo('INGRESO'); setMovTipoIva(10); setMovCategoria('VENTAS_TPV'); }}
-                      className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                        movTipo === 'INGRESO' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      Ingreso
-                    </button>
+
+                    <div className="flex rounded-xl bg-slate-900 p-1 border border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => { setMovTipo('GASTO'); setMovTipoIva(21); setMovCategoria('MATERIA_PRIMA'); }}
+                        className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                          movTipo === 'GASTO' ? 'bg-rose-500 text-white' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Gasto
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setMovTipo('INGRESO'); setMovTipoIva(10); setMovCategoria('VENTAS_TPV'); }}
+                        className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                          movTipo === 'INGRESO' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Ingreso
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                {/* FILA 1: DATOS PRINCIPALES EN HORIZONTAL */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                   <div>
                     <label className="text-[10px] font-black uppercase text-slate-400">Fecha</label>
                     <input
@@ -4617,7 +5060,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       max="2100-12-31"
                       value={movFecha}
                       onChange={(e) => setMovFecha(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
                     />
                   </div>
                   <div>
@@ -4625,7 +5068,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     <select
                       value={movCategoria}
                       onChange={(e) => setMovCategoria(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
                     >
                       {movTipo === 'GASTO' ? (
                         <>
@@ -4664,35 +5107,30 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       )}
                     </select>
                   </div>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">
-                    {movTipo === 'GASTO' ? 'Proveedor / Acreedor *' : 'Cliente / Tercero *'}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ej: Distribuidora Bebidas S.L. o Endesa"
-                    value={movTercero}
-                    onChange={(e) => setMovTercero(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Concepto / Descripción *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ej: Factura café especialidad mes noviembre"
-                    value={movConcepto}
-                    onChange={(e) => setMovConcepto(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-black uppercase text-slate-400">
+                      {movTipo === 'GASTO' ? 'Proveedor / Acreedor *' : 'Cliente / Tercero *'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej: Distribuidora S.L."
+                      value={movTercero}
+                      onChange={(e) => setMovTercero(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black uppercase text-slate-400">Concepto / Descripción *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej: Factura café noviembre"
+                      value={movConcepto}
+                      onChange={(e) => setMovConcepto(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
+                    />
+                  </div>
                   <div>
                     <label className="text-[10px] font-black uppercase text-slate-400">Nº Factura / Ticket</label>
                     <input
@@ -4700,203 +5138,15 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       placeholder="Ej: F-2026/982"
                       value={movNumeroFactura}
                       onChange={(e) => setMovNumeroFactura(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-mono font-bold text-cyan-300 mt-1 uppercase"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-mono font-bold text-cyan-300 mt-1 uppercase"
                     />
                   </div>
-                  <div>
-                    <label className="text-[10px] font-black uppercase text-slate-400">
-                      {movMultiIva ? 'Modo Fiscal' : 'Tipo IVA'}
-                    </label>
-                    {movMultiIva ? (
-                      <div className="w-full bg-indigo-950/50 border border-indigo-500/40 rounded-xl p-2.5 text-xs font-black text-indigo-300 mt-1 text-center">
-                        Multi-IVA Activo
-                      </div>
-                    ) : (
-                      <select
-                        value={movTipoIva}
-                        onChange={(e) => {
-                          const nuevoIva = Number(e.target.value);
-                          setMovTipoIva(nuevoIva);
-                          handleCalculoMonto(
-                            movModoCalculo === 'inverso' ? 'total' : 'base',
-                            movModoCalculo === 'inverso' ? movTotal : movBase,
-                            nuevoIva,
-                            movModoCalculo
-                          );
-                        }}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                      >
-                        <option value={21}>21% (General / Suministros)</option>
-                        <option value={10}>10% (Hostelería / Alimentación)</option>
-                        <option value={4}>4% (Superreducido)</option>
-                        <option value={0}>0% (Exento)</option>
-                      </select>
-                    )}
-                  </div>
-                </div>
-
-                {/* TOGGLE MODO SIMPLE VS DESGLOSE MULTI-IVA */}
-                <div className="flex items-center justify-between bg-slate-900/60 border border-slate-800 rounded-xl px-3 py-2">
-                  <span className="text-[11px] font-bold text-slate-300">
-                    Desglose multi-IVA (varios tipos en una factura)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setMovMultiIva((prev) => !prev)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase transition-all cursor-pointer ${
-                      movMultiIva
-                        ? 'bg-indigo-600 text-white shadow'
-                        : 'bg-slate-800 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {movMultiIva ? 'Activado' : 'Activar'}
-                  </button>
-                </div>
-
-                {!movMultiIva ? (
-                  /* SELECTOR MODO DE CÁLCULO DIRECTO VS INVERSO (1 TIPO DE IVA) */
-                  <div className="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-slate-400">Modo de Introducción:</span>
-                      <div className="flex gap-1 text-[10px]">
-                        <button
-                          type="button"
-                          onClick={() => setMovModoCalculo('inverso')}
-                          className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
-                            movModoCalculo === 'inverso' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          Total con IVA (Inverso)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMovModoCalculo('directo')}
-                          className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
-                            movModoCalculo === 'directo' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          Base Imponible
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="text-[9px] font-black uppercase text-slate-400">Base (€)</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          placeholder="0.00"
-                          value={movBase}
-                          onChange={(e) => handleCalculoMonto('base', e.target.value, movTipoIva, 'directo')}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-mono font-bold text-white mt-0.5"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[9px] font-black uppercase text-slate-400">Cuota IVA (€)</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          readOnly
-                          placeholder="0.00"
-                          value={movCuotaIva}
-                          className="w-full bg-slate-950/50 border border-slate-800 rounded-xl p-2 text-xs font-mono font-bold text-slate-400 mt-0.5"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[9px] font-black uppercase text-cyan-400">Total (€) *</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          required
-                          placeholder="0.00"
-                          value={movTotal}
-                          onChange={(e) => handleCalculoMonto('total', e.target.value, movTipoIva, 'inverso')}
-                          className="w-full bg-slate-950 border border-cyan-500/40 rounded-xl p-2 text-xs font-mono font-black text-cyan-300 mt-0.5"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  /* DESGLOSE MULTI-IVA (0%, 4%, 10%, 21% SIMULTÁNEOS) */
-                  <div className="bg-slate-900/80 p-3 rounded-2xl border border-indigo-500/30 space-y-2.5">
-                    <div className="grid grid-cols-12 gap-1.5 text-[9px] font-black uppercase text-slate-400 px-1">
-                      <span className="col-span-2">IVA</span>
-                      <span className="col-span-4">Base (€)</span>
-                      <span className="col-span-2 text-right">Cuota</span>
-                      <span className="col-span-4 text-right text-cyan-400">Total (€)</span>
-                    </div>
-                    {(['0', '4', '10', '21'] as ClaveTramoIva[]).map((tramo) => {
-                      const bNum = parseFloat(movTramosIva[tramo].base) || 0;
-                      const tNum = parseFloat(movTramosIva[tramo].total) || 0;
-                      const cuotaNum = redondearMoneda(tNum - bNum);
-                      return (
-                        <div key={tramo} className="grid grid-cols-12 gap-1.5 items-center">
-                          <span className="col-span-2 text-xs font-black text-indigo-300 font-mono">
-                            {tramo}%
-                          </span>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            placeholder="0.00"
-                            value={movTramosIva[tramo].base}
-                            onChange={(e) => handleCalculoTramoMultiIva(tramo, 'base', e.target.value)}
-                            className="col-span-4 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs font-mono text-white"
-                          />
-                          <span className="col-span-2 text-[10px] font-mono text-slate-400 text-right">
-                            {cuotaNum > 0 ? cuotaNum.toFixed(2) : '0.00'}
-                          </span>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            placeholder="0.00"
-                            value={movTramosIva[tramo].total}
-                            onChange={(e) => handleCalculoTramoMultiIva(tramo, 'total', e.target.value)}
-                            className="col-span-4 bg-slate-950 border border-cyan-500/30 rounded-lg px-2 py-1.5 text-xs font-mono text-cyan-300 text-right"
-                          />
-                        </div>
-                      );
-                    })}
-                    {(() => {
-                      const sumaB = redondearMoneda(
-                        (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
-                          (acc, t) => acc + (parseFloat(movTramosIva[t].base) || 0),
-                          0
-                        )
-                      );
-                      const sumaT = redondearMoneda(
-                        (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
-                          (acc, t) => acc + (parseFloat(movTramosIva[t].total) || 0),
-                          0
-                        )
-                      );
-                      const sumaC = redondearMoneda(sumaT - sumaB);
-                      return (
-                        <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[11px] font-mono">
-                          <span className="text-slate-400">
-                            Base: <strong className="text-white">{sumaB.toFixed(2)}€</strong>
-                          </span>
-                          <span className="text-slate-400">
-                            IVA: <strong className="text-indigo-300">{sumaC.toFixed(2)}€</strong>
-                          </span>
-                          <span className="text-cyan-300 font-black">
-                            Total: {sumaT.toFixed(2)}€
-                          </span>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] font-black uppercase text-slate-400">Método de Pago</label>
                     <select
                       value={movMetodoPago}
                       onChange={(e) => setMovMetodoPago(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
                     >
                       {METODOS_PAGO_MOV.map((mp) => (
                         <option key={mp.value} value={mp.value}>
@@ -4905,91 +5155,313 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <label className="text-[10px] font-black uppercase text-slate-400">Estado</label>
-                    <select
-                      value={movPagado ? 'si' : 'no'}
-                      onChange={(e) => setMovPagado(e.target.value === 'si')}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                    >
-                      <option value="si">Pagado / Cobrado</option>
-                      <option value="no">Pendiente de Pago</option>
-                    </select>
+                </div>
+
+                {/* FILA 2: IMPORTES (4 DECIMALES), PAGO/CONCILIACIÓN Y MÚLTIPLES ADJUNTOS */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  {/* BLOQUE IMPORTES / IVA */}
+                  <div className="lg:col-span-6">
+                    {!movMultiIva ? (
+                      <div className="bg-slate-900/80 p-3 rounded-2xl border border-slate-800 space-y-2.5">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <span className="text-[10px] font-bold text-slate-400">
+                            Cálculo (4 decimales · Modo {movModoCalculo === 'inverso' ? 'Inverso' : 'Directo'}):
+                          </span>
+                          <div className="flex gap-1 text-[10px]">
+                            <button
+                              type="button"
+                              onClick={() => setMovModoCalculo('inverso')}
+                              className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
+                                movModoCalculo === 'inverso' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              Total con IVA (Inverso)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMovModoCalculo('directo')}
+                              className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
+                                movModoCalculo === 'directo' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              Base Imponible
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          <div>
+                            <label className="text-[9px] font-black uppercase text-slate-400">Tipo IVA</label>
+                            <select
+                              value={movTipoIva}
+                              onChange={(e) => {
+                                const nuevoIva = Number(e.target.value);
+                                setMovTipoIva(nuevoIva);
+                                handleCalculoMonto(
+                                  movModoCalculo === 'inverso' ? 'total' : 'base',
+                                  movModoCalculo === 'inverso' ? movTotal : movBase,
+                                  nuevoIva,
+                                  movModoCalculo
+                                );
+                              }}
+                              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-0.5"
+                            >
+                              <option value={21}>21% General</option>
+                              <option value={10}>10% Hostelería</option>
+                              <option value={4}>4% Superred.</option>
+                              <option value={0}>0% Exento</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-[9px] font-black uppercase text-slate-400">Base (€)</label>
+                            <input
+                              type="number"
+                              step="0.0001"
+                              placeholder="0.0000"
+                              value={movBase}
+                              onChange={(e) => handleCalculoMonto('base', e.target.value, movTipoIva, 'directo')}
+                              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-mono font-bold text-white mt-0.5"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] font-black uppercase text-slate-400">Cuota IVA (€)</label>
+                            <input
+                              type="number"
+                              step="0.0001"
+                              readOnly
+                              placeholder="0.0000"
+                              value={movCuotaIva}
+                              className="w-full bg-slate-950/50 border border-slate-800 rounded-xl p-2 text-xs font-mono font-bold text-slate-400 mt-0.5"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] font-black uppercase text-cyan-400">Total (€) *</label>
+                            <input
+                              type="number"
+                              step="0.0001"
+                              required
+                              placeholder="0.0000"
+                              value={movTotal}
+                              onChange={(e) => handleCalculoMonto('total', e.target.value, movTipoIva, 'inverso')}
+                              className="w-full bg-slate-950 border border-cyan-500/40 rounded-xl p-2 text-xs font-mono font-black text-cyan-300 mt-0.5"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      /* DESGLOSE MULTI-IVA (0%, 4%, 10%, 21% SIMULTÁNEOS A 4 DECIMALES) */
+                      <div className="bg-slate-900/80 p-3 rounded-2xl border border-indigo-500/30 space-y-2">
+                        <div className="grid grid-cols-12 gap-1.5 text-[9px] font-black uppercase text-slate-400 px-1">
+                          <span className="col-span-2">IVA</span>
+                          <span className="col-span-4">Base (€)</span>
+                          <span className="col-span-2 text-right">Cuota</span>
+                          <span className="col-span-4 text-right text-cyan-400">Total (€)</span>
+                        </div>
+                        {(['0', '4', '10', '21'] as ClaveTramoIva[]).map((tramo) => {
+                          const bNum = parseFloat(movTramosIva[tramo].base) || 0;
+                          const tNum = parseFloat(movTramosIva[tramo].total) || 0;
+                          const cuotaNum = redondear4Decimales(tNum - bNum);
+                          return (
+                            <div key={tramo} className="grid grid-cols-12 gap-1.5 items-center">
+                              <span className="col-span-2 text-xs font-black text-indigo-300 font-mono">
+                                {tramo}%
+                              </span>
+                              <input
+                                type="number"
+                                step="0.0001"
+                                min="0"
+                                placeholder="0.0000"
+                                value={movTramosIva[tramo].base}
+                                onChange={(e) => handleCalculoTramoMultiIva(tramo, 'base', e.target.value)}
+                                className="col-span-4 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs font-mono text-white"
+                              />
+                              <span className="col-span-2 text-[10px] font-mono text-slate-400 text-right">
+                                {cuotaNum > 0 ? cuotaNum.toFixed(4) : '0.0000'}
+                              </span>
+                              <input
+                                type="number"
+                                step="0.0001"
+                                min="0"
+                                placeholder="0.0000"
+                                value={movTramosIva[tramo].total}
+                                onChange={(e) => handleCalculoTramoMultiIva(tramo, 'total', e.target.value)}
+                                className="col-span-4 bg-slate-950 border border-cyan-500/30 rounded-lg px-2 py-1 text-xs font-mono text-cyan-300 text-right"
+                              />
+                            </div>
+                          );
+                        })}
+                        {(() => {
+                          const sumaB = redondear4Decimales(
+                            (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
+                              (acc, t) => acc + (parseFloat(movTramosIva[t].base) || 0),
+                              0
+                            )
+                          );
+                          const sumaT = redondear4Decimales(
+                            (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
+                              (acc, t) => acc + (parseFloat(movTramosIva[t].total) || 0),
+                              0
+                            )
+                          );
+                          const sumaC = redondear4Decimales(sumaT - sumaB);
+                          return (
+                            <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[11px] font-mono">
+                              <span className="text-slate-400">
+                                Base: <strong className="text-white">{sumaB.toFixed(4)}€</strong>
+                              </span>
+                              <span className="text-slate-400">
+                                IVA: <strong className="text-indigo-300">{sumaC.toFixed(4)}€</strong>
+                              </span>
+                              <span className="text-cyan-300 font-black">
+                                Total: {sumaT.toFixed(4)}€
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
                   </div>
-                </div>
 
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400 flex items-center justify-between">
-                    <span>Fecha Conciliación Bancaria (Opcional)</span>
-                    <span className="text-[9px] text-slate-500 font-normal">
-                      {movFechaConciliacion ? 'Se marcará conciliado' : 'Sin conciliar'}
-                    </span>
-                  </label>
-                  <input
-                    type="date"
-                    min="2020-01-01"
-                    max="2100-12-31"
-                    value={movFechaConciliacion}
-                    onChange={(e) => setMovFechaConciliacion(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                  />
-                </div>
+                  {/* BLOQUE ESTADO Y CONCILIACIÓN */}
+                  <div className="lg:col-span-3 space-y-2.5 bg-slate-900/50 p-3 rounded-2xl border border-slate-800">
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Estado de Pago</label>
+                      <select
+                        value={movPagado ? 'si' : 'no'}
+                        onChange={(e) => setMovPagado(e.target.value === 'si')}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
+                      >
+                        <option value="si">Pagado / Cobrado</option>
+                        <option value="no">Pendiente de Pago</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400 flex items-center justify-between">
+                        <span>Conciliación (Opcional)</span>
+                        <span className="text-[9px] text-slate-500 font-normal">
+                          {movFechaConciliacion ? 'Conciliado' : 'Sin conciliar'}
+                        </span>
+                      </label>
+                      <input
+                        type="date"
+                        min="2020-01-01"
+                        max="2100-12-31"
+                        value={movFechaConciliacion}
+                        onChange={(e) => setMovFechaConciliacion(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
+                      />
+                    </div>
+                  </div>
 
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400 flex items-center justify-between">
-                    <span>Adjunto Factura / Ticket (PDF o Imagen)</span>
-                    <span className="text-[9px] text-slate-500 font-normal">Bucket: facturas_gastos</span>
-                  </label>
-                  {editandoMovimiento?.adjunto_url && (
-                    <a
-                      href={editandoMovimiento.adjunto_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-400 hover:text-cyan-300 mt-1"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      <span>Ver adjunto actual guardado (sube otro para reemplazar)</span>
-                    </a>
-                  )}
-                  <input
-                    type="file"
-                    accept=".pdf,image/*"
-                    onChange={(e) => setMovArchivo(e.target.files?.[0] || null)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-medium text-slate-300 mt-1 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-black file:bg-indigo-600 file:text-white cursor-pointer"
-                  />
-                </div>
+                  {/* BLOQUE MÚLTIPLES ADJUNTOS + GUARDAR */}
+                  <div className="lg:col-span-3 space-y-2.5 bg-slate-900/50 p-3 rounded-2xl border border-slate-800">
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400 flex items-center justify-between">
+                        <span>Documentos Adjuntos</span>
+                        <span className="text-[9px] text-slate-500 font-normal">Bucket: {BUCKET_FACTURAS_GASTOS}</span>
+                      </label>
+                      <input
+                        type="file"
+                        multiple
+                        accept=".pdf,image/*"
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files || []);
+                          if (files.length > 0) {
+                            setMovArchivosNuevos((prev) => [...prev, ...files]);
+                          }
+                          e.target.value = '';
+                        }}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-1.5 text-[11px] font-medium text-slate-300 mt-1 file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-[10px] file:font-black file:bg-indigo-600 file:text-white cursor-pointer"
+                      />
 
-                <div className="flex gap-2">
-                  {editandoMovimiento && (
-                    <button
-                      type="button"
-                      onClick={limpiarFormMovimiento}
-                      className="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={guardandoMovimiento}
-                    className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider transition-all cursor-pointer shadow-lg"
-                  >
-                    {guardandoMovimiento
-                      ? 'Guardando...'
-                      : editandoMovimiento
-                      ? '💾 Guardar cambios'
-                      : '💾 Registrar Apunte Contable'}
-                  </button>
+                      {(movAdjuntosExistentes.length > 0 || movArchivosNuevos.length > 0) && (
+                        <div className="mt-2 space-y-1 max-h-24 overflow-y-auto pr-1">
+                          {movAdjuntosExistentes.map((adj, idx) => (
+                            <div
+                              key={`${adj.path || adj.url}_${idx}`}
+                              className="flex items-center justify-between gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[10px]"
+                            >
+                              <a
+                                href={adj.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 font-bold truncate"
+                                title={adj.nombre}
+                              >
+                                <ExternalLink className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{adj.nombre}</span>
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMovAdjuntosExistentes((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="text-slate-400 hover:text-rose-400 font-black cursor-pointer shrink-0"
+                                title="Quitar documento guardado"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+
+                          {movArchivosNuevos.map((file, idx) => (
+                            <div
+                              key={`${file.name}_${file.size}_${idx}`}
+                              className="flex items-center justify-between gap-1.5 bg-indigo-950/40 border border-indigo-500/30 rounded-lg px-2 py-1 text-[10px]"
+                            >
+                              <span className="inline-flex items-center gap-1 text-indigo-300 font-bold truncate">
+                                <Paperclip className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{file.name}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMovArchivosNuevos((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="text-slate-400 hover:text-rose-400 font-black cursor-pointer shrink-0"
+                                title="Quitar archivo pendiente"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      {editandoMovimiento && (
+                        <button
+                          type="button"
+                          onClick={limpiarFormMovimiento}
+                          className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={guardandoMovimiento}
+                        className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider transition-all cursor-pointer shadow-lg"
+                      >
+                        {guardandoMovimiento
+                          ? 'Guardando...'
+                          : editandoMovimiento
+                          ? '💾 Guardar cambios'
+                          : '💾 Registrar Apunte'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </form>
 
-              {/* TABLA FILTRABLE DE MOVIMIENTOS */}
-              <div className="lg:col-span-8 bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
+              {/* TABLA FILTRABLE Y PAGINADA A ANCHO COMPLETO */}
+              <div className="w-full bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-black text-white">Libro Diario de Movimientos</h3>
                     <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xs font-bold font-mono">
-                      {movimientosGenerales.length}
+                      {movimientosFiltrados.length}
                     </span>
                   </div>
 
@@ -4999,7 +5471,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       placeholder="Buscar por concepto, tercero o nº..."
                       value={busquedaMov}
                       onChange={(e) => setBusquedaMov(e.target.value)}
-                      className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none w-48"
+                      className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none w-52"
                     />
 
                     <select
@@ -5062,7 +5534,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                         <th className="p-3 text-right">Total</th>
                         <th className="p-3 text-center">Estado</th>
                         <th className="p-3 text-center">Banco / Conciliación</th>
-                        <th className="p-3 text-center">Adjunto</th>
+                        <th className="p-3 text-center">Adjuntos</th>
                         <th className="p-3 text-center">Acción</th>
                       </tr>
                     </thead>
@@ -5073,38 +5545,20 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                             Cargando movimientos contables...
                           </td>
                         </tr>
-                      ) : movimientosGenerales.length === 0 ? (
+                      ) : movimientosFiltrados.length === 0 ? (
                         <tr>
                           <td colSpan={11} className="p-8 text-center text-slate-500">
-                            No hay movimientos registrados en este periodo. Puedes añadir uno manual o sincronizar los cierres de caja.
+                            No hay movimientos registrados con los filtros actuales. Puedes añadir uno manual o sincronizar los cierres de caja.
                           </td>
                         </tr>
                       ) : (
-                        movimientosGenerales
-                          .filter((m) => {
-                            if (filtroTipoMov !== 'TODOS' && m.tipo !== filtroTipoMov) return false;
-                            if (filtroCategoriaMov !== 'TODAS' && m.categoria !== filtroCategoriaMov) return false;
-                            if (filtroEstadoMov === 'pagado' && !m.pagado) return false;
-                            if (filtroEstadoMov === 'pendiente' && m.pagado) return false;
-                            if (filtroConciliacionMov === 'conciliados' && !m.conciliado) return false;
-                            if (filtroConciliacionMov === 'pendientes' && m.conciliado) return false;
-                            if (busquedaMov.trim()) {
-                              const q = busquedaMov.toLowerCase();
-                              const coincide =
-                                String(m.concepto || '').toLowerCase().includes(q) ||
-                                String(m.tercero || '').toLowerCase().includes(q) ||
-                                String(m.numero_factura || '').toLowerCase().includes(q) ||
-                                String(m.categoria || '').toLowerCase().includes(q);
-                              if (!coincide) return false;
-                            }
-                            return true;
-                          })
-                          .map((m) => {
-                            const rIva = obtenerResumenIvaMovimiento(m);
-                            const tooltipTramos = rIva.tramos
-                              .map((t) => `${t.tipo}%: Base ${t.base.toFixed(2)}€ + IVA ${t.cuota.toFixed(2)}€`)
-                              .join(' | ');
-                            return (
+                        movimientosPaginados.map((m) => {
+                          const rIva = obtenerResumenIvaMovimiento(m);
+                          const adjuntosMov = obtenerAdjuntosMovimiento(m);
+                          const tooltipTramos = rIva.tramos
+                            .map((t) => `${t.tipo}%: Base ${formatearImporte4Dec(t.base)}€ + IVA ${formatearImporte4Dec(t.cuota)}€`)
+                            .join(' | ');
+                          return (
                             <tr
                               key={m.id}
                               className={`hover:bg-slate-800/30 transition-colors ${
@@ -5125,18 +5579,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                   {m.tipo}
                                 </span>
                               </td>
-                              <td className="p-3 font-mono text-cyan-300 font-bold text-[11px]">
+                              <td className="p-3 font-mono text-cyan-300 font-bold text-[11px] whitespace-nowrap">
                                 {m.numero_factura || '-'}
                               </td>
                               <td className="p-3">
-                                <span className="font-bold text-white block truncate max-w-xs">{m.tercero}</span>
-                                <span className="text-[10px] text-slate-400 block truncate max-w-xs">{m.concepto}</span>
+                                <span className="font-bold text-white block truncate max-w-sm">{m.tercero}</span>
+                                <span className="text-[10px] text-slate-400 block truncate max-w-sm">{m.concepto}</span>
                                 <span className="text-[9px] text-indigo-400 block uppercase font-semibold">
                                   {ETIQUETAS_CATEGORIA_MOV[m.categoria] || m.categoria}
                                 </span>
                               </td>
-                              <td className="p-3 text-right font-mono text-slate-300">
-                                {rIva.baseTotal.toFixed(2)} €
+                              <td className="p-3 text-right font-mono text-slate-300 whitespace-nowrap">
+                                {formatearImporte4Dec(rIva.baseTotal)} €
                               </td>
                               <td className="p-3 text-center font-mono text-slate-400 text-[11px]" title={tooltipTramos}>
                                 {rIva.esMultiIva ? (
@@ -5145,7 +5599,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                       MIXTO
                                     </span>
                                     <span className="text-[9px] text-slate-400 whitespace-nowrap">
-                                      {rIva.tramos.map((t) => `${t.tipo}%: ${t.cuota.toFixed(2)}€`).join(' · ')}
+                                      {rIva.tramos.map((t) => `${t.tipo}%: ${formatearImporte4Dec(t.cuota)}€`).join(' · ')}
                                     </span>
                                   </div>
                                 ) : (
@@ -5153,11 +5607,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 )}
                               </td>
                               <td
-                                className={`p-3 text-right font-mono font-black text-xs ${
+                                className={`p-3 text-right font-mono font-black text-xs whitespace-nowrap ${
                                   m.tipo === 'INGRESO' ? 'text-emerald-400' : 'text-rose-400'
                                 }`}
                               >
-                                {rIva.totalDocumento.toFixed(2)} €
+                                {formatearImporte4Dec(rIva.totalDocumento)} €
                               </td>
                               <td className="p-3 text-center">
                                 <button
@@ -5211,16 +5665,22 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 )}
                               </td>
                               <td className="p-3 text-center">
-                                {m.adjunto_url ? (
-                                  <a
-                                    href={m.adjunto_url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 text-[11px] font-bold"
-                                    title="Ver adjunto en Supabase Storage"
-                                  >
-                                    <ExternalLink className="h-3.5 w-3.5" />
-                                  </a>
+                                {adjuntosMov.length > 0 ? (
+                                  <div className="inline-flex items-center justify-center gap-1 flex-wrap max-w-[140px]">
+                                    {adjuntosMov.map((adj, idx) => (
+                                      <a
+                                        key={`${adj.path || adj.url}_${idx}`}
+                                        href={adj.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:text-cyan-200 text-[10px] font-bold"
+                                        title={`Abrir ${adj.nombre} (bucket ${BUCKET_FACTURAS_GASTOS})`}
+                                      >
+                                        <ExternalLink className="h-3 w-3" />
+                                        {adjuntosMov.length > 1 && <span>{idx + 1}</span>}
+                                      </a>
+                                    ))}
+                                  </div>
                                 ) : (
                                   <span className="text-slate-600">-</span>
                                 )}
@@ -5231,7 +5691,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                     type="button"
                                     onClick={() => iniciarEdicionMovimiento(m)}
                                     className="text-slate-400 hover:text-cyan-400 p-1 rounded transition-colors cursor-pointer"
-                                    title="Editar apunte"
+                                    title="Editar apunte y adjuntos"
                                   >
                                     <Edit className="h-4 w-4" />
                                   </button>
@@ -5246,12 +5706,81 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 </div>
                               </td>
                             </tr>
-                            );
-                          })
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
                 </div>
+
+                {/* PAGINADO */}
+                {movimientosFiltrados.length > 0 && (
+                  <div className="pt-3 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-3 text-slate-400">
+                      <span>
+                        Mostrando{' '}
+                        <strong className="text-white font-mono">
+                          {(paginaMovSegura - 1) * registrosPorPaginaMov + 1}
+                        </strong>
+                        –
+                        <strong className="text-white font-mono">
+                          {Math.min(paginaMovSegura * registrosPorPaginaMov, movimientosFiltrados.length)}
+                        </strong>{' '}
+                        de <strong className="text-cyan-300 font-mono">{movimientosFiltrados.length}</strong> registros
+                      </span>
+
+                      <select
+                        value={registrosPorPaginaMov}
+                        onChange={(e) => setRegistrosPorPaginaMov(Number(e.target.value))}
+                        className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs font-bold text-slate-300"
+                        title="Registros por página"
+                      >
+                        <option value={15}>15 / pág</option>
+                        <option value={25}>25 / pág</option>
+                        <option value={50}>50 / pág</option>
+                        <option value={100}>100 / pág</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={paginaMovSegura <= 1}
+                        onClick={() => setPaginaMovimientos((p) => Math.max(1, p - 1))}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-slate-200 border border-slate-700 font-bold cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        <span>Anterior</span>
+                      </button>
+
+                      <div className="flex items-center gap-1.5 text-slate-400">
+                        <span>Página</span>
+                        <select
+                          value={paginaMovSegura}
+                          onChange={(e) => setPaginaMovimientos(Number(e.target.value))}
+                          className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white"
+                        >
+                          {Array.from({ length: totalPaginasMov }, (_, i) => i + 1).map((numPag) => (
+                            <option key={numPag} value={numPag}>
+                              {numPag}
+                            </option>
+                          ))}
+                        </select>
+                        <span>de {totalPaginasMov}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={paginaMovSegura >= totalPaginasMov}
+                        onClick={() => setPaginaMovimientos((p) => Math.min(totalPaginasMov, p + 1))}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-slate-200 border border-slate-700 font-bold cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <span>Siguiente</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
