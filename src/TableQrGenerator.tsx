@@ -104,36 +104,82 @@ export default function TableQrGenerator({ onBack }: TableQrGeneratorProps) {
       const activasZona = zona === 'interior' ? mesasInteriorActivas : mesasTerrazaActivas;
 
       if (delta === 1) {
-        const maxActivo = activasZona.reduce((max, m) => Math.max(max, extraerNumeroMesa(m)), 0);
-        const siguienteNum = maxActivo + 1;
+        const { data: todasMesasDB, error: fetchError } = await supabase
+          .from('mesas_local')
+          .select('*')
+          .order('id', { ascending: true });
+        if (fetchError) throw fetchError;
 
-        const inactivasZona = mesas
-          .filter((m) => (m.zona || 'interior') === zona && m.activa === false)
-          .sort((a, b) => extraerNumeroMesa(a) - extraerNumeroMesa(b));
+        const mesasZonaDB = ((todasMesasDB || []) as MesaLocalRow[]).filter(
+          (m) => (m.zona || 'interior') === zona
+        );
 
-        const existenteParaReactivar =
-          inactivasZona.find((m) => extraerNumeroMesa(m) === siguienteNum) ||
-          inactivasZona.find((m) => extraerNumeroMesa(m) > maxActivo);
+        const prefijo = zona === 'interior' ? 'Mesa' : 'Terraza';
+        const normalizar = (s?: string) => (s || '').trim().toLowerCase();
 
-        if (existenteParaReactivar) {
-          const { error } = await supabase
-            .from('mesas_local')
-            .update({ activa: true })
-            .eq('id', existenteParaReactivar.id);
-          if (error) throw error;
-        } else {
-          const nombreNuevo = zona === 'interior' ? `Mesa ${siguienteNum}` : `Terraza ${siguienteNum}`;
+        const maxNumeroExistente = mesasZonaDB.reduce(
+          (max, m) => Math.max(max, extraerNumeroMesa(m)),
+          0
+        );
+        const maxActivo = mesasZonaDB
+          .filter((m) => m.activa !== false)
+          .reduce((max, m) => Math.max(max, extraerNumeroMesa(m)), 0);
+
+        const numCandidato = maxActivo + 1;
+        const nombreCandidato = `${prefijo} ${numCandidato}`;
+
+        const existente = mesasZonaDB.find(
+          (m) =>
+            normalizar(m.nombre) === normalizar(nombreCandidato) ||
+            extraerNumeroMesa(m) === numCandidato
+        );
+
+        const construirPayload = (num: number, nombre: string) => {
           const payload: Record<string, any> = {
-            nombre: nombreNuevo,
+            nombre,
             zona,
             capacidad: 4,
             activa: true
           };
-          const muestra = mesas[0];
-          if (muestra && 'numero' in muestra) payload.numero = siguienteNum;
-          if (muestra && 'orden' in muestra) payload.orden = siguienteNum;
+          const muestra = (todasMesasDB || [])[0] as MesaLocalRow | undefined;
+          if (muestra && 'numero' in muestra) payload.numero = num;
+          if (muestra && 'orden' in muestra) payload.orden = num;
+          return payload;
+        };
 
-          const { error } = await supabase.from('mesas_local').insert([payload]);
+        if (existente && existente.activa === false) {
+          const { error } = await supabase
+            .from('mesas_local')
+            .update({ activa: true })
+            .eq('id', existente.id);
+          if (error) throw error;
+        } else if (existente && existente.activa !== false) {
+          const siguienteLibre = Math.max(maxNumeroExistente, numCandidato) + 1;
+          const nombreLibre = `${prefijo} ${siguienteLibre}`;
+          const existenteLibre = mesasZonaDB.find(
+            (m) =>
+              normalizar(m.nombre) === normalizar(nombreLibre) ||
+              extraerNumeroMesa(m) === siguienteLibre
+          );
+
+          if (existenteLibre) {
+            if (existenteLibre.activa === false) {
+              const { error } = await supabase
+                .from('mesas_local')
+                .update({ activa: true })
+                .eq('id', existenteLibre.id);
+              if (error) throw error;
+            }
+          } else {
+            const { error } = await supabase
+              .from('mesas_local')
+              .insert([construirPayload(siguienteLibre, nombreLibre)]);
+            if (error) throw error;
+          }
+        } else {
+          const { error } = await supabase
+            .from('mesas_local')
+            .insert([construirPayload(numCandidato, nombreCandidato)]);
           if (error) throw error;
         }
       } else {

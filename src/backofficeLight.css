@@ -1,0 +1,236 @@
+/* src/backofficeLight.css - Tema Claro / Luminoso para #backoffice */
+
+.backoffice-light {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  color-scheme: light;
+}
+
+/* Superficies principales (tarjetas, paneles, modales) */
+.backoffice-light [class*="bg-[#020617]"] {
+  background-color: #f8fafc !important;
+}
+
+.backoffice-light [class*="bg-[#0f172a]"],
+.backoffice-light [class*="bg-slate-900"] {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+}
+
+/* Superficies secundarias / anidadas (subpaneles, cabeceras de tabla, celdas destacadas) */
+.backoffice-light [class*="bg-slate-950"] {
+  background-color: #f1f5f9 !important;
+}
+
+.backoffice-light [class*="bg-slate-800"] {
+  background-color: #f1f5f9 !important;
+}
+
+.backoffice-light [class*="bg-slate-700"] {
+  background-color: #e2e8f0 !important;
+}
+
+/* Backdrops de modales */
+.backoffice-light .fixed.inset-0 {
+  background-color: rgba(15, 23, 42, 0.45) !important;
+  backdrop-filter: blur(4px);
+}
+
+/* Bordes sutiles */
+.backoffice-light [class*="border-slate-800"],
+.backoffice-light [class*="border-slate-700"],
+.backoffice-light [class*="border-slate-600"],
+.backoffice-light [class*="border-slate-900"],
+.backoffice-light [class*="border-white/"] {
+  border-color: #e2e8f0 !important;
+}
+
+/* Textos principales y secundarios */
+.backoffice-light .text-white,
+.backoffice-light .text-slate-100,
+.backoffice-light .text-slate-200 {
+  color: #0f172a !important;
+}
+
+.backoffice-light .text-slate-300,
+.backoffice-light .text-slate-400 {
+  color: #475569 !important;
+}
+
+.backoffice-light .text-slate-500,
+.backoffice-light .text-slate-600 {
+  color: #64748b !important;
+}
+
+/* Inputs, selects, textareas y fechas con alto contraste */
+.backoffice-light input,
+.backoffice-light select,
+.backoffice-light textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  color-scheme: light;
+}
+
+.backoffice-light input::placeholder,
+.backoffice-light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+.backoffice-light input:focus,
+.backoffice-light select:focus,
+.backoffice-light textarea:focus {
+  border-color: #6366f1 !important;
+  outline: none;
+}
+
+/* Tablas limpias estilo gestión contable */
+.backoffice-light table thead,
+.backoffice-light table thead tr {
+  background-color: #f1f5f9 !important;
+}
+
+.backoffice-light table th {
+  color: #334155 !important;
+  border-color: #e2e8f0 !important;
+}
+
+.backoffice-light table tbody tr {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.backoffice-light table tbody tr:hover {
+  background-color: #f8fafc !important;
+}
+
+.backoffice-light table td {
+  border-color: #e2e8f0 !important;
+}
+
+/* Insignias y fondos semánticos suaves */
+.backoffice-light [class*="bg-emerald-500/"],
+.backoffice-light [class*="bg-emerald-600/"],
+.backoffice-light [class*="bg-emerald-950"] {
+  background-color: #ecfdf5 !important;
+}
+.backoffice-light .text-emerald-200,
+.backoffice-light .text-emerald-300,
+.backoffice-light .text-emerald-400,
+.backoffice-light [class*="text-emerald-300"] {
+  color: #047857 !important;
+}
+.backoffice-light [class*="border-emerald-"] {
+  border-color: #a7f3d0 !important;
+}
+
+.backoffice-light [class*="bg-rose-500/"],
+.backoffice-light [class*="bg-rose-600/"],
+.backoffice-light [class*="bg-rose-900/"],
+.backoffice-light [class*="bg-rose-950"] {
+  background-color: #fff1f2 !important;
+}
+.backoffice-light .text-rose-200,
+.backoffice-light .text-rose-300,
+.backoffice-light .text-rose-400,
+.backoffice-light [class*="text-rose-300"] {
+  color: #be123c !important;
+}
+.backoffice-light [class*="border-rose-"] {
+  border-color: #fecdd3 !important;
+}
+
+.backoffice-light [class*="bg-amber-500/"],
+.backoffice-light [class*="bg-amber-600/"],
+.backoffice-light [class*="bg-amber-950"] {
+  background-color: #fffbeb !important;
+}
+.backoffice-light .text-amber-200,
+.backoffice-light .text-amber-300,
+.backoffice-light .text-amber-400,
+.backoffice-light [class*="text-amber-300"],
+.backoffice-light [class*="text-amber-400"] {
+  color: #b45309 !important;
+}
+.backoffice-light [class*="border-amber-"] {
+  border-color: #fde68a !important;
+}
+
+.backoffice-light [class*="bg-indigo-500/"],
+.backoffice-light [class*="bg-indigo-600/"],
+.backoffice-light [class*="bg-indigo-950"] {
+  background-color: #eef2ff !important;
+}
+.backoffice-light .text-indigo-200,
+.backoffice-light .text-indigo-300,
+.backoffice-light .text-indigo-400 {
+  color: #4338ca !important;
+}
+.backoffice-light [class*="border-indigo-"] {
+  border-color: #c7d2fe !important;
+}
+
+.backoffice-light [class*="bg-cyan-500/"],
+.backoffice-light [class*="bg-cyan-600/"],
+.backoffice-light [class*="bg-cyan-950"] {
+  background-color: #ecfeff !important;
+}
+.backoffice-light .text-cyan-200,
+.backoffice-light .text-cyan-300,
+.backoffice-light .text-cyan-400,
+.backoffice-light .text-cyan-500,
+.backoffice-light [class*="text-cyan-300"] {
+  color: #0e7490 !important;
+}
+.backoffice-light [class*="border-cyan-"] {
+  border-color: #a5f3fc !important;
+}
+
+/* Botones sólidos mantienen texto blanco de alto contraste */
+.backoffice-light :is(
+  .bg-indigo-600,
+  .bg-indigo-500,
+  .bg-emerald-600,
+  .bg-emerald-500,
+  .bg-rose-600,
+  .bg-rose-500,
+  .bg-amber-600,
+  .bg-cyan-600,
+  .bg-blue-600,
+  .bg-purple-600
+),
+.backoffice-light :is(
+  .bg-indigo-600,
+  .bg-indigo-500,
+  .bg-emerald-600,
+  .bg-emerald-500,
+  .bg-rose-600,
+  .bg-rose-500,
+  .bg-amber-600,
+  .bg-cyan-600,
+  .bg-blue-600,
+  .bg-purple-600
+) .text-white {
+  color: #ffffff !important;
+}
+
+.backoffice-light .bg-indigo-600 {
+  background-color: #4f46e5 !important;
+}
+.backoffice-light .bg-emerald-600 {
+  background-color: #059669 !important;
+}
+.backoffice-light .bg-rose-600 {
+  background-color: #e11d48 !important;
+}
+.backoffice-light .bg-amber-600 {
+  background-color: #d97706 !important;
+}
+.backoffice-light .bg-cyan-600 {
+  background-color: #0891b2 !important;
+}
+
+/* Toasts flotantes en modo claro */
+.backoffice-light .fixed.top-5.right-5 {
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+}

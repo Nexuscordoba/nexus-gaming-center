@@ -302,21 +302,25 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           const nB = parseInt(((b.nombre || '').match(/\d+/) || [String(b.id)])[0], 10) || 0;
           return nA - nB;
         });
-      const mapeadas: BotonMesaConfig[] = activas.map((m) => {
+      const vistos = new Set<string>();
+      const mapeadas: BotonMesaConfig[] = [];
+      for (const m of activas) {
         const nom = (m.nombre || '').trim();
         const zona = m.zona === 'terraza' ? 'terraza' : 'interior';
         const numMatch = nom.match(/\d+/);
         const num = numMatch ? numMatch[0] : String(m.id);
         const etiqueta = zona === 'terraza' ? `T${num}` : `M${num}`;
         const val = zona === 'terraza' ? `T${num}` : num;
+        if (vistos.has(val)) continue;
+        vistos.add(val);
         const nombreMesaDB = nom || (zona === 'terraza' ? `Terraza ${num}` : `Mesa ${num}`);
-        return {
+        mapeadas.push({
           val,
           nombreMesaDB,
           etiquetaBoton: etiqueta,
           zona
-        };
-      });
+        });
+      }
 
       return mapeadas;
     }

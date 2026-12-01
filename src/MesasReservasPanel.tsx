@@ -153,20 +153,86 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
 
     try {
       if (incremento > 0) {
-        // Añadir una nueva mesa con el siguiente número disponible
-        const maxNum = mesasDeZona.reduce((acc, m) => Math.max(acc, m.numero), 0);
-        const nuevoNumero = maxNum + 1;
-        const { error } = await supabase.from('mesas_local').insert([
-          {
-            numero: nuevoNumero,
-            zona,
-            capacidad: 4,
-            activa: true,
-            orden: nuevoNumero
+        // Consultar estado fresco en Supabase para blindar contra duplicados
+        const { data: todasMesasDB, error: fetchErr } = await supabase
+          .from('mesas_local')
+          .select('*')
+          .order('id', { ascending: true });
+        if (fetchErr) throw fetchErr;
+
+        const mesasZonaDB = (todasMesasDB || []).filter(
+          (m: any) => (m.zona || 'interior') === zona
+        );
+        const prefijo = zona === 'interior' ? 'Mesa' : 'Terraza';
+        const normalizar = (s?: string) => (s || '').trim().toLowerCase();
+        const getNum = (m: any): number => {
+          if (typeof m.numero === 'number' && !Number.isNaN(m.numero)) return m.numero;
+          const match = String(m.nombre || '').match(/\d+/);
+          return match ? parseInt(match[0], 10) : 0;
+        };
+
+        const maxNumeroExistente = mesasZonaDB.reduce((acc: number, m: any) => Math.max(acc, getNum(m)), 0);
+        const maxActivo = mesasZonaDB
+          .filter((m: any) => m.activa !== false)
+          .reduce((acc: number, m: any) => Math.max(acc, getNum(m)), 0);
+
+        const numCandidato = maxActivo + 1;
+        const nombreCandidato = `${prefijo} ${numCandidato}`;
+        const existente = mesasZonaDB.find(
+          (m: any) => normalizar(m.nombre) === normalizar(nombreCandidato) || getNum(m) === numCandidato
+        );
+
+        if (existente && existente.activa === false) {
+          const { error } = await supabase
+            .from('mesas_local')
+            .update({ activa: true })
+            .eq('id', existente.id);
+          if (error) throw error;
+          notificar(`${nombreCandidato} reactivada en ${zona === 'interior' ? 'Interior' : 'Terraza'}.`, 'ok');
+        } else if (existente && existente.activa !== false) {
+          const siguienteLibre = Math.max(maxNumeroExistente, numCandidato) + 1;
+          const nombreLibre = `${prefijo} ${siguienteLibre}`;
+          const existenteLibre = mesasZonaDB.find(
+            (m: any) => normalizar(m.nombre) === normalizar(nombreLibre) || getNum(m) === siguienteLibre
+          );
+
+          if (existenteLibre) {
+            if (existenteLibre.activa === false) {
+              const { error } = await supabase
+                .from('mesas_local')
+                .update({ activa: true })
+                .eq('id', existenteLibre.id);
+              if (error) throw error;
+              notificar(`${nombreLibre} reactivada en ${zona === 'interior' ? 'Interior' : 'Terraza'}.`, 'ok');
+            }
+          } else {
+            const { error } = await supabase.from('mesas_local').insert([
+              {
+                nombre: nombreLibre,
+                numero: siguienteLibre,
+                zona,
+                capacidad: 4,
+                activa: true,
+                orden: siguienteLibre
+              }
+            ]);
+            if (error) throw error;
+            notificar(`${nombreLibre} añadida a ${zona === 'interior' ? 'Interior' : 'Terraza'}.`, 'ok');
           }
-        ]);
-        if (error) throw error;
-        notificar(`Mesa ${nuevoNumero} añadida a ${zona === 'interior' ? 'Interior' : 'Terraza'}.`, 'ok');
+        } else {
+          const { error } = await supabase.from('mesas_local').insert([
+            {
+              nombre: nombreCandidato,
+              numero: numCandidato,
+              zona,
+              capacidad: 4,
+              activa: true,
+              orden: numCandidato
+            }
+          ]);
+          if (error) throw error;
+          notificar(`${nombreCandidato} añadida a ${zona === 'interior' ? 'Interior' : 'Terraza'}.`, 'ok');
+        }
       } else if (incremento < 0 && totalActual > 0) {
         // Eliminar la mesa con número más alto
         const ultimaMesa = mesasDeZona[mesasDeZona.length - 1];

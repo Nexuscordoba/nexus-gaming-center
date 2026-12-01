@@ -7,6 +7,7 @@ import GuisosAdminPanel from './GuisosAdminPanel';
 import MesasReservasPanel from './MesasReservasPanel';
 import { SelectorAlergenosChips } from './AlergenosUI';
 import { normalizarListaAlergenos } from './alergenos';
+import './backofficeLight.css';
 import {
   CornerDownRight,
   TrendingUp,
@@ -338,6 +339,27 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [tabActiva, setTabActiva] = useState<
     'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'empleados' | 'configuracion' | 'gastos'
   >(initialTab);
+
+  const [temaBackoffice, setTemaBackoffice] = useState<'claro' | 'oscuro'>(() => {
+    try {
+      const saved = localStorage.getItem('nexus_backoffice_tema');
+      return saved === 'oscuro' ? 'oscuro' : 'claro';
+    } catch {
+      return 'claro';
+    }
+  });
+
+  const toggleTemaBackoffice = () => {
+    setTemaBackoffice((prev) => {
+      const next = prev === 'claro' ? 'oscuro' : 'claro';
+      try {
+        localStorage.setItem('nexus_backoffice_tema', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     setTabActiva(initialTab);
@@ -3665,7 +3687,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
   if (!adminVerificado) {
     return (
-      <div className="min-h-screen bg-[#020617] text-white flex items-center justify-center p-4 font-sans">
+      <div
+        className={`min-h-screen flex items-center justify-center p-4 font-sans ${
+          temaBackoffice === 'claro'
+            ? 'backoffice-light bg-[#F8FAFC] text-slate-900'
+            : 'bg-[#020617] text-white'
+        }`}
+      >
         <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-8 max-w-md w-full shadow-2xl">
           <div className="text-center mb-6">
             <span className="text-5xl block mb-3">🔐</span>
@@ -3716,7 +3744,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   }
 
   return (
-    <div className="min-h-screen bg-[#020617] text-white flex flex-col font-sans">
+    <div
+      className={`min-h-screen flex flex-col font-sans ${
+        temaBackoffice === 'claro'
+          ? 'backoffice-light bg-[#F8FAFC] text-slate-900'
+          : 'bg-[#020617] text-white'
+      }`}
+    >
       {/* NOTIFICACIÓN FLOTANTE */}
       {mensajeToast && (
         <div
@@ -3734,10 +3768,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       )}
 
       {/* BARRA DE NAVEGACIÓN SUPERIOR COMPACTA */}
-      <header className="w-full bg-[#0f172a]/95 backdrop-blur border-b border-slate-800 px-4 py-2.5 sticky top-0 z-30">
+      <header
+        className={`w-full backdrop-blur border-b px-4 py-2.5 sticky top-0 z-30 ${
+          temaBackoffice === 'claro'
+            ? 'bg-white/95 border-slate-200 shadow-xs'
+            : 'bg-[#0f172a]/95 border-slate-800'
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center font-black text-sm shadow">
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shadow">
               N
             </div>
             <div className="leading-tight">
@@ -3766,6 +3806,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 className={`px-2.5 py-1.5 rounded-lg font-bold text-xs transition-all whitespace-nowrap cursor-pointer ${
                   tabActiva === item.id
                     ? 'bg-indigo-600 text-white shadow shadow-indigo-600/25'
+                    : temaBackoffice === 'claro'
+                    ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
                 }`}
               >
@@ -3775,6 +3817,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTemaBackoffice}
+              className={`px-2.5 py-1.5 rounded-lg border font-bold text-xs transition-all whitespace-nowrap cursor-pointer ${
+                temaBackoffice === 'claro'
+                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+              }`}
+              title={temaBackoffice === 'claro' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro'}
+            >
+              {temaBackoffice === 'claro' ? '☀️ Claro' : '🌙 Oscuro'}
+            </button>
             <button
               onClick={() => {
                 setModalElaboracion({
