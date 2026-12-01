@@ -583,6 +583,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     motivo: string;
     procesando: boolean;
   } | null>(null);
+  const [modalAlertasStock, setModalAlertasStock] = useState(false);
+  const [soloAlertasStock, setSoloAlertasStock] = useState(false);
+  const [refrescandoResumen, setRefrescandoResumen] = useState(false);
 
   const [modalRectificativa, setModalRectificativa] = useState<{
     factura: any;
@@ -774,15 +777,20 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     const alertasStock: any[] = [];
 
     for (const art of articulosMaestro) {
-      if (art.controla_stock) {
-        const stock = Math.max(0, Number(art.stock_actual || 0));
-        valorInventarioCoste = redondearMoneda(valorInventarioCoste + stock * Number(art.coste_unitario || 0));
-        if (art.vendible_tpv) {
-          valorInventarioVenta = redondearMoneda(valorInventarioVenta + stock * Number(art.precio_venta || 0));
-        }
-        if (Number(art.stock_actual || 0) <= Number(art.stock_minimo || 0)) {
-          alertasStock.push(art);
-        }
+      if (art.activo === false) continue;
+      const stockActualNum = Number(art.stock_actual ?? 0);
+      const stockMinimoNum = Number(art.stock_minimo ?? 0);
+      const stockPositivo = Math.max(0, stockActualNum);
+
+      valorInventarioCoste = redondearMoneda(
+        valorInventarioCoste + stockPositivo * Number(art.coste_unitario ?? 0)
+      );
+      valorInventarioVenta = redondearMoneda(
+        valorInventarioVenta + stockPositivo * Number(art.precio_venta ?? 0)
+      );
+
+      if (stockActualNum < 0 || stockActualNum <= stockMinimoNum) {
+        alertasStock.push(art);
       }
     }
 
@@ -2197,6 +2205,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       cargarEmpleados();
       cargarFichajes();
     }
+    if (adminVerificado && tabActiva === 'resumen') {
+      cargarArticulosYCategorias().catch((err) =>
+        console.error('Error refrescando articulos_cafeteria en resumen:', err)
+      );
+    }
     if (adminVerificado && tabActiva === 'inventario') {
       cargarArticulosYCategorias();
       cargarMovimientosInventario(pageMovimientos);
@@ -2553,6 +2566,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       const { data: arts, error: errArts } = await supabase
         .from('articulos_cafeteria')
         .select('*')
+        .eq('activo', true)
         .order('nombre', { ascending: true });
 
       if (errArts) {
@@ -2564,6 +2578,19 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     } catch (err) {
       console.error('Error en cargarArticulosYCategorias:', err);
       throw err;
+    }
+  };
+
+  const refrescarResumenOperativo = async () => {
+    if (refrescandoResumen) return;
+    setRefrescandoResumen(true);
+    try {
+      await Promise.all([cargarTicketsYVentas(), cargarArticulosYCategorias()]);
+      notificar('Resumen e inventario actualizados correctamente.', 'ok');
+    } catch (err: any) {
+      notificar('Error al actualizar resumen: ' + (err?.message || 'Error desconocido'), 'error');
+    } finally {
+      setRefrescandoResumen(false);
     }
   };
 
@@ -3879,13 +3906,23 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   Métricas financieras con desglose de IVA e inventario valorado en tiempo real
                 </p>
               </div>
-              <button
-                onClick={iniciarArqueoYCierreCaja}
-                disabled={cargandoCierreCaja || !cajaHoy || cajaHoy.estado === 'cerrada'}
-                className="bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white px-5 py-3 rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg transition-all"
-              >
-                {cargandoCierreCaja ? '⏳ Calculando Arqueo...' : '🔒 Realizar Cierre de Caja (Z)'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={refrescarResumenOperativo}
+                  disabled={refrescandoResumen}
+                  className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 px-4 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+                >
+                  {refrescandoResumen ? '⏳ Actualizando...' : '🔄 Actualizar'}
+                </button>
+                <button
+                  onClick={iniciarArqueoYCierreCaja}
+                  disabled={cargandoCierreCaja || !cajaHoy || cajaHoy.estado === 'cerrada'}
+                  className="bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white px-5 py-3 rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg transition-all"
+                >
+                  {cargandoCierreCaja ? '⏳ Calculando Arqueo...' : '🔒 Realizar Cierre de Caja (Z)'}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -3934,13 +3971,19 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 </p>
               </div>
 
-              <div className="bg-[#0f172a] border border-slate-800 p-5 rounded-3xl">
+              <button
+                type="button"
+                onClick={() => setModalAlertasStock(true)}
+                className="bg-[#0f172a] hover:bg-slate-900/90 border border-slate-800 hover:border-rose-500/40 p-5 rounded-3xl text-left transition-all cursor-pointer"
+              >
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                   Alertas de Stock Bajo
                 </span>
                 <p className="text-3xl font-black text-rose-400 mt-1">{metricasResumen.alertasStock.length}</p>
-                <p className="text-[11px] text-slate-400 mt-2">Artículos en o bajo el mínimo</p>
-              </div>
+                <p className="text-[11px] text-slate-400 mt-2">
+                  Artículos en o bajo el mínimo · <span className="text-rose-300 font-bold">Ver detalle →</span>
+                </p>
+              </button>
             </div>
 
             {/* PANEL DE APERTURA DE CAJA SI NO EXISTE HOY */}
@@ -4853,14 +4896,27 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4">
               <div className="flex flex-wrap justify-between items-center gap-2">
                 <h3 className="text-base font-black text-white">Control de Stock, Mermas y Recuento Físico</h3>
-                <button
-                  type="button"
-                  disabled={refrescandoStock}
-                  onClick={refrescarStockInventario}
-                  className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 px-3 py-1.5 rounded-xl font-bold text-xs"
-                >
-                  {refrescandoStock ? '⏳ Actualizando...' : '🔄 Refrescar Stock'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSoloAlertasStock((prev) => !prev)}
+                    className={`px-3 py-1.5 rounded-xl font-bold text-xs border transition-all ${
+                      soloAlertasStock
+                        ? 'bg-rose-600/20 text-rose-300 border-rose-500/40'
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    ⚠️ Solo alertas ({metricasResumen.alertasStock.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={refrescandoStock}
+                    onClick={refrescarStockInventario}
+                    className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 px-3 py-1.5 rounded-xl font-bold text-xs"
+                  >
+                    {refrescandoStock ? '⏳ Actualizando...' : '🔄 Refrescar Stock'}
+                  </button>
+                </div>
               </div>
               <div className="overflow-x-auto max-h-80">
                 <table className="w-full text-left border-collapse text-xs">
@@ -4873,57 +4929,78 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {articulosMaestro.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="p-6 text-center text-slate-400">
-                          No hay artículos registrados en articulos_cafeteria.
-                        </td>
-                      </tr>
-                    ) : (
-                      articulosMaestro.map((art) => (
-                        <tr key={art.id} className="hover:bg-slate-900/40">
-                          <td className="p-3 font-bold text-white">{art.nombre}</td>
-                          <td className="p-3 text-right font-black text-emerald-400">
-                            {Number(art.stock_actual ?? 0).toFixed(2)} {art.unidad_medida || 'ud'}
-                          </td>
-                          <td className="p-3 text-right text-slate-400">
-                            {Number(art.stock_minimo ?? 0).toFixed(2)} {art.unidad_medida || 'ud'}
-                          </td>
-                          <td className="p-3 text-center">
-                            <div className="flex justify-center gap-2">
-                              <button
-                                onClick={() =>
-                                  setModalAjusteStock({
-                                    articulo: art,
-                                    tipo: 'MERMA',
-                                    cantidad: '1',
-                                    motivo: 'Rotura / Caducidad',
-                                    procesando: false
-                                  })
-                                }
-                                className="px-2.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 border border-rose-500/30 font-bold text-[11px]"
-                              >
-                                🗑️ Registrar Merma
-                              </button>
-                              <button
-                                onClick={() =>
-                                  setModalAjusteStock({
-                                    articulo: art,
-                                    tipo: 'RECUENTO_FISICO',
-                                    cantidad: String(art.stock_actual ?? 0),
-                                    motivo: 'Arqueo de inventario físico',
-                                    procesando: false
-                                  })
-                                }
-                                className="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 font-bold text-[11px]"
-                              >
-                                📋 Recuento Físico
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
+                    {(() => {
+                      const filasStock = soloAlertasStock
+                        ? articulosMaestro.filter((a) => {
+                            const s = Number(a.stock_actual ?? 0);
+                            const m = Number(a.stock_minimo ?? 0);
+                            return s < 0 || s <= m;
+                          })
+                        : articulosMaestro;
+                      if (filasStock.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={4} className="p-6 text-center text-slate-400">
+                              {soloAlertasStock
+                                ? 'No hay artículos con alerta de stock bajo.'
+                                : 'No hay artículos activos registrados en articulos_cafeteria.'}
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return filasStock.map((art) => {
+                        const s = Number(art.stock_actual ?? 0);
+                        const m = Number(art.stock_minimo ?? 0);
+                        const enAlerta = s < 0 || s <= m;
+                        return (
+                          <tr key={art.id} className="hover:bg-slate-900/40">
+                            <td className="p-3 font-bold text-white">{art.nombre}</td>
+                            <td
+                              className={`p-3 text-right font-black ${
+                                enAlerta ? 'text-rose-400' : 'text-emerald-400'
+                              }`}
+                            >
+                              {s.toFixed(2)} {art.unidad_medida || 'ud'}
+                            </td>
+                            <td className="p-3 text-right text-slate-400">
+                              {m.toFixed(2)} {art.unidad_medida || 'ud'}
+                            </td>
+                            <td className="p-3 text-center">
+                              <div className="flex justify-center gap-2">
+                                <button
+                                  onClick={() =>
+                                    setModalAjusteStock({
+                                      articulo: art,
+                                      tipo: 'MERMA',
+                                      cantidad: '1',
+                                      motivo: 'Rotura / Caducidad',
+                                      procesando: false
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 border border-rose-500/30 font-bold text-[11px]"
+                                >
+                                  🗑️ Registrar Merma
+                                </button>
+                                <button
+                                  onClick={() =>
+                                    setModalAjusteStock({
+                                      articulo: art,
+                                      tipo: 'RECUENTO_FISICO',
+                                      cantidad: String(art.stock_actual ?? 0),
+                                      motivo: 'Arqueo de inventario físico',
+                                      procesando: false
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 font-bold text-[11px]"
+                                >
+                                  📋 Recuento Físico
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>
@@ -6917,6 +6994,87 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* ================= MODAL DETALLE ALERTAS DE STOCK BAJO ================= */}
+      {modalAlertasStock && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 max-w-2xl w-full space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black text-white">
+                  ⚠️ Alertas de Stock Bajo ({metricasResumen.alertasStock.length})
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Artículos activos de articulos_cafeteria con stock negativo o igual/inferior al mínimo
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalAlertasStock(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+              >
+                ✕ Cerrar
+              </button>
+            </div>
+
+            <div className="overflow-x-auto max-h-96 border border-slate-800 rounded-2xl">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-900 text-slate-400 uppercase text-[10px] border-b border-slate-800">
+                    <th className="p-3">Artículo</th>
+                    <th className="p-3">Categoría</th>
+                    <th className="p-3 text-right">Stock Actual</th>
+                    <th className="p-3 text-right">Mínimo</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {metricasResumen.alertasStock.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="p-6 text-center text-emerald-400 font-bold">
+                        No hay artículos en alerta de stock bajo.
+                      </td>
+                    </tr>
+                  ) : (
+                    metricasResumen.alertasStock.map((art) => (
+                      <tr key={art.id} className="hover:bg-slate-900/40">
+                        <td className="p-3 font-bold text-white">{art.nombre}</td>
+                        <td className="p-3 text-slate-400">{art.categoria || '—'}</td>
+                        <td className="p-3 text-right font-black text-rose-400">
+                          {Number(art.stock_actual ?? 0).toFixed(2)} {art.unidad_medida || 'ud'}
+                        </td>
+                        <td className="p-3 text-right text-slate-400">
+                          {Number(art.stock_minimo ?? 0).toFixed(2)} {art.unidad_medida || 'ud'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModalAlertasStock(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalAlertasStock(false);
+                  setSoloAlertasStock(true);
+                  setTabActiva('inventario');
+                }}
+                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase"
+              >
+                📦 Ir a Stock (filtrado)
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
