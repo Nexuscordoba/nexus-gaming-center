@@ -12,22 +12,24 @@
 }
 
 .backoffice-light [class*="bg-[#0f172a]"],
+.backoffice-light [class*="bg-[#0d0f17]"],
 .backoffice-light [class*="bg-slate-900"] {
   background-color: #ffffff !important;
-  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.08), 0 1px 2px -1px rgba(15, 23, 42, 0.05);
 }
 
-/* Superficies secundarias / anidadas (subpaneles, cabeceras de tabla, celdas destacadas) */
-.backoffice-light [class*="bg-slate-950"] {
+/* Superficies secundarias / anidadas (cabeceras de tabla, subpaneles, botones secundarios) */
+.backoffice-light [class*="bg-[#141824]"],
+.backoffice-light [class*="bg-slate-950"],
+.backoffice-light [class*="bg-slate-800"],
+.backoffice-light [class*="bg-slate-500/15"] {
   background-color: #f1f5f9 !important;
-}
-
-.backoffice-light [class*="bg-slate-800"] {
-  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
 }
 
 .backoffice-light [class*="bg-slate-700"] {
   background-color: #e2e8f0 !important;
+  color: #0f172a !important;
 }
 
 /* Backdrops de modales */
@@ -36,13 +38,14 @@
   backdrop-filter: blur(4px);
 }
 
-/* Bordes sutiles */
+/* Bordes nítidos (slate-300 = #CBD5E1) en tarjetas, filtros, paginación y secciones */
 .backoffice-light [class*="border-slate-800"],
 .backoffice-light [class*="border-slate-700"],
 .backoffice-light [class*="border-slate-600"],
 .backoffice-light [class*="border-slate-900"],
+.backoffice-light [class*="border-slate-200"],
 .backoffice-light [class*="border-white/"] {
-  border-color: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
 }
 
 /* Textos principales y secundarios */
@@ -62,7 +65,7 @@
   color: #64748b !important;
 }
 
-/* Inputs, selects, textareas y fechas con alto contraste */
+/* Inputs, selects, textareas y fechas con alto contraste y borde marcado */
 .backoffice-light input,
 .backoffice-light select,
 .backoffice-light textarea {
@@ -74,14 +77,21 @@
 
 .backoffice-light input::placeholder,
 .backoffice-light textarea::placeholder {
-  color: #94a3b8 !important;
+  color: #64748b !important;
 }
 
 .backoffice-light input:focus,
 .backoffice-light select:focus,
 .backoffice-light textarea:focus {
-  border-color: #6366f1 !important;
+  border-color: #4f46e5 !important;
   outline: none;
+}
+
+/* Botones secundarios */
+.backoffice-light button[class*="bg-slate-"],
+.backoffice-light button[class*="border-slate-"] {
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 /* Tablas limpias estilo gestión contable */
@@ -91,8 +101,8 @@
 }
 
 .backoffice-light table th {
-  color: #334155 !important;
-  border-color: #e2e8f0 !important;
+  color: #1e293b !important;
+  border-color: #cbd5e1 !important;
 }
 
 .backoffice-light table tbody tr {
@@ -121,7 +131,7 @@
   color: #047857 !important;
 }
 .backoffice-light [class*="border-emerald-"] {
-  border-color: #a7f3d0 !important;
+  border-color: #6ee7b7 !important;
 }
 
 .backoffice-light [class*="bg-rose-500/"],
@@ -137,7 +147,7 @@
   color: #be123c !important;
 }
 .backoffice-light [class*="border-rose-"] {
-  border-color: #fecdd3 !important;
+  border-color: #fda4af !important;
 }
 
 .backoffice-light [class*="bg-amber-500/"],
@@ -153,21 +163,25 @@
   color: #b45309 !important;
 }
 .backoffice-light [class*="border-amber-"] {
-  border-color: #fde68a !important;
+  border-color: #fcd34d !important;
 }
 
 .backoffice-light [class*="bg-indigo-500/"],
 .backoffice-light [class*="bg-indigo-600/"],
 .backoffice-light [class*="bg-indigo-950"] {
-  background-color: #eef2ff !important;
+  background-color: #eff6ff !important;
 }
 .backoffice-light .text-indigo-200,
 .backoffice-light .text-indigo-300,
 .backoffice-light .text-indigo-400 {
-  color: #4338ca !important;
+  color: #1e3a8a !important;
 }
 .backoffice-light [class*="border-indigo-"] {
-  border-color: #c7d2fe !important;
+  border-color: #93c5fd !important;
+}
+
+.backoffice-light .border-blue-300 {
+  border-color: #93c5fd !important;
 }
 
 .backoffice-light [class*="bg-cyan-500/"],
@@ -182,8 +196,12 @@
 .backoffice-light [class*="text-cyan-300"] {
   color: #0e7490 !important;
 }
+.backoffice-light .text-sky-300,
+.backoffice-light .text-sky-400 {
+  color: #0369a1 !important;
+}
 .backoffice-light [class*="border-cyan-"] {
-  border-color: #a5f3fc !important;
+  border-color: #67e8f9 !important;
 }
 
 /* Botones sólidos mantienen texto blanco de alto contraste */

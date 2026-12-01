@@ -3933,10 +3933,26 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
             {/* PANEL DE APERTURA DE CAJA SI NO EXISTE HOY */}
             {!cajaHoy && (
-              <div className="bg-indigo-950/30 border border-indigo-500/40 rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4">
+              <div
+                className={`rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4 border ${
+                  temaBackoffice === 'claro'
+                    ? 'bg-blue-50 border-blue-300 shadow-sm'
+                    : 'bg-indigo-950/30 border-indigo-500/40'
+                }`}
+              >
                 <div>
-                  <h3 className="text-lg font-black text-white">Apertura de Caja Diaria</h3>
-                  <p className="text-xs text-slate-300">
+                  <h3
+                    className={`text-lg font-black ${
+                      temaBackoffice === 'claro' ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
+                    Apertura de Caja Diaria
+                  </h3>
+                  <p
+                    className={`text-xs font-medium ${
+                      temaBackoffice === 'claro' ? 'text-blue-900' : 'text-slate-300'
+                    }`}
+                  >
                     Indica el fondo de maniobra inicial en el cajón portamonedas para iniciar la jornada.
                   </p>
                 </div>
@@ -3947,7 +3963,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     value={fondoInicialInput}
                     onChange={(e) => setFondoInicialInput(e.target.value)}
                     disabled={procesandoApertura}
-                    className="w-32 bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-white font-black text-right"
+                    className={`w-32 rounded-xl px-4 py-2.5 font-black text-right border ${
+                      temaBackoffice === 'claro'
+                        ? 'bg-white border-slate-300 text-slate-900 shadow-xs'
+                        : 'bg-slate-950 border-slate-700 text-white'
+                    }`}
                   />
                   <button
                     onClick={abrirCajaDiaria}
