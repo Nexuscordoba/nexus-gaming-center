@@ -2197,7 +2197,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       cargarEmpleados();
       cargarFichajes();
     }
-    if (adminVerificado && tabActiva === 'inventario') cargarProveedores();
+    if (adminVerificado && tabActiva === 'inventario') {
+      cargarArticulosYCategorias();
+      cargarMovimientosInventario(pageMovimientos);
+      cargarProveedores();
+    }
     if (adminVerificado && tabActiva === 'gastos') cargarMovimientosGenerales();
   }, [tabActiva, adminVerificado, mesGastos, filtroFichajeEmpleado, filtroFichajeDesde, filtroFichajeHasta]);
 
@@ -2546,16 +2550,20 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         setCategorias(cats.map((c) => c.nombre));
       }
 
-      const { data: arts } = await supabase
+      const { data: arts, error: errArts } = await supabase
         .from('articulos_cafeteria')
         .select('*')
         .order('nombre', { ascending: true });
 
-      if (arts && arts.length > 0) {
-        setArticulosMaestro(arts);
+      if (errArts) {
+        console.error('Error al cargar articulos_cafeteria:', errArts);
+        throw errArts;
       }
+
+      setArticulosMaestro(arts || []);
     } catch (err) {
       console.error('Error en cargarArticulosYCategorias:', err);
+      throw err;
     }
   };
 
@@ -2565,7 +2573,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     try {
       await Promise.all([
         cargarArticulosYCategorias(),
-        cargarMovimientosInventario(pageMovimientos)
+        cargarMovimientosInventario(pageMovimientos, true)
       ]);
       notificar('Stock e inventario actualizados correctamente desde Supabase.', 'ok');
     } catch (err: any) {
@@ -2575,7 +2583,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     }
   };
 
-  const cargarMovimientosInventario = async (page: number = 0) => {
+  const cargarMovimientosInventario = async (page: number = 0, throwOnError: boolean = false) => {
     try {
       setPageMovimientos(page);
       const from = page * ITEMS_PER_PAGE;
@@ -2588,14 +2596,14 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       if (error) {
         console.error('Error al cargar movimientos_stock:', error);
+        if (throwOnError) throw error;
         return;
       }
 
-      if (data) {
-        setMovimientosStock(data);
-      }
+      setMovimientosStock(data || []);
     } catch (err) {
       console.error('Excepción en cargarMovimientosInventario:', err);
+      if (throwOnError) throw err;
     }
   };
 
@@ -3428,7 +3436,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         }
       }
 
-      await supabase
+      const { error: errUpdateArt } = await supabase
         .from('articulos_cafeteria')
         .update({
           stock_actual: nuevoStockReal,
@@ -3436,6 +3444,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           updated_at: new Date().toISOString()
         })
         .eq('id', compraArticuloId);
+      if (errUpdateArt) throw errUpdateArt;
 
       await supabase
         .from('productos_carta')
@@ -3445,7 +3454,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         })
         .eq('articulo_inventario_id', compraArticuloId);
 
-      await supabase.from('movimientos_stock').insert([
+      const { error: errMov } = await supabase.from('movimientos_stock').insert([
         {
           articulo_id: compraArticuloId,
           tipo_movimiento: 'COMPRA',
@@ -3457,9 +3466,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           observaciones: `Entrada compra proveedor ${nombreProvLimpio}`
         }
       ]);
+      if (errMov) throw errMov;
 
       notificar(
-        `Compra registrada: +${cantComprada} ${artActual.unidad_medida} añadidos a "${artActual.nombre}". Nuevo stock: ${nuevoStockReal.toFixed(2)} ${artActual.unidad_medida}.`
+        `Compra registrada: +${cantComprada} ${artActual.unidad_medida || 'ud'} añadidos a "${artActual.nombre}". Nuevo stock: ${nuevoStockReal.toFixed(2)} ${artActual.unidad_medida || 'ud'}.`
       );
       setCompraCantidad('');
       setCompraCosteUnitario('');
@@ -3467,7 +3477,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       setCompraAlbaran('');
       await Promise.all([
         cargarArticulosYCategorias(),
-        cargarMovimientosInventario(pageMovimientos),
+        cargarMovimientosInventario(0),
         cargarProveedores()
       ]);
     } catch (err: any) {
@@ -3505,17 +3515,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         deltaMovimiento = cantNum - stockAnterior;
       }
 
-      await supabase
+      const { error: errUpdateArt } = await supabase
         .from('articulos_cafeteria')
         .update({ stock_actual: nuevoStock, updated_at: new Date().toISOString() })
         .eq('id', articulo.id);
+      if (errUpdateArt) throw errUpdateArt;
 
       await supabase
         .from('productos_carta')
         .update({ stock_actual: nuevoStock })
         .eq('articulo_inventario_id', articulo.id);
 
-      await supabase.from('movimientos_stock').insert([
+      const { error: errMov } = await supabase.from('movimientos_stock').insert([
         {
           articulo_id: articulo.id,
           tipo_movimiento: tipo === 'MERMA' ? 'MERMA' : 'RECUENTO_FISICO',
@@ -3525,16 +3536,17 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           observaciones: `${motivo} (Stock ant: ${stockAnterior} -> Nuevo: ${nuevoStock})`
         }
       ]);
+      if (errMov) throw errMov;
 
       notificar(
         tipo === 'MERMA'
-          ? `Merma registrada en "${articulo.nombre}". Stock actualizado: ${nuevoStock} ${articulo.unidad_medida}.`
-          : `Recuento físico aplicado a "${articulo.nombre}". Stock fijado en: ${nuevoStock} ${articulo.unidad_medida}.`,
+          ? `Merma registrada en "${articulo.nombre}". Stock actualizado: ${nuevoStock} ${articulo.unidad_medida || 'ud'}.`
+          : `Recuento físico aplicado a "${articulo.nombre}". Stock fijado en: ${nuevoStock} ${articulo.unidad_medida || 'ud'}.`,
         'ok'
       );
 
       setModalAjusteStock(null);
-      await Promise.all([cargarArticulosYCategorias(), cargarMovimientosInventario(pageMovimientos)]);
+      await Promise.all([cargarArticulosYCategorias(), cargarMovimientosInventario(0)]);
     } catch (err: any) {
       notificar('Error ajustando stock: ' + err.message, 'error');
       setModalAjusteStock((prev) => (prev ? { ...prev, procesando: false } : null));
@@ -4778,7 +4790,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   <option value="">Seleccionar artículo...</option>
                   {articulosMaestro.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.nombre} (Stock: {a.stock_actual} {a.unidad_medida})
+                      {a.nombre} (Stock: {Number(a.stock_actual ?? 0).toFixed(2)} {a.unidad_medida || 'ud'})
                     </option>
                   ))}
                 </select>
@@ -4861,16 +4873,21 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {articulosMaestro
-                      .filter((a) => a.controla_stock)
-                      .map((art) => (
+                    {articulosMaestro.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="p-6 text-center text-slate-400">
+                          No hay artículos registrados en articulos_cafeteria.
+                        </td>
+                      </tr>
+                    ) : (
+                      articulosMaestro.map((art) => (
                         <tr key={art.id} className="hover:bg-slate-900/40">
                           <td className="p-3 font-bold text-white">{art.nombre}</td>
                           <td className="p-3 text-right font-black text-emerald-400">
-                            {Number(art.stock_actual || 0).toFixed(2)} {art.unidad_medida}
+                            {Number(art.stock_actual ?? 0).toFixed(2)} {art.unidad_medida || 'ud'}
                           </td>
                           <td className="p-3 text-right text-slate-400">
-                            {Number(art.stock_minimo || 0).toFixed(2)} {art.unidad_medida}
+                            {Number(art.stock_minimo ?? 0).toFixed(2)} {art.unidad_medida || 'ud'}
                           </td>
                           <td className="p-3 text-center">
                             <div className="flex justify-center gap-2">
@@ -4893,7 +4910,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                   setModalAjusteStock({
                                     articulo: art,
                                     tipo: 'RECUENTO_FISICO',
-                                    cantidad: String(art.stock_actual || 0),
+                                    cantidad: String(art.stock_actual ?? 0),
                                     motivo: 'Arqueo de inventario físico',
                                     procesando: false
                                   })
@@ -4905,7 +4922,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                             </div>
                           </td>
                         </tr>
-                      ))}
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -4946,25 +4964,28 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {movimientosStock.map((m) => (
-                      <tr key={m.id}>
-                        <td className="p-3 text-slate-400">{new Date(m.created_at).toLocaleString('es-ES')}</td>
-                        <td className="p-3 font-bold text-white">{m.articulos_cafeteria?.nombre || 'Artículo'}</td>
-                        <td className="p-3 font-black text-indigo-300">{m.tipo_movimiento}</td>
-                        <td
-                          className={`p-3 text-right font-black ${
-                            Number(m.cantidad) < 0 ? 'text-rose-400' : 'text-emerald-400'
-                          }`}
-                        >
-                          {Number(m.cantidad) > 0 ? `+${m.cantidad}` : m.cantidad}{' '}
-                          {m.articulos_cafeteria?.unidad_medida || ''}
-                        </td>
-                        <td className="p-3 text-slate-300">
-                          {m.usuario_nombre} {m.proveedor ? `· 🚚 ${m.proveedor}` : ''}
-                        </td>
-                        <td className="p-3 text-slate-400">{m.observaciones}</td>
-                      </tr>
-                    ))}
+                    {movimientosStock.map((m) => {
+                      const artRel = m.articulos_cafeteria || articulosMaestro.find((a) => a.id === m.articulo_id);
+                      return (
+                        <tr key={m.id}>
+                          <td className="p-3 text-slate-400">{new Date(m.created_at).toLocaleString('es-ES')}</td>
+                          <td className="p-3 font-bold text-white">{artRel?.nombre || 'Artículo'}</td>
+                          <td className="p-3 font-black text-indigo-300">{m.tipo_movimiento}</td>
+                          <td
+                            className={`p-3 text-right font-black ${
+                              Number(m.cantidad) < 0 ? 'text-rose-400' : 'text-emerald-400'
+                            }`}
+                          >
+                            {Number(m.cantidad) > 0 ? `+${m.cantidad}` : m.cantidad}{' '}
+                            {artRel?.unidad_medida || ''}
+                          </td>
+                          <td className="p-3 text-slate-300">
+                            {m.usuario_nombre} {m.proveedor ? `· 🚚 ${m.proveedor}` : ''}
+                          </td>
+                          <td className="p-3 text-slate-400">{m.observaciones}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
