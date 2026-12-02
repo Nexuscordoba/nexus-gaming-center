@@ -1,5 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabase';
+import {
+  abrirDocumentoEmpleadoFirmado,
+  calcularPuntualidadFichaje,
+  obtenerBadgePuntualidad,
+  type TurnoSemanal
+} from './personalUtils';
 import { 
   Clock, 
   LogIn, 
@@ -29,6 +35,7 @@ interface Empleado {
   dni_nie: string;
   pin_acceso: string;
   rol: string;
+  tolerancia_minutos?: number | null;
 }
 
 interface RegistroFichaje {
@@ -36,6 +43,9 @@ interface RegistroFichaje {
   empleado_id: string;
   tipo: 'entrada' | 'inicio_descanso' | 'fin_descanso' | 'salida';
   timestamp_fichaje: string;
+  hora_prevista?: string | null;
+  diferencia_minutos?: number | null;
+  estado_puntualidad?: string | null;
   empleados?: {
     nombre: string;
     apellidos: string;
@@ -336,13 +346,34 @@ export default function StaffPortal() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.from('fichajes').insert([
-        {
-          empleado_id: empleado.id,
-          tipo: tipo,
-          timestamp_fichaje: new Date().toISOString()
-        }
-      ]);
+      const ahoraIso = new Date().toISOString();
+      const puntualidad = calcularPuntualidadFichaje({
+        timestampIso: ahoraIso,
+        tipo,
+        turnos: turnos.map((t) => ({ ...t, empleado_id: empleado.id, activo: true })) as TurnoSemanal[],
+        toleranciaMinutos: empleado.tolerancia_minutos
+      });
+
+      const payloadConPuntualidad: Record<string, any> = {
+        empleado_id: empleado.id,
+        tipo: tipo,
+        timestamp_fichaje: ahoraIso
+      };
+      if (puntualidad.hora_prevista !== null) payloadConPuntualidad.hora_prevista = puntualidad.hora_prevista;
+      if (puntualidad.diferencia_minutos !== null) payloadConPuntualidad.diferencia_minutos = puntualidad.diferencia_minutos;
+      if (puntualidad.estado_puntualidad !== null) payloadConPuntualidad.estado_puntualidad = puntualidad.estado_puntualidad;
+
+      let { error } = await supabase.from('fichajes').insert([payloadConPuntualidad]);
+      if (error && /column|hora_prevista|diferencia_minutos|estado_puntualidad/i.test(error.message || '')) {
+        const resFallback = await supabase.from('fichajes').insert([
+          {
+            empleado_id: empleado.id,
+            tipo: tipo,
+            timestamp_fichaje: ahoraIso
+          }
+        ]);
+        error = resFallback.error;
+      }
 
       if (error) throw error;
 
@@ -496,6 +527,9 @@ export default function StaffPortal() {
           empleado_id,
           tipo,
           timestamp_fichaje,
+          hora_prevista,
+          diferencia_minutos,
+          estado_puntualidad,
           empleados (
             nombre,
             apellidos,
@@ -768,6 +802,7 @@ export default function StaffPortal() {
                       ) : (
                         fichajes.map((f) => {
                           const fecha = new Date(f.timestamp_fichaje);
+                          const badge = obtenerBadgePuntualidad(f.tipo, f.estado_puntualidad, f.diferencia_minutos);
                           return (
                             <tr key={f.id} className="hover:bg-white/[0.02]">
                               <td className="py-3 px-4 font-semibold text-white">{f.empleados?.nombre} {f.empleados?.apellidos}</td>
@@ -775,8 +810,22 @@ export default function StaffPortal() {
                               <td className="py-3 px-4">{fecha.toLocaleDateString('es-ES')}</td>
                               <td className="py-3 px-4 font-mono text-cyan-400 font-bold">
                                 {fecha.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                                {f.hora_prevista && (
+                                  <span className="block text-[10px] text-slate-400 font-normal">
+                                    Prev: {String(f.hora_prevista).slice(0, 5)}
+                                  </span>
+                                )}
                               </td>
-                              <td className="py-3 px-4">{formatearTipo(f.tipo)}</td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {formatearTipo(f.tipo)}
+                                  {badge && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-200">
+                                      {badge.label}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
                             </tr>
                           );
                         })
@@ -1328,7 +1377,7 @@ export default function StaffPortal() {
                   </div>
                 )}
 
-                {/* 5. Nóminas */}
+                {/* 5. Nóminas y Contratos */}
                 {tabActiva === 'documentos' && (
                   <div className="space-y-3">
                     <h3 className="text-sm font-bold text-white">Nóminas y Contratos</h3>
@@ -1337,16 +1386,25 @@ export default function StaffPortal() {
                     ) : (
                       <div className="space-y-2">
                         {documentos.map((d) => (
-                          <div key={d.id} className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between text-xs">
-                            <span className="font-bold text-white">{d.titulo}</span>
-                            <a
-                              href={d.archivo_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="px-3 py-1.5 rounded-lg border border-white/10 text-cyan-400 font-semibold"
+                          <div key={d.id} className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between gap-3 text-xs">
+                            <div className="min-w-0">
+                              <span className="font-bold text-white block truncate">{d.titulo}</span>
+                              <span className="text-[11px] text-slate-400 uppercase">
+                                {d.tipo}{d.periodo ? ` · ${d.periodo}` : ''}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await abrirDocumentoEmpleadoFirmado(d.archivo_url);
+                                if (!res.ok) {
+                                  setMensaje({ tipo: 'error', texto: res.error || 'No se pudo abrir el documento.' });
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg border border-cyan-500/30 bg-cyan-950/30 hover:bg-cyan-900/40 text-cyan-400 font-semibold shrink-0 cursor-pointer"
                             >
-                              Descargar
-                            </a>
+                              Abrir / Descargar
+                            </button>
                           </div>
                         ))}
                       </div>

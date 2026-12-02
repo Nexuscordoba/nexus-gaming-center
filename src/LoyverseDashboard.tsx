@@ -28,8 +28,26 @@ import {
   ChevronLeft,
   ChevronRight,
   Paperclip,
-  FolderArchive
+  FolderArchive,
+  Upload,
+  MapPin,
+  Phone,
+  CalendarPlus,
+  UserCheck,
+  KeyRound,
+  Palmtree,
+  AlertTriangle,
+  CheckCircle2
 } from 'lucide-react';
+import {
+  BUCKET_EMPLEADO_DOCUMENTOS,
+  abrirDocumentoEmpleadoFirmado,
+  calcularPuntualidadFichaje,
+  extraerRutaEmpleadoDocumento,
+  obtenerBadgePuntualidad,
+  sanitizarNombreArchivo,
+  type TurnoSemanal
+} from './personalUtils';
 import { imprimirInformeInspeccionLaboral } from './InspectionReportPrint';
 import {
   obtenerConfiguracionFiscal,
@@ -468,9 +486,30 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [empHorarioAsignado, setEmpHorarioAsignado] = useState<string>('08:00 - 16:00');
   const [empDiasTrabajo, setEmpDiasTrabajo] = useState<string>('Lunes a Viernes');
   const [empHorasSemanales, setEmpHorasSemanales] = useState<number>(40);
+  const [empToleranciaMinutos, setEmpToleranciaMinutos] = useState<number>(5);
   const [editandoEmpleado, setEditandoEmpleado] = useState<any | null>(null);
 
-  const [subtabEmpleados, setSubtabEmpleados] = useState<'plantilla' | 'fichajes'>('plantilla');
+  const [subtabEmpleados, setSubtabEmpleados] = useState<'plantilla' | 'fichajes' | 'permisos' | 'escapes'>('plantilla');
+  const [turnosSemanales, setTurnosSemanales] = useState<TurnoSemanal[]>([]);
+  const [empleadoDocumentos, setEmpleadoDocumentos] = useState<any[]>([]);
+  const [solicitudesPermisos, setSolicitudesPermisos] = useState<any[]>([]);
+  const [cargandoPermisos, setCargandoPermisos] = useState<boolean>(false);
+  const [reservasEscape, setReservasEscape] = useState<any[]>([]);
+  const [cargandoEscapes, setCargandoEscapes] = useState<boolean>(false);
+
+  const [modalFichaEmpleado, setModalFichaEmpleado] = useState<any | null>(null);
+  const [nuevoTurnoDia, setNuevoTurnoDia] = useState<string>('Lunes a Viernes');
+  const [nuevoTurnoInicio, setNuevoTurnoInicio] = useState<string>('08:00');
+  const [nuevoTurnoFin, setNuevoTurnoFin] = useState<string>('16:00');
+  const [nuevoTurnoPuesto, setNuevoTurnoPuesto] = useState<string>('camarero');
+  const [guardandoTurno, setGuardandoTurno] = useState<boolean>(false);
+
+  const [docTitulo, setDocTitulo] = useState<string>('');
+  const [docTipo, setDocTipo] = useState<'contrato' | 'nomina' | 'otro'>('nomina');
+  const [docPeriodo, setDocPeriodo] = useState<string>(() => new Date().toISOString().slice(0, 7));
+  const [docArchivos, setDocArchivos] = useState<File[]>([]);
+  const [subiendoDocs, setSubiendoDocs] = useState<boolean>(false);
+
   const [fichajesHistorico, setFichajesHistorico] = useState<any[]>([]);
   const [cargandoFichajes, setCargandoFichajes] = useState<boolean>(false);
   const [filtroFichajeEmpleado, setFiltroFichajeEmpleado] = useState<string>('TODOS');
@@ -480,6 +519,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [filtroFichajeHasta, setFiltroFichajeHasta] = useState<string>(
     () => new Date().toISOString().split('T')[0]
   );
+  const [soloIncidenciasFichajes, setSoloIncidenciasFichajes] = useState<boolean>(false);
 
   const [modalFichajeManual, setModalFichajeManual] = useState<boolean>(false);
   const [manualEmpId, setManualEmpId] = useState<string>('');
@@ -939,11 +979,165 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     return texto.charAt(0).toUpperCase() + texto.slice(1);
   }, [mesGastos]);
 
+  const cargarTurnosSemanales = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('turnos_semanales')
+        .select('*')
+        .order('dia_semana', { ascending: true });
+      if (error) throw error;
+      if (data) setTurnosSemanales(data as TurnoSemanal[]);
+    } catch (err) {
+      console.error('Error al cargar turnos_semanales:', err);
+    }
+  };
+
+  const cargarEmpleadoDocumentos = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('empleado_documentos')
+        .select('*')
+        .order('fecha_subida', { ascending: false });
+      if (error) throw error;
+      if (data) setEmpleadoDocumentos(data);
+    } catch (err) {
+      console.error('Error al cargar empleado_documentos:', err);
+    }
+  };
+
+  const cargarSolicitudesPermisos = async () => {
+    setCargandoPermisos(true);
+    try {
+      const { data, error } = await supabase
+        .from('solicitudes_permisos')
+        .select(`
+          id,
+          empleado_id,
+          tipo,
+          fecha_inicio,
+          fecha_fin,
+          motivo,
+          estado,
+          fecha_solicitud,
+          empleados (
+            nombre,
+            apellidos,
+            dni_nie
+          )
+        `)
+        .order('fecha_solicitud', { ascending: false });
+      if (error) throw error;
+      setSolicitudesPermisos(data || []);
+    } catch (err) {
+      console.error('Error al cargar solicitudes_permisos:', err);
+    } finally {
+      setCargandoPermisos(false);
+    }
+  };
+
+  const resolverSolicitudPermiso = async (id: string, nuevoEstado: 'aprobado' | 'rechazado') => {
+    try {
+      const { error } = await supabase
+        .from('solicitudes_permisos')
+        .update({ estado: nuevoEstado })
+        .eq('id', id);
+      if (error) throw error;
+
+      setSolicitudesPermisos((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, estado: nuevoEstado } : s))
+      );
+      notificar(
+        `Solicitud ${nuevoEstado === 'aprobado' ? 'aprobada' : 'rechazada'} correctamente.`,
+        'ok'
+      );
+    } catch (err: any) {
+      notificar('Error al actualizar solicitud: ' + err.message, 'error');
+    }
+  };
+
+  const obtenerSolapamientosPermiso = (solicitudActual: any) => {
+    const inicioA = new Date(solicitudActual.fecha_inicio).getTime();
+    const finA = new Date(solicitudActual.fecha_fin).getTime();
+    return solicitudesPermisos.filter((s) => {
+      if (
+        s.id === solicitudActual.id ||
+        s.empleado_id === solicitudActual.empleado_id ||
+        s.estado === 'rechazado'
+      ) {
+        return false;
+      }
+      const inicioB = new Date(s.fecha_inicio).getTime();
+      const finB = new Date(s.fecha_fin).getTime();
+      return inicioA <= finB && finA >= inicioB;
+    });
+  };
+
+  const cargarReservasEscape = async () => {
+    setCargandoEscapes(true);
+    try {
+      const hoy = new Date().toISOString().slice(0, 10);
+      const { data, error } = await supabase
+        .from('reservas_escape_room')
+        .select('*, empleados(nombre, apellidos)')
+        .gte('fecha_evento', hoy)
+        .order('fecha_evento', { ascending: true });
+      if (error) throw error;
+      setReservasEscape(data || []);
+    } catch (err) {
+      console.error('Error al cargar reservas_escape_room:', err);
+    } finally {
+      setCargandoEscapes(false);
+    }
+  };
+
+  const asignarEmpleadoAReservaEscape = async (reservaId: string, empId: string) => {
+    try {
+      const { error } = await supabase
+        .from('reservas_escape_room')
+        .update({ empleado_asignado_id: empId || null })
+        .eq('id', reservaId);
+      if (error) throw error;
+
+      notificar('Monitor asignado a la salida de Escape Room.', 'ok');
+      await cargarReservasEscape();
+    } catch (err: any) {
+      notificar('No se pudo asignar el monitor: ' + err.message, 'error');
+    }
+  };
+
+  const generarLinkGoogleCalendar = (reserva: any) => {
+    const fechaLimpia = String(reserva.fecha_evento || '').replace(/-/g, '');
+    const [h, m] = String(reserva.hora_preferente || '17:00').split(':');
+    const horaInicioNum = parseInt(h, 10) || 17;
+    const duracionHoras = reserva.modalidad === 'colegio' ? 7 : Number(reserva.num_sesiones || 1);
+    const horaFinNum = Math.min(horaInicioNum + duracionHoras, 23);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const startIso = `${fechaLimpia}T${pad(horaInicioNum)}${m || '00'}00`;
+    const endIso = `${fechaLimpia}T${pad(horaFinNum)}${m || '00'}00`;
+    const titulo = encodeURIComponent(
+      `Escape Room Nexus: ${reserva.nombre_contacto} (${String(reserva.modalidad || '').toUpperCase()})`
+    );
+    const ubicacion = encodeURIComponent(reserva.lugar_celebracion || 'Córdoba');
+    const detalles = encodeURIComponent(
+      `Contacto: ${reserva.nombre_contacto} (Tel: ${reserva.telefono_contacto})\n` +
+        `Temática: ${reserva.tematica || 'General'}\n` +
+        `Sesiones/Duración: ${duracionHoras} hora/s\n` +
+        `Detalles: ${reserva.observaciones || ''}`
+    );
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${titulo}&dates=${startIso}/${endIso}&details=${detalles}&location=${ubicacion}`;
+  };
+
   const cargarEmpleados = async () => {
     try {
       const { data, error } = await supabase.from('empleados').select('*').order('nombre', { ascending: true });
       if (error) throw error;
       if (data) setEmpleados(data);
+      await Promise.all([
+        cargarTurnosSemanales(),
+        cargarEmpleadoDocumentos(),
+        cargarSolicitudesPermisos(),
+        cargarReservasEscape()
+      ]);
     } catch (err) {
       console.error('Error al cargar empleados:', err);
     }
@@ -961,6 +1155,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setEmpHorarioAsignado('08:00 - 16:00');
     setEmpDiasTrabajo('Lunes a Viernes');
     setEmpHorasSemanales(40);
+    setEmpToleranciaMinutos(5);
     setEditandoEmpleado(null);
   };
 
@@ -977,6 +1172,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setEmpHorarioAsignado(emp.horario_asignado || '08:00 - 16:00');
     setEmpDiasTrabajo(emp.dias_trabajo || 'Lunes a Viernes');
     setEmpHorasSemanales(emp.horas_semanales || 40);
+    setEmpToleranciaMinutos(Number(emp.tolerancia_minutos ?? 5));
     setSubtabEmpleados('plantilla');
   };
 
@@ -1057,19 +1253,21 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         if (empHorarioAsignado.trim()) payloadExtendido.horario_asignado = empHorarioAsignado.trim();
         if (empDiasTrabajo.trim()) payloadExtendido.dias_trabajo = empDiasTrabajo.trim();
         if (empHorasSemanales) payloadExtendido.horas_semanales = Number(empHorasSemanales);
+        payloadExtendido.tolerancia_minutos = Math.max(0, Number(empToleranciaMinutos ?? 5));
 
         if (Object.keys(payloadExtendido).length > 0) {
           await supabase.from('empleados').update(payloadExtendido).eq('id', empleadoIdGuardado).then(() => {});
         }
 
-        // Sincronizar horario asignado en tabla real turnos_semanales
-        if (empHorarioAsignado.includes('-')) {
+        // Sincronizar horario inicial en turnos_semanales si el empleado aún no tiene turnos creados
+        const tieneTurnos = turnosSemanales.some((t) => t.empleado_id === empleadoIdGuardado);
+        if (!tieneTurnos && empHorarioAsignado.includes('-')) {
           const [inicioRaw, finRaw] = empHorarioAsignado.split('-').map((s) => s.trim());
           const horaInicio = /^\d{2}:\d{2}$/.test(inicioRaw) ? `${inicioRaw}:00` : '08:00:00';
           const horaFin = /^\d{2}:\d{2}$/.test(finRaw) ? `${finRaw}:00` : '16:00:00';
           await supabase
             .from('turnos_semanales')
-            .upsert(
+            .insert([
               {
                 empleado_id: empleadoIdGuardado,
                 dia_semana: empDiasTrabajo.trim() || 'Lunes a Viernes',
@@ -1077,9 +1275,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 hora_fin: horaFin,
                 puesto: empRol,
                 activo: true
-              },
-              { onConflict: 'empleado_id' }
-            )
+              }
+            ])
             .then(() => {});
         }
       }
@@ -1127,12 +1324,142 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     }
   };
 
+  const guardarNuevoTurno = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalFichaEmpleado || !nuevoTurnoDia.trim() || !nuevoTurnoInicio || !nuevoTurnoFin || guardandoTurno) return;
+    setGuardandoTurno(true);
+    try {
+      const { error } = await supabase.from('turnos_semanales').insert([
+        {
+          empleado_id: modalFichaEmpleado.id,
+          dia_semana: nuevoTurnoDia.trim(),
+          hora_inicio: nuevoTurnoInicio.length === 5 ? `${nuevoTurnoInicio}:00` : nuevoTurnoInicio,
+          hora_fin: nuevoTurnoFin.length === 5 ? `${nuevoTurnoFin}:00` : nuevoTurnoFin,
+          puesto: nuevoTurnoPuesto.trim() || modalFichaEmpleado.rol || 'general',
+          activo: true
+        }
+      ]);
+      if (error) throw error;
+      notificar('Turno semanal añadido correctamente.', 'ok');
+      await cargarTurnosSemanales();
+    } catch (err: any) {
+      notificar('Error al guardar turno: ' + err.message, 'error');
+    } finally {
+      setGuardandoTurno(false);
+    }
+  };
+
+  const alternarEstadoTurno = async (turno: TurnoSemanal) => {
+    try {
+      const nuevoActivo = turno.activo === false;
+      const { error } = await supabase
+        .from('turnos_semanales')
+        .update({ activo: nuevoActivo })
+        .eq('id', turno.id);
+      if (error) throw error;
+      setTurnosSemanales((prev) =>
+        prev.map((t) => (t.id === turno.id ? { ...t, activo: nuevoActivo } : t))
+      );
+      notificar(`Turno ${nuevoActivo ? 'activado' : 'desactivado'}.`, 'info');
+    } catch (err: any) {
+      notificar('Error al cambiar estado del turno: ' + err.message, 'error');
+    }
+  };
+
+  const eliminarTurno = async (turnoId: string) => {
+    try {
+      const { error } = await supabase.from('turnos_semanales').delete().eq('id', turnoId);
+      if (error) throw error;
+      setTurnosSemanales((prev) => prev.filter((t) => t.id !== turnoId));
+      notificar('Turno eliminado.', 'info');
+    } catch (err: any) {
+      notificar('Error al eliminar turno: ' + err.message, 'error');
+    }
+  };
+
+  const subirDocumentosEmpleado = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalFichaEmpleado || docArchivos.length === 0 || subiendoDocs) return;
+    setSubiendoDocs(true);
+    try {
+      let subidos = 0;
+      for (const file of docArchivos) {
+        const nombreLimpio = sanitizarNombreArchivo(file.name);
+        const rutaStorage = `${modalFichaEmpleado.id}/${docTipo}/${Date.now()}_${nombreLimpio}`;
+
+        const { error: uploadErr } = await supabase.storage
+          .from(BUCKET_EMPLEADO_DOCUMENTOS)
+          .upload(rutaStorage, file, { upsert: false });
+
+        if (uploadErr) throw uploadErr;
+
+        const tituloFinal =
+          docTitulo.trim() && docArchivos.length === 1
+            ? docTitulo.trim()
+            : docTitulo.trim()
+            ? `${docTitulo.trim()} - ${file.name}`
+            : file.name;
+
+        const { error: dbErr } = await supabase.from('empleado_documentos').insert([
+          {
+            empleado_id: modalFichaEmpleado.id,
+            titulo: tituloFinal,
+            tipo: docTipo,
+            periodo: docPeriodo.trim() || null,
+            archivo_url: rutaStorage
+          }
+        ]);
+
+        if (dbErr) throw dbErr;
+        subidos++;
+      }
+
+      notificar(
+        subidos === 1
+          ? 'Documento subido y registrado correctamente.'
+          : `${subidos} documentos subidos y registrados correctamente.`,
+        'ok'
+      );
+      setDocTitulo('');
+      setDocArchivos([]);
+      await cargarEmpleadoDocumentos();
+    } catch (err: any) {
+      notificar('Error al subir documento(s): ' + err.message, 'error');
+    } finally {
+      setSubiendoDocs(false);
+    }
+  };
+
+  const eliminarDocumentoEmpleado = async (doc: any) => {
+    try {
+      const path = extraerRutaEmpleadoDocumento(doc.archivo_url);
+      if (path) {
+        await supabase.storage.from(BUCKET_EMPLEADO_DOCUMENTOS).remove([path]);
+      }
+      const { error } = await supabase.from('empleado_documentos').delete().eq('id', doc.id);
+      if (error) throw error;
+      setEmpleadoDocumentos((prev) => prev.filter((d) => d.id !== doc.id));
+      notificar('Documento eliminado correctamente.', 'info');
+    } catch (err: any) {
+      notificar('Error al eliminar documento: ' + err.message, 'error');
+    }
+  };
+
   const cargarFichajes = async () => {
     setCargandoFichajes(true);
     try {
+      let turnosActuales = turnosSemanales;
+      if (turnosActuales.length === 0) {
+        const { data: tData } = await supabase.from('turnos_semanales').select('*');
+        if (tData) {
+          turnosActuales = tData as TurnoSemanal[];
+          setTurnosSemanales(turnosActuales);
+        }
+      }
+
       let query = supabase
         .from('fichajes')
-        .select('*, empleados(nombre, apellidos, dni_nie, rol)')
+        .select('*, empleados(nombre, apellidos, dni_nie, rol, tolerancia_minutos)')
         .order('timestamp_fichaje', { ascending: false });
 
       if (filtroFichajeEmpleado !== 'TODOS') {
@@ -1147,7 +1474,29 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       const { data, error } = await query;
       if (error) throw error;
-      setFichajesHistorico((data || []).filter((f) => !f.eliminado));
+
+      const registros = (data || []).filter((f) => !f.eliminado).map((f) => {
+        const tipoNorm = String(f.tipo || '').trim().toLowerCase();
+        if ((tipoNorm === 'entrada' || tipoNorm === 'salida') && !f.estado_puntualidad) {
+          const turnosEmp = turnosActuales.filter((t) => t.empleado_id === f.empleado_id);
+          const empObj = empleados.find((e) => e.id === f.empleado_id);
+          const calc = calcularPuntualidadFichaje({
+            timestampIso: f.timestamp_fichaje,
+            tipo: f.tipo,
+            turnos: turnosEmp,
+            toleranciaMinutos: f.empleados?.tolerancia_minutos ?? empObj?.tolerancia_minutos ?? 5
+          });
+          return {
+            ...f,
+            hora_prevista: f.hora_prevista ?? calc.hora_prevista,
+            diferencia_minutos: f.diferencia_minutos ?? calc.diferencia_minutos,
+            estado_puntualidad: calc.estado_puntualidad
+          };
+        }
+        return f;
+      });
+
+      setFichajesHistorico(registros);
     } catch (err: any) {
       console.error('Error al cargar fichajes:', err);
     } finally {
@@ -1161,7 +1510,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setGuardandoFichajeManual(true);
     try {
       const timestamp = new Date(`${manualFecha}T${manualHora}:00`).toISOString();
-      const payload = {
+      const empObj = empleados.find((emp) => emp.id === manualEmpId);
+      const turnosEmp = turnosSemanales.filter((t) => t.empleado_id === manualEmpId);
+      const puntualidad = calcularPuntualidadFichaje({
+        timestampIso: timestamp,
+        tipo: manualTipo,
+        turnos: turnosEmp,
+        toleranciaMinutos: empObj?.tolerancia_minutos ?? 5
+      });
+
+      const payloadBase: Record<string, any> = {
         empleado_id: manualEmpId,
         tipo: manualTipo,
         timestamp_fichaje: timestamp,
@@ -1171,7 +1529,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         motivo_modificacion: `Alta manual por olvido: ${manualMotivo.trim()}`
       };
 
-      const { error } = await supabase.from('fichajes').insert([payload]);
+      const payloadConPuntualidad: Record<string, any> = { ...payloadBase };
+      if (puntualidad.hora_prevista !== null) payloadConPuntualidad.hora_prevista = puntualidad.hora_prevista;
+      if (puntualidad.diferencia_minutos !== null) payloadConPuntualidad.diferencia_minutos = puntualidad.diferencia_minutos;
+      if (puntualidad.estado_puntualidad !== null) payloadConPuntualidad.estado_puntualidad = puntualidad.estado_puntualidad;
+
+      let { error } = await supabase.from('fichajes').insert([payloadConPuntualidad]);
+      if (error && /column|hora_prevista|diferencia_minutos|estado_puntualidad/i.test(error.message || '')) {
+        const resFallback = await supabase.from('fichajes').insert([payloadBase]);
+        error = resFallback.error;
+      }
       if (error) throw error;
 
       notificar('Fichaje manual registrado correctamente con auditoría.', 'ok');
@@ -1191,16 +1558,43 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setModalEditarFichaje({ ...modalEditarFichaje, procesando: true });
     try {
       const timestamp = new Date(`${modalEditarFichaje.fecha}T${modalEditarFichaje.hora}:00`).toISOString();
-      const { error } = await supabase
+      const empId = modalEditarFichaje.fichaje.empleado_id;
+      const empObj = empleados.find((emp) => emp.id === empId);
+      const turnosEmp = turnosSemanales.filter((t) => t.empleado_id === empId);
+      const puntualidad = calcularPuntualidadFichaje({
+        timestampIso: timestamp,
+        tipo: modalEditarFichaje.tipo,
+        turnos: turnosEmp,
+        toleranciaMinutos: modalEditarFichaje.fichaje.empleados?.tolerancia_minutos ?? empObj?.tolerancia_minutos ?? 5
+      });
+
+      const updateBase: Record<string, any> = {
+        tipo: modalEditarFichaje.tipo,
+        timestamp_fichaje: timestamp,
+        modificado_por: adminVerificado?.nombre || 'Admin',
+        modificado_el: new Date().toISOString(),
+        motivo_modificacion: modalEditarFichaje.motivo.trim()
+      };
+
+      const updateConPuntualidad: Record<string, any> = {
+        ...updateBase,
+        hora_prevista: puntualidad.hora_prevista,
+        diferencia_minutos: puntualidad.diferencia_minutos,
+        estado_puntualidad: puntualidad.estado_puntualidad
+      };
+
+      let { error } = await supabase
         .from('fichajes')
-        .update({
-          tipo: modalEditarFichaje.tipo,
-          timestamp_fichaje: timestamp,
-          modificado_por: adminVerificado?.nombre || 'Admin',
-          modificado_el: new Date().toISOString(),
-          motivo_modificacion: modalEditarFichaje.motivo.trim()
-        })
+        .update(updateConPuntualidad)
         .eq('id', modalEditarFichaje.fichaje.id);
+
+      if (error && /column|hora_prevista|diferencia_minutos|estado_puntualidad/i.test(error.message || '')) {
+        const resFallback = await supabase
+          .from('fichajes')
+          .update(updateBase)
+          .eq('id', modalEditarFichaje.fichaje.id);
+        error = resFallback.error;
+      }
 
       if (error) throw error;
 
@@ -1243,18 +1637,44 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     }
   };
 
+  useEffect(() => {
+    if (tabActiva === 'empleados' && subtabEmpleados === 'fichajes') {
+      cargarFichajes();
+    }
+  }, [tabActiva, subtabEmpleados, filtroFichajeEmpleado, filtroFichajeDesde, filtroFichajeHasta]);
+
   const exportarFichajesCsv = () => {
-    if (fichajesHistorico.length === 0) {
+    const listaExportar = soloIncidenciasFichajes
+      ? fichajesHistorico.filter((f) => f.estado_puntualidad && f.estado_puntualidad !== 'EN_HORA')
+      : fichajesHistorico;
+
+    if (listaExportar.length === 0) {
       notificar('No hay fichajes en el periodo para exportar.', 'info');
       return;
     }
 
-    const headers = ['Fecha', 'Hora', 'Empleado', 'DNI/NIE', 'Rol', 'Tipo Registro', 'Observaciones / Notas', 'Modificado Por', 'Motivo Modificación'];
-    const filas = fichajesHistorico.map((f) => {
+    const headers = [
+      'Fecha',
+      'Hora Real',
+      'Hora Prevista',
+      'Diferencia (min)',
+      'Estado Puntualidad',
+      'Empleado',
+      'DNI/NIE',
+      'Rol',
+      'Tipo Registro',
+      'Observaciones / Notas',
+      'Modificado Por',
+      'Motivo Modificación'
+    ];
+    const filas = listaExportar.map((f) => {
       const d = new Date(f.timestamp_fichaje);
       return [
         d.toLocaleDateString('es-ES'),
         d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        f.hora_prevista ? String(f.hora_prevista).slice(0, 5) : '',
+        f.diferencia_minutos !== null && f.diferencia_minutos !== undefined ? String(f.diferencia_minutos) : '',
+        f.estado_puntualidad || '',
         `"${f.empleados?.nombre || ''} ${f.empleados?.apellidos || ''}"`,
         `"${f.empleados?.dni_nie || ''}"`,
         f.empleados?.rol || '',
@@ -6283,33 +6703,62 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           </div>
         )}
 
-        {/* ================= PESTAÑA 5: EMPLEADOS, HORARIOS Y FICHAJES UNIFICADOS ================= */}
+        {/* ================= PESTAÑA 5: EMPLEADOS, HORARIOS, DOCUMENTOS, PERMISOS, ESCAPE ROOM Y FICHAJES ================= */}
         {tabActiva === 'empleados' && (
-          <div className="space-y-6 animate-fade-in">
-            {/* SUB-NAVEGACIÓN PLANTILLA VS FICHAJES */}
-            <div className="flex items-center justify-between bg-[#0f172a] border border-slate-800 rounded-3xl p-4 flex-wrap gap-3">
-              <div className="flex gap-2">
+          <div className="space-y-6 animate-fade-in bg-[#F8FAFC] text-slate-900 rounded-3xl p-1">
+            {/* SUB-NAVEGACIÓN UNIFICADA */}
+            <div className="flex items-center justify-between bg-white border border-slate-300 rounded-3xl p-4 flex-wrap gap-3 shadow-sm">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setSubtabEmpleados('plantilla')}
                   className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                     subtabEmpleados === 'plantilla'
-                      ? 'bg-indigo-600 text-white shadow-lg'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                      ? 'bg-indigo-600 text-white shadow-md'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
                   }`}
                 >
-                  👥 Plantilla y Horarios ({empleados.length})
+                  👥 Plantilla, Turnos y Docs ({empleados.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => { setSubtabEmpleados('fichajes'); cargarFichajes(); }}
                   className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                     subtabEmpleados === 'fichajes'
-                      ? 'bg-indigo-600 text-white shadow-lg'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                      ? 'bg-indigo-600 text-white shadow-md'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
                   }`}
                 >
-                  ⏱️ Histórico de Fichajes y Registro de Jornada
+                  ⏱️ Control Horario y Fichajes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setSubtabEmpleados('permisos'); cargarSolicitudesPermisos(); }}
+                  className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
+                    subtabEmpleados === 'permisos'
+                      ? 'bg-indigo-600 text-white shadow-md'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                  }`}
+                >
+                  <Palmtree className="h-3.5 w-3.5" />
+                  <span>Permisos</span>
+                  {solicitudesPermisos.filter((s) => s.estado === 'pendiente').length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950">
+                      {solicitudesPermisos.filter((s) => s.estado === 'pendiente').length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setSubtabEmpleados('escapes'); cargarReservasEscape(); }}
+                  className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
+                    subtabEmpleados === 'escapes'
+                      ? 'bg-indigo-600 text-white shadow-md'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                  }`}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Salidas Escape Room ({reservasEscape.length})</span>
                 </button>
               </div>
 
@@ -6318,7 +6767,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   <button
                     type="button"
                     onClick={() => setModalFichajeManual(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
                   >
                     <Plus className="h-4 w-4" />
                     <span>Añadir Fichaje Manual</span>
@@ -6326,16 +6775,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   <button
                     type="button"
                     onClick={lanzarInformeInspeccionLaboral}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
                     title="Imprimir informe legal oficial de control horario para Inspección de Trabajo"
                   >
                     <Printer className="h-4 w-4" />
-                    <span>🖨️ Informe Inspección (Print)</span>
+                    <span>Informe Inspección</span>
                   </button>
                   <button
                     type="button"
                     onClick={exportarFichajesCsv}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
                   >
                     <Download className="h-4 w-4" />
                     <span>CSV</span>
@@ -6510,16 +6959,29 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                         />
                       </div>
                     </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-400">Horas Semanales Contratadas</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={60}
-                        value={empHorasSemanales}
-                        onChange={(e) => setEmpHorasSemanales(Number(e.target.value))}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-0.5"
-                      />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-600">Horas Semanales Contratadas</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={60}
+                          value={empHorasSemanales}
+                          onChange={(e) => setEmpHorasSemanales(Number(e.target.value))}
+                          className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-0.5"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-600">Tolerancia Cortesía (min)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={60}
+                          value={empToleranciaMinutos}
+                          onChange={(e) => setEmpToleranciaMinutos(Number(e.target.value))}
+                          className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-0.5"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -6544,249 +7006,831 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {empleados.map((emp) => (
-                      <div
-                        key={emp.id}
-                        className={`border p-4 rounded-2xl flex flex-col justify-between space-y-3 transition-all ${
-                          emp.activo
-                            ? 'bg-slate-900 border-slate-800'
-                            : 'bg-slate-950/70 border-rose-900/30 opacity-75'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="font-black text-white text-sm">
-                                {emp.nombre} {emp.apellidos || ''}
+                    {empleados.map((emp) => {
+                      const turnosEmp = turnosSemanales.filter((t) => t.empleado_id === emp.id && t.activo !== false);
+                      const docsEmp = empleadoDocumentos.filter((d) => d.empleado_id === emp.id);
+                      return (
+                        <div
+                          key={emp.id}
+                          className={`border p-4 rounded-2xl flex flex-col justify-between space-y-3 transition-all ${
+                            emp.activo
+                              ? 'bg-white border-slate-300 shadow-sm'
+                              : 'bg-slate-100 border-rose-300 opacity-80'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <p className="font-black text-slate-900 text-sm">
+                                  {emp.nombre} {emp.apellidos || ''}
+                                </p>
+                                <p className="text-[11px] text-indigo-700 uppercase font-black tracking-wider mt-0.5">
+                                  {emp.rol} · PIN: {emp.pin_acceso}
+                                </p>
+                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                                  emp.activo
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                    : 'bg-rose-50 text-rose-700 border-rose-300'
+                                }`}
+                              >
+                                {emp.activo ? 'Activo' : 'Inactivo'}
+                              </span>
+                            </div>
+
+                            <div className="mt-3 space-y-1 text-slate-600 text-xs">
+                              {emp.dni_nie && (
+                                <p className="text-[11px]">
+                                  DNI/NIE: <strong className="text-slate-900 font-mono">{emp.dni_nie}</strong>
+                                </p>
+                              )}
+                              {emp.telefono && <p className="text-[11px]">Tel: {emp.telefono}</p>}
+                              {emp.email && <p className="text-[11px] truncate">Email: {emp.email}</p>}
+                              <p className="text-[11px] text-slate-700">
+                                Tolerancia puntualidad: <strong>±{emp.tolerancia_minutos ?? 5} min</strong> · {emp.horas_semanales || 40}h/sem
                               </p>
-                              <p className="text-[11px] text-indigo-400 uppercase font-black tracking-wider mt-0.5">
-                                {emp.rol} · PIN: {emp.pin_acceso}
+
+                              {turnosEmp.length > 0 ? (
+                                <div className="pt-1.5 flex flex-wrap gap-1">
+                                  {turnosEmp.map((t) => (
+                                    <span
+                                      key={t.id}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-50 border border-cyan-300 text-cyan-800 text-[10px] font-bold"
+                                    >
+                                      🕒 {t.dia_semana} ({String(t.hora_inicio).slice(0, 5)}-{String(t.hora_fin).slice(0, 5)})
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-[10px] text-slate-500">
+                                  🕒 {emp.dias_trabajo || 'L-V'} ({emp.horario_asignado || '08:00 - 16:00'})
+                                </p>
+                              )}
+
+                              <p className="text-[11px] text-indigo-700 font-semibold pt-1">
+                                📄 {docsEmp.length} documento(s) en expediente
                               </p>
                             </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                emp.activo
-                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                  : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                              }`}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 pt-2 border-t border-slate-200 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => iniciarEdicionEmpleado(emp)}
+                              className="flex-1 py-1.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer"
                             >
-                              {emp.activo ? 'Activo' : 'Inactivo'}
-                            </span>
-                          </div>
+                              <Edit className="h-3.5 w-3.5" />
+                              <span>Editar</span>
+                            </button>
 
-                          <div className="mt-3 space-y-1 text-slate-400 text-xs">
-                            {emp.dni_nie && (
-                              <p className="text-[11px]">
-                                DNI/NIE: <strong className="text-slate-200 font-mono">{emp.dni_nie}</strong>
-                              </p>
-                            )}
-                            {emp.telefono && <p className="text-[11px]">Tel: {emp.telefono}</p>}
-                            {emp.email && <p className="text-[11px] truncate">Email: {emp.email}</p>}
-                            <p className="text-[10px] text-cyan-300/80">
-                              🕒 {emp.dias_trabajo || 'L-V'} ({emp.horario_asignado || '08:00 - 16:00'}) · {emp.horas_semanales || 40}h
-                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setModalFichaEmpleado(emp);
+                                setNuevoTurnoPuesto(emp.rol || 'camarero');
+                                setDocTitulo('');
+                                setDocArchivos([]);
+                              }}
+                              className="flex-1 py-1.5 px-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              <span>Turnos y Docs</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => alternarEstadoEmpleado(emp)}
+                              className={`py-1.5 px-2.5 rounded-xl font-black text-xs transition-colors cursor-pointer border ${
+                                emp.activo
+                                  ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300'
+                              }`}
+                              title={emp.activo ? 'Desactivar acceso a este empleado' : 'Activar acceso a este empleado'}
+                            >
+                              {emp.activo ? 'Desactivar' : 'Activar'}
+                            </button>
                           </div>
                         </div>
-
-                        <div className="flex items-center gap-2 pt-2 border-t border-slate-800/80">
-                          <button
-                            type="button"
-                            onClick={() => iniciarEdicionEmpleado(emp)}
-                            className="flex-1 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <Edit className="h-3.5 w-3.5" />
-                            <span>Editar</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => alternarEstadoEmpleado(emp)}
-                            className={`flex-1 py-1.5 rounded-xl font-black text-xs transition-colors cursor-pointer ${
-                              emp.activo
-                                ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30'
-                                : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'
-                            }`}
-                            title={emp.activo ? 'Desactivar acceso a este empleado' : 'Activar acceso a este empleado'}
-                          >
-                            {emp.activo ? 'Desactivar' : 'Activar'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* SUB-VISTA 2: HISTÓRICO DE FICHAJES Y CONTROL HORARIO */}
-            {subtabEmpleados === 'fichajes' && (
-              <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
-                {/* FILTROS Y RESUMEN */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl">
-                      <span className="text-[10px] uppercase font-bold text-slate-400">Empleado:</span>
-                      <select
-                        value={filtroFichajeEmpleado}
-                        onChange={(e) => setFiltroFichajeEmpleado(e.target.value)}
-                        className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
+            {/* SUB-VISTA 2: HISTÓRICO DE FICHAJES Y CONTROL HORARIO INTELIGENTE */}
+            {subtabEmpleados === 'fichajes' && (() => {
+              const fichajesVisibles = soloIncidenciasFichajes
+                ? fichajesHistorico.filter((f) => f.estado_puntualidad && f.estado_puntualidad !== 'EN_HORA')
+                : fichajesHistorico;
+
+              const totalEnHora = fichajesHistorico.filter((f) => f.estado_puntualidad === 'EN_HORA').length;
+              const totalIncidencias = fichajesHistorico.filter(
+                (f) => f.estado_puntualidad && f.estado_puntualidad !== 'EN_HORA'
+              ).length;
+
+              return (
+                <div className="bg-white border border-slate-300 rounded-3xl p-6 space-y-4 shadow-sm">
+                  {/* FILTROS Y RESUMEN */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 px-3 py-1.5 rounded-xl">
+                        <span className="text-[10px] uppercase font-bold text-slate-600">Empleado:</span>
+                        <select
+                          value={filtroFichajeEmpleado}
+                          onChange={(e) => setFiltroFichajeEmpleado(e.target.value)}
+                          className="bg-transparent text-xs font-bold text-slate-900 outline-none cursor-pointer"
+                        >
+                          <option value="TODOS">Toda la Plantilla</option>
+                          {empleados.map((emp) => (
+                            <option key={emp.id} value={emp.id}>
+                              {emp.nombre} {emp.apellidos || ''} ({emp.rol})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 px-3 py-1.5 rounded-xl">
+                        <span className="text-[10px] uppercase font-bold text-slate-600">Desde:</span>
+                        <input
+                          type="date"
+                          value={filtroFichajeDesde}
+                          onChange={(e) => setFiltroFichajeDesde(e.target.value)}
+                          className="bg-transparent text-xs font-bold text-slate-900 outline-none cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 px-3 py-1.5 rounded-xl">
+                        <span className="text-[10px] uppercase font-bold text-slate-600">Hasta:</span>
+                        <input
+                          type="date"
+                          value={filtroFichajeHasta}
+                          onChange={(e) => setFiltroFichajeHasta(e.target.value)}
+                          className="bg-transparent text-xs font-bold text-slate-900 outline-none cursor-pointer"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={cargarFichajes}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shadow-sm"
                       >
-                        <option value="TODOS" className="bg-slate-900">Toda la Plantilla</option>
-                        {empleados.map((emp) => (
-                          <option key={emp.id} value={emp.id} className="bg-slate-900">
-                            {emp.nombre} {emp.apellidos || ''} ({emp.rol})
-                          </option>
-                        ))}
-                      </select>
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Filtrar</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSoloIncidenciasFichajes((prev) => !prev)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                          soloIncidenciasFichajes
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        <span>Solo incidencias / desviaciones ({totalIncidencias})</span>
+                      </button>
                     </div>
 
-                    <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl">
-                      <span className="text-[10px] uppercase font-bold text-slate-400">Desde:</span>
-                      <input
-                        type="date"
-                        value={filtroFichajeDesde}
-                        onChange={(e) => setFiltroFichajeDesde(e.target.value)}
-                        className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
-                      />
-                    </div>
-
-                    <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl">
-                      <span className="text-[10px] uppercase font-bold text-slate-400">Hasta:</span>
-                      <input
-                        type="date"
-                        value={filtroFichajeHasta}
-                        onChange={(e) => setFiltroFichajeHasta(e.target.value)}
-                        className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
-                      />
+                    <div className="flex items-center gap-2 text-xs font-mono">
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-700 font-bold">
+                        ✓ {totalEnHora} en hora
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 font-bold">
+                        {fichajesVisibles.length} mostrados
+                      </span>
                     </div>
                   </div>
 
-                  <span className="text-xs text-slate-400 font-mono">
-                    {fichajesHistorico.length} registros cargados
-                  </span>
+                  {/* TABLA DE FICHAJES */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 border-b border-slate-300 text-slate-700 uppercase text-[10px] font-black">
+                          <th className="p-3">Fecha y Hora Real</th>
+                          <th className="p-3">Hora Prevista vs. Real</th>
+                          <th className="p-3">Empleado</th>
+                          <th className="p-3">DNI / NIE</th>
+                          <th className="p-3">Tipo de Registro</th>
+                          <th className="p-3">Observaciones / Auditoría</th>
+                          <th className="p-3 text-center">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 font-medium">
+                        {cargandoFichajes ? (
+                          <tr>
+                            <td colSpan={7} className="p-8 text-center text-slate-500">
+                              Cargando registros de jornada...
+                            </td>
+                          </tr>
+                        ) : fichajesVisibles.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="p-8 text-center text-slate-500">
+                              No constan registros de fichaje con los filtros seleccionados.
+                            </td>
+                          </tr>
+                        ) : (
+                          fichajesVisibles.map((f) => {
+                            const d = new Date(f.timestamp_fichaje);
+                            const horaRealStr = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+                            const tipoNorm = String(f.tipo || '').trim().toLowerCase();
+                            const tipoColor =
+                              tipoNorm === 'entrada'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                : tipoNorm === 'salida'
+                                ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                : tipoNorm === 'inicio_descanso'
+                                ? 'bg-amber-50 text-amber-700 border-amber-300'
+                                : 'bg-cyan-50 text-cyan-700 border-cyan-300';
+
+                            const tipoLabel =
+                              tipoNorm === 'entrada'
+                                ? '🟢 Entrada'
+                                : tipoNorm === 'salida'
+                                ? '🔴 Salida'
+                                : tipoNorm === 'inicio_descanso'
+                                ? '☕ Inicio Pausa'
+                                : '▶️ Fin Pausa';
+
+                            const badge = obtenerBadgePuntualidad(f.tipo, f.estado_puntualidad, f.diferencia_minutos);
+                            const badgeClasses =
+                              badge?.tone === 'emerald'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                : badge?.tone === 'rose'
+                                ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                : badge?.tone === 'amber'
+                                ? 'bg-amber-50 text-amber-700 border-amber-300'
+                                : badge?.tone === 'indigo'
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                                : 'bg-slate-100 text-slate-700 border-slate-300';
+
+                            return (
+                              <tr key={f.id} className="hover:bg-slate-50 transition-colors">
+                                <td className="p-3 font-mono text-slate-800 text-[11px] whitespace-nowrap">
+                                  <span className="font-bold text-slate-900 block">{d.toLocaleDateString('es-ES')}</span>
+                                  <span className="text-slate-600 text-[10px]">
+                                    {d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                                  </span>
+                                </td>
+                                <td className="p-3 whitespace-nowrap">
+                                  {(tipoNorm === 'entrada' || tipoNorm === 'salida') ? (
+                                    <div className="space-y-1">
+                                      <div className="text-[11px] font-mono text-slate-700">
+                                        <span className="text-slate-500">Prev:</span>{' '}
+                                        <strong className="text-slate-900">{f.hora_prevista ? String(f.hora_prevista).slice(0, 5) : '—'}</strong>
+                                        <span className="mx-1 text-slate-400">→</span>
+                                        <span className="text-slate-500">Real:</span>{' '}
+                                        <strong className="text-slate-900">{horaRealStr}</strong>
+                                      </div>
+                                      {badge && (
+                                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black border ${badgeClasses}`}>
+                                          {badge.label}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-slate-400 text-[11px]">Pausa / descanso</span>
+                                  )}
+                                </td>
+                                <td className="p-3">
+                                  <span className="font-bold text-slate-900">
+                                    {f.empleados?.nombre || 'Empleado'} {f.empleados?.apellidos || ''}
+                                  </span>
+                                  <span className="text-[10px] text-indigo-700 block uppercase font-bold">
+                                    {f.empleados?.rol || ''}
+                                  </span>
+                                </td>
+                                <td className="p-3 font-mono text-slate-700 text-[11px]">
+                                  {f.empleados?.dni_nie || '-'}
+                                </td>
+                                <td className="p-3">
+                                  <span className={`px-2.5 py-1 rounded-xl text-xs font-black border ${tipoColor}`}>
+                                    {tipoLabel}
+                                  </span>
+                                </td>
+                                <td className="p-3">
+                                  <span className="text-slate-700 text-xs block">{f.notas || '-'}</span>
+                                  {f.modificado_por && (
+                                    <span className="text-[10px] text-amber-700 italic block mt-0.5">
+                                      Modificado por: {f.modificado_por} ({f.motivo_modificacion})
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="p-3 text-center">
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const dt = new Date(f.timestamp_fichaje);
+                                        setModalEditarFichaje({
+                                          fichaje: f,
+                                          fecha: dt.toISOString().split('T')[0],
+                                          hora: dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+                                          tipo: f.tipo,
+                                          motivo: '',
+                                          procesando: false
+                                        });
+                                      }}
+                                      className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-indigo-700 transition-colors cursor-pointer"
+                                      title="Editar / justificar registro de jornada"
+                                    >
+                                      <Edit className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setModalEliminarFichaje({
+                                          fichaje: f,
+                                          motivo: '',
+                                          procesando: false
+                                        })
+                                      }
+                                      className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 transition-colors cursor-pointer"
+                                      title="Eliminar registro erróneo"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* SUB-VISTA 3: VACACIONES Y PERMISOS */}
+            {subtabEmpleados === 'permisos' && (
+              <div className="bg-white border border-slate-300 rounded-3xl p-6 space-y-4 shadow-sm">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                  <div>
+                    <h3 className="text-base font-black text-slate-900">Vacaciones y Permisos del Personal</h3>
+                    <p className="text-xs text-slate-600">Aprobación y control de solapamientos en plantilla</p>
+                  </div>
+                  <span className="text-xs font-bold text-slate-600">{solicitudesPermisos.length} solicitudes</span>
                 </div>
 
-                {/* TABLA DE FICHAJES */}
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-800 text-slate-400 uppercase text-[10px] font-black">
-                        <th className="p-3">Fecha y Hora</th>
-                        <th className="p-3">Empleado</th>
-                        <th className="p-3">DNI / NIE</th>
-                        <th className="p-3">Tipo de Registro</th>
-                        <th className="p-3">Observaciones / Auditoría</th>
-                        <th className="p-3 text-center">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/60 font-medium">
-                      {cargandoFichajes ? (
-                        <tr>
-                          <td colSpan={6} className="p-8 text-center text-slate-500">
-                            Cargando registros de jornada...
-                          </td>
-                        </tr>
-                      ) : fichajesHistorico.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="p-8 text-center text-slate-500">
-                            No constan registros de fichaje para el periodo y empleado seleccionados.
-                          </td>
-                        </tr>
-                      ) : (
-                        fichajesHistorico.map((f) => {
-                          const d = new Date(f.timestamp_fichaje);
-                          const tipoColor =
-                            f.tipo === 'entrada'
-                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                              : f.tipo === 'salida'
-                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                              : f.tipo === 'inicio_descanso'
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                              : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40';
+                {cargandoPermisos ? (
+                  <div className="py-10 text-center text-xs text-slate-500">Cargando solicitudes...</div>
+                ) : solicitudesPermisos.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-slate-500">No hay solicitudes registradas.</div>
+                ) : (
+                  <div className="space-y-3">
+                    {solicitudesPermisos.map((sol) => {
+                      const solapados = obtenerSolapamientosPermiso(sol);
+                      return (
+                        <div key={sol.id} className="p-4 rounded-2xl border border-slate-300 bg-slate-50">
+                          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-black text-slate-900 text-sm">
+                                  {sol.empleados?.nombre} {sol.empleados?.apellidos || ''}
+                                </span>
+                                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-indigo-50 border border-indigo-300 text-indigo-700">
+                                  {String(sol.tipo || '').replace('_', ' ')}
+                                </span>
+                              </div>
+                              <div className="text-xs text-slate-700 mt-1">
+                                📅 {new Date(sol.fecha_inicio).toLocaleDateString('es-ES')} al{' '}
+                                {new Date(sol.fecha_fin).toLocaleDateString('es-ES')}
+                                {sol.motivo && <span className="text-slate-500 italic ml-2">«{sol.motivo}»</span>}
+                              </div>
+                            </div>
 
-                          const tipoLabel =
-                            f.tipo === 'entrada'
-                              ? '🟢 Entrada'
-                              : f.tipo === 'salida'
-                              ? '🔴 Salida'
-                              : f.tipo === 'inicio_descanso'
-                              ? '☕ Inicio Pausa'
-                              : '▶️ Fin Pausa';
-
-                          return (
-                            <tr key={f.id} className="hover:bg-slate-800/30 transition-colors">
-                              <td className="p-3 font-mono text-slate-200 text-[11px] whitespace-nowrap">
-                                <span className="font-bold text-white block">{d.toLocaleDateString('es-ES')}</span>
-                                <span className="text-slate-400 text-[10px]">
-                                  {d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                                </span>
-                              </td>
-                              <td className="p-3">
-                                <span className="font-bold text-white">
-                                  {f.empleados?.nombre || 'Empleado'} {f.empleados?.apellidos || ''}
-                                </span>
-                                <span className="text-[10px] text-indigo-400 block uppercase font-bold">
-                                  {f.empleados?.rol || ''}
-                                </span>
-                              </td>
-                              <td className="p-3 font-mono text-slate-300 text-[11px]">
-                                {f.empleados?.dni_nie || '-'}
-                              </td>
-                              <td className="p-3">
-                                <span className={`px-2.5 py-1 rounded-xl text-xs font-black border ${tipoColor}`}>
-                                  {tipoLabel}
-                                </span>
-                              </td>
-                              <td className="p-3">
-                                <span className="text-slate-300 text-xs block">{f.notas || '-'}</span>
-                                {f.modificado_por && (
-                                  <span className="text-[10px] text-amber-400/90 italic block mt-0.5">
-                                    Modificado por: {f.modificado_por} ({f.motivo_modificacion})
-                                  </span>
-                                )}
-                              </td>
-                              <td className="p-3 text-center">
-                                <div className="flex items-center justify-center gap-1.5">
+                            <div className="flex items-center gap-2">
+                              {sol.estado === 'pendiente' ? (
+                                <>
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      const dt = new Date(f.timestamp_fichaje);
-                                      setModalEditarFichaje({
-                                        fichaje: f,
-                                        fecha: dt.toISOString().split('T')[0],
-                                        hora: dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
-                                        tipo: f.tipo,
-                                        motivo: '',
-                                        procesando: false
-                                      });
-                                    }}
-                                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 transition-colors cursor-pointer"
-                                    title="Modificar registro de jornada"
+                                    onClick={() => resolverSolicitudPermiso(sol.id, 'aprobado')}
+                                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
                                   >
-                                    <Edit className="h-3.5 w-3.5" />
+                                    Aprobar
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setModalEliminarFichaje({
-                                        fichaje: f,
-                                        motivo: '',
-                                        procesando: false
-                                      })
-                                    }
-                                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-rose-400 transition-colors cursor-pointer"
-                                    title="Eliminar registro erróneo"
+                                    onClick={() => resolverSolicitudPermiso(sol.id, 'rechazado')}
+                                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer"
+                                  >
+                                    Rechazar
+                                  </button>
+                                </>
+                              ) : (
+                                <span
+                                  className={`text-xs font-black uppercase px-3 py-1 rounded-xl border ${
+                                    sol.estado === 'aprobado'
+                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                      : 'bg-rose-50 border-rose-300 text-rose-700'
+                                  }`}
+                                >
+                                  {sol.estado}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {solapados.length > 0 && (
+                            <div className="mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-semibold">
+                              ⚠️ Coincide en fechas con: {solapados.map((s) => `${s.empleados?.nombre} (${s.estado})`).join(', ')}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* SUB-VISTA 4: SALIDAS ESCAPE ROOM Y ASIGNACIÓN DE MONITORES */}
+            {subtabEmpleados === 'escapes' && (
+              <div className="bg-white border border-slate-300 rounded-3xl p-6 space-y-4 shadow-sm">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                  <div>
+                    <h3 className="text-base font-black text-slate-900">Salidas Escape Room y Asignación de Monitores</h3>
+                    <p className="text-xs text-slate-600">Conexión en tiempo real con reservas_escape_room</p>
+                  </div>
+                  <span className="text-xs font-bold text-slate-600">{reservasEscape.length} reservas próximas</span>
+                </div>
+
+                {cargandoEscapes ? (
+                  <div className="py-10 text-center text-xs text-slate-500">Cargando salidas de Escape Room...</div>
+                ) : reservasEscape.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-slate-500">No hay reservas programadas próximamente.</div>
+                ) : (
+                  <div className="space-y-3">
+                    {reservasEscape.map((r) => (
+                      <div key={r.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-300 space-y-3">
+                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-indigo-50 border border-indigo-300 text-indigo-700">
+                                {String(r.modalidad || '').toUpperCase()}
+                              </span>
+                              <span className="text-sm font-black text-slate-900">
+                                {r.nombre_contacto} {r.nombre_centro_educativo ? `(${r.nombre_centro_educativo})` : ''}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-700 mt-1">
+                              📅 {new Date(r.fecha_evento + 'T00:00:00').toLocaleDateString('es-ES')} · Hora:{' '}
+                              <strong>{r.hora_preferente}</strong> ({r.num_sesiones} sesión/es)
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <a
+                              href={`tel:${r.telefono_contacto}`}
+                              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800 flex items-center gap-1"
+                            >
+                              <Phone className="h-3.5 w-3.5 text-indigo-600" />
+                              {r.telefono_contacto}
+                            </a>
+                            {r.lugar_celebracion && (
+                              <a
+                                href={`https://maps.google.com/?q=${encodeURIComponent(r.lugar_celebracion)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-2.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs flex items-center gap-1"
+                              >
+                                <MapPin className="h-3.5 w-3.5" />
+                                GPS
+                              </a>
+                            )}
+                            <a
+                              href={generarLinkGoogleCalendar(r)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-xs flex items-center gap-1"
+                            >
+                              <CalendarPlus className="h-3.5 w-3.5 text-indigo-600" />
+                              Calendar
+                            </a>
+                          </div>
+                        </div>
+
+                        {r.lugar_celebracion && (
+                          <div className="text-xs text-slate-700 flex items-center gap-1.5">
+                            <MapPin className="h-3.5 w-3.5 text-cyan-700 shrink-0" />
+                            <span>{r.lugar_celebracion}</span>
+                          </div>
+                        )}
+
+                        <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2 text-slate-700">
+                            <UserCheck className="h-4 w-4 text-indigo-600 shrink-0" />
+                            <span className="font-bold">Monitor responsable:</span>
+                            <select
+                              value={r.empleado_asignado_id || ''}
+                              onChange={(e) => asignarEmpleadoAReservaEscape(r.id, e.target.value)}
+                              className="bg-white border border-slate-300 rounded-xl px-2.5 py-1 text-xs font-bold text-slate-900 outline-none cursor-pointer"
+                            >
+                              <option value="">-- Sin asignar --</option>
+                              {empleados
+                                .filter((emp) => emp.activo !== false)
+                                .map((emp) => (
+                                  <option key={emp.id} value={emp.id}>
+                                    {emp.nombre} {emp.apellidos || ''}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+
+                          {r.empleados ? (
+                            <span className="text-xs text-emerald-700 font-bold flex items-center gap-1">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Asignado a {r.empleados.nombre} {r.empleados.apellidos || ''}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-amber-700 font-bold">
+                              ⚠️ Pendiente de asignar monitor
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* MODAL FICHA DE EMPLEADO: TURNOS SEMANALES Y DOCUMENTOS (CONTRATOS / NÓMINAS) */}
+            {modalFichaEmpleado && (
+              <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                <div className="bg-white border border-slate-300 rounded-3xl p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto space-y-6 shadow-2xl text-slate-900">
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+                    <div>
+                      <span className="text-[11px] font-black uppercase text-indigo-700 tracking-wider">
+                        Expediente de Personal
+                      </span>
+                      <h3 className="text-xl font-black text-slate-900">
+                        {modalFichaEmpleado.nombre} {modalFichaEmpleado.apellidos || ''}
+                      </h3>
+                      <p className="text-xs text-slate-600">
+                        {modalFichaEmpleado.rol?.toUpperCase()} · DNI: {modalFichaEmpleado.dni_nie || '—'} · Tolerancia: ±{modalFichaEmpleado.tolerancia_minutos ?? 5} min
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModalFichaEmpleado(null)}
+                      className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 cursor-pointer"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* BLOQUE A: TURNOS SEMANALES */}
+                    <div className="bg-[#F8FAFC] border border-slate-300 rounded-2xl p-4 space-y-4">
+                      <h4 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-indigo-600" />
+                        <span>Turnos Semanales (turnos_semanales)</span>
+                      </h4>
+
+                      <form onSubmit={guardarNuevoTurno} className="space-y-2.5 bg-white border border-slate-300 rounded-xl p-3">
+                        <div>
+                          <label className="text-[10px] font-black uppercase text-slate-600">Días / Patrón *</label>
+                          <input
+                            type="text"
+                            required
+                            list="patrones-dias-turno"
+                            placeholder="Ej: Lunes a Viernes, Sábados (Alternos)..."
+                            value={nuevoTurnoDia}
+                            onChange={(e) => setNuevoTurnoDia(e.target.value)}
+                            className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-1"
+                          />
+                          <datalist id="patrones-dias-turno">
+                            <option value="Lunes a Viernes" />
+                            <option value="Sábados (Alternos)" />
+                            <option value="Fines de semana" />
+                            <option value="Lunes" />
+                            <option value="Martes" />
+                            <option value="Miércoles" />
+                            <option value="Jueves" />
+                            <option value="Viernes" />
+                            <option value="Sábado" />
+                            <option value="Domingo" />
+                          </datalist>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-[10px] font-black uppercase text-slate-600">Inicio *</label>
+                            <input
+                              type="time"
+                              required
+                              value={nuevoTurnoInicio}
+                              onChange={(e) => setNuevoTurnoInicio(e.target.value)}
+                              className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-mono font-bold text-slate-900 mt-1"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-black uppercase text-slate-600">Fin *</label>
+                            <input
+                              type="time"
+                              required
+                              value={nuevoTurnoFin}
+                              onChange={(e) => setNuevoTurnoFin(e.target.value)}
+                              className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-mono font-bold text-slate-900 mt-1"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-black uppercase text-slate-600">Puesto</label>
+                            <input
+                              type="text"
+                              value={nuevoTurnoPuesto}
+                              onChange={(e) => setNuevoTurnoPuesto(e.target.value)}
+                              className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-1"
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={guardandoTurno}
+                          className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs uppercase cursor-pointer"
+                        >
+                          {guardandoTurno ? 'Añadiendo...' : '+ Añadir Turno'}
+                        </button>
+                      </form>
+
+                      <div className="space-y-2 max-h-64 overflow-y-auto">
+                        {turnosSemanales.filter((t) => t.empleado_id === modalFichaEmpleado.id).length === 0 ? (
+                          <p className="text-xs text-slate-500 text-center py-4">
+                            No hay turnos registrados en turnos_semanales para este empleado.
+                          </p>
+                        ) : (
+                          turnosSemanales
+                            .filter((t) => t.empleado_id === modalFichaEmpleado.id)
+                            .map((t) => (
+                              <div
+                                key={t.id}
+                                className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                                  t.activo !== false
+                                    ? 'bg-white border-slate-300'
+                                    : 'bg-slate-100 border-slate-300 opacity-60'
+                                }`}
+                              >
+                                <div>
+                                  <span className="font-black text-slate-900 block">{t.dia_semana}</span>
+                                  <span className="text-[11px] font-mono text-indigo-700 font-bold">
+                                    {String(t.hora_inicio).slice(0, 5)} - {String(t.hora_fin).slice(0, 5)}
+                                  </span>
+                                  {t.puesto && <span className="text-[10px] text-slate-500 ml-2">({t.puesto})</span>}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => alternarEstadoTurno(t)}
+                                    className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
+                                      t.activo !== false
+                                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                        : 'bg-slate-200 border-slate-300 text-slate-700'
+                                    }`}
+                                  >
+                                    {t.activo !== false ? 'Activo' : 'Inactivo'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => eliminarTurno(t.id)}
+                                    className="p-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 cursor-pointer"
+                                    title="Eliminar turno"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 </div>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
+                              </div>
+                            ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* BLOQUE B: CONTRATOS Y NÓMINAS (empleado_documentos) */}
+                    <div className="bg-[#F8FAFC] border border-slate-300 rounded-2xl p-4 space-y-4">
+                      <h4 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-indigo-600" />
+                        <span>Contratos y Nóminas (Bucket Privado)</span>
+                      </h4>
+
+                      <form onSubmit={subirDocumentosEmpleado} className="space-y-2.5 bg-white border border-slate-300 rounded-xl p-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-[10px] font-black uppercase text-slate-600">Tipo *</label>
+                            <select
+                              value={docTipo}
+                              onChange={(e) => setDocTipo(e.target.value as any)}
+                              className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-1"
+                            >
+                              <option value="nomina">Nómina</option>
+                              <option value="contrato">Contrato</option>
+                              <option value="otro">Otro documento</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-black uppercase text-slate-600">Periodo</label>
+                            <input
+                              type="text"
+                              placeholder="Ej: 2026-12 o Indefinido"
+                              value={docPeriodo}
+                              onChange={(e) => setDocPeriodo(e.target.value)}
+                              className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-1"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-black uppercase text-slate-600">Título (opcional si subes varios)</label>
+                          <input
+                            type="text"
+                            placeholder="Ej: Nómina Diciembre 2026 / Contrato Indefinido"
+                            value={docTitulo}
+                            onChange={(e) => setDocTitulo(e.target.value)}
+                            className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-1"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-black uppercase text-slate-600">
+                            Archivo(s) * (PDF, imágenes...)
+                          </label>
+                          <input
+                            type="file"
+                            multiple
+                            required
+                            accept=".pdf,image/*,.doc,.docx"
+                            onChange={(e) => setDocArchivos(Array.from(e.target.files || []))}
+                            className="w-full bg-white border border-slate-300 rounded-xl p-1.5 text-xs text-slate-700 mt-1 cursor-pointer"
+                          />
+                          {docArchivos.length > 0 && (
+                            <p className="text-[11px] text-indigo-700 font-semibold mt-1">
+                              {docArchivos.length} archivo(s) seleccionado(s)
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={subiendoDocs || docArchivos.length === 0}
+                          className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>{subiendoDocs ? 'Subiendo...' : 'Subir al Expediente'}</span>
+                        </button>
+                      </form>
+
+                      <div className="space-y-2 max-h-64 overflow-y-auto">
+                        {empleadoDocumentos.filter((d) => d.empleado_id === modalFichaEmpleado.id).length === 0 ? (
+                          <p className="text-xs text-slate-500 text-center py-4">
+                            No hay contratos ni nóminas subidos para este empleado.
+                          </p>
+                        ) : (
+                          empleadoDocumentos
+                            .filter((d) => d.empleado_id === modalFichaEmpleado.id)
+                            .map((d) => (
+                              <div
+                                key={d.id}
+                                className="p-3 rounded-xl bg-white border border-slate-300 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-black text-slate-900 block truncate">{d.titulo}</span>
+                                  <span className="text-[10px] uppercase font-bold text-slate-600">
+                                    {d.tipo} {d.periodo ? `· ${d.periodo}` : ''}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const res = await abrirDocumentoEmpleadoFirmado(d.archivo_url);
+                                      if (!res.ok) {
+                                        notificar(res.error || 'Error al abrir documento.', 'error');
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 border border-cyan-300 text-cyan-800 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <ExternalLink className="h-3 w-3" />
+                                    <span>Abrir</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => eliminarDocumentoEmpleado(d)}
+                                    className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 cursor-pointer"
+                                    title="Eliminar documento"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
