@@ -22,10 +22,30 @@
     <!-- Idealmente, sube una foto general bonita de la fachada o el local a tu carpeta public y pon su ruta aquí para que salga en WhatsApp -->
     <meta property="og:image" content="https://www.nexusgamingcenter.es/foto-compartir.jpg" />
 
+    <!-- Tipografía moderna para mayor legibilidad y jerarquía -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+
     <!-- Motor de Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'system-ui', 'sans-serif'],
+              display: ['Outfit', 'Inter', 'system-ui', 'sans-serif'],
+            },
+          },
+        },
+      };
+    </script>
   </head>
-  <body class="bg-[#08090d] text-slate-200">
+  <body class="bg-[#0b0f17] text-slate-200 antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

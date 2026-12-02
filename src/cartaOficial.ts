@@ -25,6 +25,7 @@ export interface ItemCartaPublica {
   precioTexto?: string;
   precio1?: number; // Media o Tapa
   precio2?: number; // Entera o Ración
+  imagenUrl?: string;
   esGuisosLink?: boolean;
   alergenos: string[];
   trazas: string[];
@@ -423,6 +424,7 @@ export interface ProductoCartaDB {
   categoria?: string;
   precio?: number;
   activo?: boolean;
+  imagen_url?: string | null;
   alergenos?: string[];
   trazas?: string[];
 }
@@ -467,6 +469,9 @@ export function construirCartaPublica(productosDB: ProductoCartaDB[]): ItemCarta
       if (typeof dbProd.precio === 'number' && match.precio !== undefined && match.precio1 === undefined) {
         match.precio = dbProd.precio;
       }
+      if (typeof dbProd.imagen_url === 'string' && dbProd.imagen_url.trim()) {
+        match.imagenUrl = dbProd.imagen_url.trim();
+      }
       match.desdeDB = true;
     } else {
       // Producto adicional en productos_carta que no estaba en el listado base
@@ -478,6 +483,7 @@ export function construirCartaPublica(productosDB: ProductoCartaDB[]): ItemCarta
         familia,
         categoriaNombre: famDef?.nombre || String(dbProd.categoria || 'Carta'),
         precio: Number(dbProd.precio || 0),
+        imagenUrl: typeof dbProd.imagen_url === 'string' && dbProd.imagen_url.trim() ? dbProd.imagen_url.trim() : undefined,
         alergenos: alergenosDB || [],
         trazas: trazasDB || [],
         desdeDB: true

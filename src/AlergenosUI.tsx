@@ -35,19 +35,19 @@ export function AlergenosBadges({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+    <div className="flex flex-wrap items-center gap-1 mt-2">
       {pres.map((id) => {
         const def = obtenerDefAlergeno(id);
         return (
           <span
             key={`pres-${id}`}
             title={`Contiene ${def?.nombre || id}`}
-            className={`inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 text-rose-200 font-semibold ${
-              compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
+            className={`inline-flex items-center gap-1 rounded-md border border-rose-500/25 bg-rose-500/10 text-rose-200/90 font-medium leading-none ${
+              compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
             }`}
           >
-            <span>{def?.emoji || '⚠️'}</span>
-            <span>{compact ? def?.nombreCorto || id : def?.nombre || id}</span>
+            <span className="text-[11px] leading-none">{def?.emoji || '⚠️'}</span>
+            <span>{compact ? def?.nombreCorto || id : def?.nombreCorto || def?.nombre || id}</span>
           </span>
         );
       })}
@@ -57,11 +57,11 @@ export function AlergenosBadges({
           <span
             key={`traz-${id}`}
             title={`Puede contener trazas de ${def?.nombre || id}`}
-            className={`inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 text-amber-300 font-medium ${
-              compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
+            className={`inline-flex items-center gap-1 rounded-md border border-amber-500/20 bg-amber-500/[0.07] text-amber-200/80 font-normal leading-none ${
+              compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[10.5px]'
             }`}
           >
-            <span>{def?.emoji || '⚠️'}</span>
+            <span className="text-[10px] leading-none opacity-85">{def?.emoji || '⚠️'}</span>
             <span>Trazas: {def?.nombreCorto || id}</span>
           </span>
         );
@@ -97,7 +97,7 @@ export function FiltroAlergenosBar({
   );
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#0e1018]/90 backdrop-blur p-3.5 sm:p-4 space-y-3 shadow-lg">
+    <div className="rounded-2xl border border-slate-700/60 bg-[#121824]/95 backdrop-blur-md p-4 sm:p-5 space-y-3.5 shadow-xl shadow-black/25 ring-1 ring-inset ring-white/[0.04]">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
           <Filter className="h-4 w-4 text-amber-400 shrink-0" />

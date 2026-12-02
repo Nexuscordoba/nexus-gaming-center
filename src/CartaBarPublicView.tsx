@@ -5,11 +5,13 @@ import {
   FileText,
   Download,
   UtensilsCrossed,
-  ShieldAlert,
   ArrowRight,
   Coffee,
   ChefHat,
-  Info
+  Info,
+  CupSoda,
+  Sandwich,
+  Soup
 } from 'lucide-react';
 import { supabase } from './supabase';
 import {
@@ -125,64 +127,71 @@ export default function CartaBarPublicView({
       ? FAMILIAS_OFICIALES
       : FAMILIAS_OFICIALES.filter((f) => f.id === familiaActiva);
 
+  const renderIconoFamilia = (id: FamiliaCartaId) => {
+    switch (id) {
+      case 'menu_dia':
+        return <Soup className="h-4 w-4" />;
+      case 'desayunos':
+        return <Coffee className="h-4 w-4" />;
+      case 'bocadillos':
+        return <Sandwich className="h-4 w-4" />;
+      case 'bebidas':
+        return <CupSoda className="h-4 w-4" />;
+      default:
+        return <UtensilsCrossed className="h-4 w-4" />;
+    }
+  };
+
   return (
     <main className="flex-grow">
       {/* CABECERA COMPACTA DE ACCESO DIRECTO QR */}
-      <section className="relative overflow-hidden py-8 sm:py-14 border-b border-white/[0.06]">
+      <section className="relative overflow-hidden py-12 sm:py-16 border-b border-white/10">
         <div className="absolute inset-0 z-0">
           <img
-            src="https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=2000&q=80"
+            src="https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=2000&q=85"
             alt="Café Bar Nexus"
-            className="w-full h-full object-cover object-center opacity-35"
+            className="w-full h-full object-cover object-center opacity-55 brightness-95 contrast-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#08090d] via-[#08090d]/85 to-[#08090d]/65" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/65 to-[#0b0f17]/35" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(245,158,11,0.14),_transparent_55%)]" />
         </div>
 
-        <div className="max-w-6xl mx-auto px-4 sm:px-5 relative z-10">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-7">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-950/80 backdrop-blur-md px-3.5 py-1 text-[11px] text-amber-300 mb-3">
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#181410]/85 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-amber-200 mb-4 shadow-[0_0_20px_rgba(245,158,11,0.18)]">
                 <Clock className="w-3.5 h-3.5 text-amber-400" />
                 <span>Lunes a Viernes de 7:00 a 17:00 · Polígono Chinales 45</span>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight uppercase">
+              <h1 className="font-display text-3xl sm:text-5xl font-black text-white tracking-tight uppercase drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">
                 Café Bar{' '}
-                <span className="text-amber-400 drop-shadow-[0_0_25px_rgba(245,158,11,0.5)]">
+                <span className="text-amber-400 drop-shadow-[0_0_25px_rgba(245,158,11,0.45)]">
                   Nexus
                 </span>
               </h1>
-              <p className="mt-2 text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
+              <p className="mt-3 text-sm sm:text-base text-slate-100/90 max-w-2xl leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
                 Carta oficial, desayunos, menú del día casero, tapas y guisos de la casa.
               </p>
             </div>
 
             {/* ACCESOS DIRECTOS VISIBLES SIN SCROLL EN MÓVIL (QR) */}
-            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 shrink-0">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 shrink-0">
               <button
                 type="button"
                 onClick={onIrAGuisos}
-                className="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-3 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.35)] hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-6 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(245,158,11,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <ChefHat className="h-4 w-4 shrink-0" />
                 <span>Platos del Día y Guisos</span>
                 <ArrowRight className="h-4 w-4 shrink-0" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => setModalAlergenosAbierto(true)}
-                className="rounded-xl bg-amber-950/90 border border-amber-400/50 text-amber-200 px-5 py-3 text-xs sm:text-sm font-bold uppercase tracking-wider hover:bg-amber-900/70 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
-              >
-                <ShieldAlert className="h-4 w-4 text-amber-400 shrink-0" />
-                <span>Tabla de Alérgenos e Info Legal</span>
-              </button>
-
               <a
                 href="/carta-cafe-bar-nexus.pdf"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-100 px-5 py-3 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                className="rounded-xl bg-[#121824]/90 backdrop-blur-md hover:bg-[#1a2233] border border-white/20 text-slate-100 px-5 py-3.5 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg shadow-black/25 hover:-translate-y-0.5"
               >
                 <FileText className="h-4 w-4 text-cyan-400 shrink-0" />
                 <span>Carta Oficial PDF</span>
@@ -194,7 +203,7 @@ export default function CartaBarPublicView({
       </section>
 
       {/* CUERPO PRINCIPAL DE LA CARTA */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-5 py-8 sm:py-12 space-y-6">
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
         {/* FILTROS RÁPIDOS DE ALÉRGENOS */}
         <FiltroAlergenosBar
           excluidos={excluidos}
@@ -209,31 +218,32 @@ export default function CartaBarPublicView({
           totalOcultos={totalOcultos}
         />
 
-        {/* PESTAÑAS DE LAS 5 FAMILIAS */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {/* PESTAÑAS DE LAS FAMILIAS */}
+        <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
           <button
             type="button"
             onClick={() => setFamiliaActiva('TODAS')}
-            className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold border transition-all cursor-pointer ${
+            className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold border transition-all cursor-pointer ${
               familiaActiva === 'TODAS'
-                ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md'
-                : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-white/25'
+                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/20'
+                : 'bg-[#121824] text-slate-300 border-slate-700/60 hover:border-slate-500 hover:text-white'
             }`}
           >
-            Todas las Familias (4)
+            Todas las Familias ({FAMILIAS_OFICIALES.length})
           </button>
           {FAMILIAS_OFICIALES.map((fam) => (
             <button
               key={fam.id}
               type="button"
               onClick={() => setFamiliaActiva(fam.id)}
-              className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold border transition-all cursor-pointer ${
+              className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                 familiaActiva === fam.id
-                  ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md'
-                  : 'bg-white/[0.04] text-slate-300 border-white/10 hover:border-white/25'
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/20'
+                  : 'bg-[#121824] text-slate-300 border-slate-700/60 hover:border-slate-500 hover:text-white'
               }`}
             >
-              {fam.nombre}
+              {renderIconoFamilia(fam.id)}
+              <span>{fam.nombre}</span>
             </button>
           ))}
         </div>
@@ -245,8 +255,8 @@ export default function CartaBarPublicView({
           </div>
         )}
 
-        {/* LAS 5 FAMILIAS OFICIALES */}
-        <div className="grid gap-6">
+        {/* FAMILIAS OFICIALES */}
+        <div className="grid gap-8">
           {familiasAMostrar.map((fam) => {
             const itemsFamilia = itemsVisibles.filter((it) => it.familia === fam.id);
             const tieneDobleColumna = Boolean(fam.columnaPrecio1 && fam.columnaPrecio2);
@@ -255,93 +265,110 @@ export default function CartaBarPublicView({
               <div
                 key={fam.id}
                 id={`familia-${fam.id}`}
-                className="rounded-3xl border border-amber-500/20 bg-[#0d1018]/90 backdrop-blur overflow-hidden shadow-xl"
+                className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 backdrop-blur-md overflow-hidden shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]"
               >
                 {/* Cabecera de familia */}
-                <div className="px-5 py-4 bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 text-amber-400">
-                      <UtensilsCrossed className="h-4 w-4" />
-                      <h2 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white">
+                <div className="px-6 py-5 bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent border-b border-white/10 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="h-10 w-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0">
+                      {renderIconoFamilia(fam.id)}
+                    </div>
+                    <div>
+                      <h2 className="font-display text-lg sm:text-xl font-black uppercase tracking-wide text-white">
                         {fam.nombre}
                       </h2>
+                      <p className="text-xs text-slate-400 mt-0.5">{fam.subtitulo}</p>
                     </div>
-                    <p className="text-xs text-slate-400 mt-0.5">{fam.subtitulo}</p>
                   </div>
 
                   {tieneDobleColumna && (
-                    <div className="flex items-center gap-4 text-xs font-black uppercase tracking-wider text-amber-300 pr-1">
-                      <span className="w-16 text-right">{fam.columnaPrecio1}</span>
-                      <span className="w-16 text-right">{fam.columnaPrecio2}</span>
+                    <div className="hidden sm:flex items-center gap-5 text-[11px] font-black uppercase tracking-wider text-amber-300/90 pr-1">
+                      <span className="w-20 text-right">{fam.columnaPrecio1}</span>
+                      <span className="w-20 text-right">{fam.columnaPrecio2}</span>
                     </div>
                   )}
                 </div>
 
                 {/* Lista de platos */}
                 {itemsFamilia.length === 0 ? (
-                  <div className="px-5 py-6 text-xs text-slate-400">
+                  <div className="px-6 py-8 text-xs text-slate-400">
                     Todos los platos de esta familia han sido ocultados por el filtro de alérgenos activo.
                   </div>
                 ) : (
-                  <div className="divide-y divide-white/[0.06]">
+                  <div className="divide-y divide-white/[0.07]">
                     {itemsFamilia.map((item: ItemCartaPublica) => (
                       <div
                         key={item.id}
-                        className="px-5 py-3.5 hover:bg-white/[0.02] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        className="px-6 py-4 sm:py-5 hover:bg-white/[0.03] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5"
                       >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-sm sm:text-base text-white">
-                              {item.nombre}
-                            </span>
-                            {item.esGuisosLink && (
-                              <button
-                                type="button"
-                                onClick={onIrAGuisos}
-                                className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30 cursor-pointer"
-                              >
-                                <span>🍲 Ver calendario semanal</span>
-                                <ArrowRight className="h-3 w-3" />
-                              </button>
-                            )}
-                          </div>
-                          {item.descripcion && (
-                            <p className="text-xs text-slate-400 mt-0.5">{item.descripcion}</p>
+                        <div className="flex items-start gap-4 flex-1 min-w-0">
+                          {item.imagenUrl && (
+                            <img
+                              src={item.imagenUrl}
+                              alt={item.nombre}
+                              loading="lazy"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                              className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-white/10 shadow-md shrink-0 bg-slate-900"
+                            />
                           )}
-                          <AlergenosBadges alergenos={item.alergenos} trazas={item.trazas} />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <span className="font-bold text-base sm:text-[17px] text-slate-50 tracking-tight leading-snug">
+                                {item.nombre}
+                              </span>
+                              {item.esGuisosLink && (
+                                <button
+                                  type="button"
+                                  onClick={onIrAGuisos}
+                                  className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30 cursor-pointer transition-colors"
+                                >
+                                  <span>🍲 Ver calendario semanal</span>
+                                  <ArrowRight className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                            {item.descripcion && (
+                              <p className="text-xs sm:text-[13px] text-slate-400 mt-1 leading-relaxed">
+                                {item.descripcion}
+                              </p>
+                            )}
+                            <AlergenosBadges alergenos={item.alergenos} trazas={item.trazas} />
+                          </div>
                         </div>
 
                         {/* Precios */}
-                        <div className="flex items-center justify-end gap-4 shrink-0">
+                        <div className="flex items-center justify-end gap-4 sm:gap-5 shrink-0 pt-1 sm:pt-0">
                           {item.precio1 !== undefined && item.precio2 !== undefined ? (
                             <>
-                              <div className="w-16 text-right">
+                              <div className="w-20 text-right">
                                 {fam.columnaPrecio1 && (
-                                  <span className="sm:hidden block text-[10px] text-slate-500 uppercase">
+                                  <span className="sm:hidden block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">
                                     {fam.columnaPrecio1}
                                   </span>
                                 )}
-                                <span className="font-black text-sm sm:text-base text-amber-300">
+                                <span className="font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
                                   {formatearPrecioEuro(item.precio1)}
                                 </span>
                               </div>
-                              <div className="w-16 text-right">
+                              <div className="w-20 text-right">
                                 {fam.columnaPrecio2 && (
-                                  <span className="sm:hidden block text-[10px] text-slate-500 uppercase">
+                                  <span className="sm:hidden block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">
                                     {fam.columnaPrecio2}
                                   </span>
                                 )}
-                                <span className="font-black text-sm sm:text-base text-amber-300">
+                                <span className="font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
                                   {formatearPrecioEuro(item.precio2)}
                                 </span>
                               </div>
                             </>
                           ) : item.precioTexto ? (
-                            <span className="font-black text-sm text-amber-300">
+                            <span className="inline-flex items-center rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-1 font-display font-extrabold text-sm sm:text-base text-amber-300 tabular-nums">
                               {item.precioTexto}
                             </span>
                           ) : (
-                            <span className="font-black text-base text-amber-300">
+                            <span className="inline-flex items-center rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-1 font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
                               {formatearPrecioEuro(item.precio)}
                             </span>
                           )}
@@ -356,23 +383,23 @@ export default function CartaBarPublicView({
         </div>
 
         {/* AVISO LEGAL EXACTA CARTA */}
-        <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
           <div className="flex items-start gap-3 text-xs text-slate-300 leading-relaxed">
             <Info className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
             <p>{AVISO_LEGAL_CARTA}</p>
           </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
+          <div className="flex flex-wrap gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setModalAlergenosAbierto(true)}
-              className="rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 px-4 py-2 text-xs font-bold cursor-pointer"
+              className="rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 px-4 py-2.5 text-xs font-bold cursor-pointer transition-colors"
             >
               Tabla de Alérgenos
             </button>
             <a
               href="/carta-cafe-bar-nexus.pdf"
               download="Carta_Cafe_Bar_Nexus.pdf"
-              className="rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5"
+              className="rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 px-4 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Descargar PDF</span>

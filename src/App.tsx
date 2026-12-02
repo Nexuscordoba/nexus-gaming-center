@@ -715,7 +715,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#08090d] text-slate-200 font-sans selection:bg-cyan-500 selection:text-black flex flex-col justify-between">
+    <div className="min-h-screen bg-[#0b0f17] bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.06),_transparent_50%)] text-slate-200 font-sans selection:bg-cyan-500 selection:text-black flex flex-col justify-between">
       
       {!isOnline && (
         <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[9998] px-4 py-2 rounded-2xl bg-rose-950/95 border border-rose-500/60 text-rose-200 text-xs font-black shadow-2xl flex items-center gap-2 backdrop-blur-md">
@@ -843,7 +843,7 @@ export default function App() {
         </div>
       )}
 
-      <header className="border-b border-white/[0.06] bg-[#06070a]/95 backdrop-blur sticky top-0 z-40">
+      <header className="border-b border-white/10 bg-[#0b0f17]/85 backdrop-blur-xl sticky top-0 z-40 shadow-sm shadow-black/25">
         <div className="max-w-6xl mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
           <div 
             onClick={() => navigateTo('home')}
@@ -942,95 +942,99 @@ export default function App() {
       ) : (
         /* VISTA PRINCIPAL / PORTAL GENERAL */
         <main className="flex-grow">
-          <section className="relative overflow-hidden py-24 sm:py-32 border-b border-white/[0.06]">
+          <section className="relative overflow-hidden py-24 sm:py-36 border-b border-white/10">
             <div className="absolute inset-0 z-0">
               <img
-                src="https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=2000&q=80"
+                src="https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=2000&q=85"
                 alt="Ambiente Gaming y Competición"
-                className="w-full h-full object-cover object-center opacity-60 scale-105 transition-transform duration-1000 ease-out"
+                className="w-full h-full object-cover object-center opacity-75 brightness-95 contrast-105 scale-105 transition-transform duration-1000 ease-out"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#08090d] via-[#08090d]/60 to-[#08090d]/40" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/50 to-[#0b0f17]/30" />
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_transparent_25%,_#0b0f17_95%)]" />
             </div>
 
             <div className="max-w-4xl mx-auto px-5 text-center relative z-10">
-              <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-950/80 backdrop-blur-md px-4 py-1.5 text-xs text-cyan-300 mb-6 shadow-[0_0_20px_rgba(0,242,254,0.2)]">
+              <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/40 bg-[#0f172a]/80 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-cyan-200 mb-7 shadow-[0_0_24px_rgba(6,182,212,0.22)]">
                 <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
                 El nuevo punto de encuentro en Córdoba
               </div>
 
-              <h1 className="text-4xl sm:text-6xl font-black text-white tracking-tight leading-tight uppercase drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)]">
-                El nexo donde confluyen <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-500">el juego y la comunidad</span>
+              <h1 className="font-display text-4xl sm:text-6xl lg:text-[4rem] font-black text-white tracking-tight leading-[1.08] uppercase drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]">
+                El nexo donde confluyen{' '}
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-300 to-blue-400">
+                  el juego y la comunidad
+                </span>
               </h1>
 
-              <p className="mt-6 text-base sm:text-lg text-slate-200 max-w-2xl mx-auto leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+              <p className="mt-6 text-base sm:text-lg text-slate-100/90 max-w-2xl mx-auto leading-relaxed drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
                 Cafetería de especialidad y menús caseros por las mañanas, torneos oficiales de cartas coleccionables y ocio gaming por las tardes.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold uppercase tracking-wider">
+              <div className="mt-10 flex flex-wrap items-center justify-center gap-3.5 sm:gap-4 text-xs font-bold uppercase tracking-wider">
                 <button
                   onClick={() => navigateTo('bar')}
-                  className="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-3 text-slate-950 font-bold shadow-[0_0_25px_rgba(245,158,11,0.35)] hover:opacity-95 transition-all flex items-center gap-2 cursor-pointer"
+                  className="rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-7 py-3.5 text-slate-950 font-black shadow-[0_8px_30px_rgba(245,158,11,0.38)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer"
                 >
                   <Coffee className="h-4 w-4" />
                   Ir a Cafetería & Menús
                 </button>
                 <button
                   onClick={() => navigateTo('guisos')}
-                  className="rounded-xl bg-amber-950/80 border border-amber-500/40 text-amber-300 px-6 py-3 font-bold hover:bg-amber-900/60 transition-all flex items-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(245,158,11,0.2)]"
+                  className="rounded-xl bg-[#161c2a]/90 backdrop-blur-md border border-amber-400/45 text-amber-200 px-6 py-3.5 font-bold hover:bg-[#1e2638] hover:border-amber-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
                 >
                   <span>🍲 Guisos de la Casa</span>
                 </button>
                 <a
                   href="https://escape.nexusgamingcenter.es"
-                  className="rounded-xl bg-cyan-950/70 border border-cyan-500/40 text-cyan-300 px-6 py-3 font-bold hover:bg-cyan-900/60 transition-all flex items-center gap-2"
+                  className="rounded-xl bg-[#121a29]/90 backdrop-blur-md border border-cyan-400/45 text-cyan-200 px-6 py-3.5 font-bold hover:bg-[#192438] hover:border-cyan-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 shadow-lg shadow-black/30"
                 >
-                  <KeyRound className="h-4 w-4" />
+                  <KeyRound className="h-4 w-4 text-cyan-400" />
                   Escape Rooms
                 </a>
               </div>
             </div>
           </section>
 
-          <section className="max-w-6xl mx-auto px-5 py-16 space-y-12">
-            <div className="grid gap-6 md:grid-cols-3">
+          <section className="max-w-6xl mx-auto px-5 py-20 sm:py-24">
+            <div className="grid gap-7 lg:gap-8 md:grid-cols-3">
               <div 
                 onClick={() => navigateTo('bar')}
-                className="rounded-2xl border border-white/10 bg-[#0c0d14]/80 backdrop-blur p-6 flex flex-col justify-between hover:border-amber-400/50 transition-all group shadow-lg cursor-pointer"
+                className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 backdrop-blur-md p-7 sm:p-8 flex flex-col justify-between hover:border-amber-400/60 hover:-translate-y-1 transition-all duration-300 group shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04] cursor-pointer"
               >
                 <div>
-                  <div className="h-12 w-12 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
+                  <div className="h-12 w-12 rounded-2xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center mb-6 group-hover:scale-105 transition-transform">
                     <Coffee className="h-6 w-6" />
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">Café Bar Nexus</h2>
-                  <p className="text-sm text-slate-400 leading-relaxed">
+                  <h2 className="font-display text-xl font-bold text-white mb-2.5">Café Bar Nexus</h2>
+                  <p className="text-sm text-slate-300/90 leading-relaxed">
                     Lunes a viernes de 7:00 a 17:00 h. Desayunos variados, menú casero del día y guisos bajo demanda.
                   </p>
                 </div>
-                <div className="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs font-semibold text-amber-400">
+                <div className="mt-7 pt-4 border-t border-white/10 flex items-center justify-between text-xs font-bold text-amber-400">
                   <span>Entrar a la Cafetería</span>
                   <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-cyan-500/40 bg-gradient-to-b from-cyan-950/30 to-[#0c0d14]/90 backdrop-blur p-6 flex flex-col justify-between hover:border-cyan-400 transition-all group relative overflow-hidden shadow-[0_0_30px_rgba(0,242,254,0.1)]">
+              <div className="rounded-3xl border border-cyan-500/45 bg-gradient-to-b from-[#132238] to-[#121824] backdrop-blur-md p-7 sm:p-8 flex flex-col justify-between hover:border-cyan-400 hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden shadow-xl shadow-cyan-950/30 ring-1 ring-inset ring-cyan-400/10">
                 <div>
-                  <div className="h-12 w-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
+                  <div className="h-12 w-12 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center mb-6 group-hover:scale-105 transition-transform">
                     <CalendarDays className="h-6 w-6" />
                   </div>
-                  <span className="text-[10px] font-bold tracking-wider uppercase text-cyan-400 bg-cyan-950/80 border border-cyan-500/30 px-2 py-0.5 rounded mb-2 inline-block">
+                  <span className="text-[10px] font-bold tracking-wider uppercase text-cyan-300 bg-cyan-950/90 border border-cyan-400/35 px-2.5 py-0.5 rounded-full mb-3 inline-block">
                     Próximos Torneos
                   </span>
-                  <h2 className="text-xl font-bold text-white mb-2">Eventos & Competición</h2>
-                  <p className="text-sm text-slate-300 leading-relaxed">
+                  <h2 className="font-display text-xl font-bold text-white mb-2.5">Eventos & Competición</h2>
+                  <p className="text-sm text-slate-200/90 leading-relaxed">
                     Torneos oficiales de Pokémon TCG, Magic: The Gathering, tardes de juegos de mesa y grandes eventos presenciales.
                   </p>
                 </div>
-                <div className="mt-6 pt-4 border-t border-cyan-500/20">
+                <div className="mt-7 pt-4 border-t border-cyan-400/20">
                   <a
                     href="https://entradas.cordobacardshow.com"
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 py-2.5 text-xs font-bold text-slate-950 uppercase tracking-wider hover:opacity-90 transition-opacity shadow-[0_0_20px_rgba(0,242,254,0.25)]"
+                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 py-3 text-xs font-black text-slate-950 uppercase tracking-wider hover:brightness-105 transition-all shadow-[0_6px_22px_rgba(6,182,212,0.28)]"
                   >
                     Venta de Entradas
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -1038,17 +1042,17 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/80 backdrop-blur p-6 flex flex-col justify-between hover:border-purple-400/40 transition-all group shadow-lg">
+              <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 backdrop-blur-md p-7 sm:p-8 flex flex-col justify-between hover:border-purple-400/50 hover:-translate-y-1 transition-all duration-300 group shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
                 <div>
-                  <div className="h-12 w-12 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
+                  <div className="h-12 w-12 rounded-2xl bg-purple-500/15 border border-purple-400/30 text-purple-300 flex items-center justify-center mb-6 group-hover:scale-105 transition-transform">
                     <Gamepad2 className="h-6 w-6" />
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">Zona Gaming & Free Play</h2>
-                  <p className="text-sm text-slate-400 leading-relaxed">
+                  <h2 className="font-display text-xl font-bold text-white mb-2.5">Zona Gaming & Free Play</h2>
+                  <p className="text-sm text-slate-300/90 leading-relaxed">
                     Mesas acondicionadas para partidas de cartas, torneos locales y espacio libre para compartir con la comunidad.
                   </p>
                 </div>
-                <div className="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs font-semibold text-purple-400">
+                <div className="mt-7 pt-4 border-t border-white/10 flex items-center justify-between text-xs font-bold text-purple-300">
                   <span>Espacio abierto</span>
                   <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                 </div>
@@ -1058,12 +1062,12 @@ export default function App() {
         </main>
       )}
 
-      <section id="ubicacion" className="max-w-6xl mx-auto px-5 pb-24 w-full">
-        <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/80 p-8 shadow-xl">
+      <section id="ubicacion" className="max-w-6xl mx-auto px-5 pb-24 sm:pb-28 w-full">
+        <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-8 sm:p-10 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
           <div className="grid gap-8 md:grid-cols-2">
             <div>
               <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Dónde Encontrarnos</span>
-              <h3 className="text-xl sm:text-2xl font-bold text-white mt-1 mb-4">Ven a conocernos en Chinales</h3>
+              <h3 className="font-display text-xl sm:text-2xl font-bold text-white mt-1.5 mb-5">Ven a conocernos en Chinales</h3>
               
               <div className="space-y-4 text-sm text-slate-300">
                 <div className="flex items-start gap-3">
@@ -1084,15 +1088,15 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex flex-col justify-center md:items-end md:border-l md:border-white/[0.06] md:pl-8">
-              <span className="text-xs text-slate-400 mb-1">Contacto y reservas:</span>
+            <div className="flex flex-col justify-center md:items-end md:border-l md:border-white/10 md:pl-10">
+              <span className="text-xs text-slate-400 mb-1.5">Contacto y reservas:</span>
               <a
                 href="mailto:nexuscordoba26@gmail.com"
                 className="text-base font-semibold text-cyan-400 hover:text-cyan-300 hover:underline transition-colors block mb-4"
               >
                 nexuscordoba26@gmail.com
               </a>
-              <div className="flex items-center gap-2 text-xs text-slate-400 bg-white/[0.03] px-4 py-2.5 rounded-xl border border-white/10">
+              <div className="flex items-center gap-2 text-xs text-slate-300 bg-white/[0.04] px-4 py-2.5 rounded-xl border border-white/10">
                 <Phone className="h-4 w-4 text-cyan-400" />
                 <span>Atención directa en barra</span>
               </div>
@@ -1139,7 +1143,7 @@ export default function App() {
         </div>
       )}
 
-      <footer className="border-t border-white/[0.06] bg-[#050608] text-slate-500 text-xs py-8 relative">
+      <footer className="border-t border-white/10 bg-[#090d14] text-slate-400 text-xs py-9 relative">
         <div className="max-w-6xl mx-auto px-5 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>© {new Date().getFullYear()} NEXUS CORDOBA SL. NIF: B93887990. Todos los derechos reservados.</p>
           
