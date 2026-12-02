@@ -488,6 +488,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [empHorasSemanales, setEmpHorasSemanales] = useState<number>(40);
   const [empToleranciaMinutos, setEmpToleranciaMinutos] = useState<number>(5);
   const [editandoEmpleado, setEditandoEmpleado] = useState<any | null>(null);
+  const [modalEmpleadoOpen, setModalEmpleadoOpen] = useState<boolean>(false);
 
   const [subtabEmpleados, setSubtabEmpleados] = useState<'plantilla' | 'fichajes' | 'permisos' | 'escapes'>('plantilla');
   const [turnosSemanales, setTurnosSemanales] = useState<TurnoSemanal[]>([]);
@@ -1157,6 +1158,12 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setEmpHorasSemanales(40);
     setEmpToleranciaMinutos(5);
     setEditandoEmpleado(null);
+    setModalEmpleadoOpen(false);
+  };
+
+  const abrirNuevoEmpleado = () => {
+    limpiarFormEmpleado();
+    setModalEmpleadoOpen(true);
   };
 
   const iniciarEdicionEmpleado = (emp: any) => {
@@ -1174,6 +1181,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setEmpHorasSemanales(emp.horas_semanales || 40);
     setEmpToleranciaMinutos(Number(emp.tolerancia_minutos ?? 5));
     setSubtabEmpleados('plantilla');
+    setModalEmpleadoOpen(true);
   };
 
   const guardarEmpleado = async (e: React.FormEvent) => {
@@ -6705,9 +6713,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
         {/* ================= PESTAÑA 5: EMPLEADOS, HORARIOS, DOCUMENTOS, PERMISOS, ESCAPE ROOM Y FICHAJES ================= */}
         {tabActiva === 'empleados' && (
-          <div className="space-y-6 animate-fade-in bg-[#F8FAFC] text-slate-900 rounded-3xl p-1">
-            {/* SUB-NAVEGACIÓN UNIFICADA */}
-            <div className="flex items-center justify-between bg-white border border-slate-300 rounded-3xl p-4 flex-wrap gap-3 shadow-sm">
+          <div className="animate-fade-in bg-[#F8FAFC] text-slate-900">
+            {/* SUB-NAVEGACIÓN UNIFICADA DIRECTA SOBRE FONDO CLARO */}
+            <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -6715,7 +6723,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                     subtabEmpleados === 'plantilla'
                       ? 'bg-indigo-600 text-white shadow-md'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'
                   }`}
                 >
                   👥 Plantilla, Turnos y Docs ({empleados.length})
@@ -6726,7 +6734,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                     subtabEmpleados === 'fichajes'
                       ? 'bg-indigo-600 text-white shadow-md'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'
                   }`}
                 >
                   ⏱️ Control Horario y Fichajes
@@ -6737,7 +6745,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
                     subtabEmpleados === 'permisos'
                       ? 'bg-indigo-600 text-white shadow-md'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'
                   }`}
                 >
                   <Palmtree className="h-3.5 w-3.5" />
@@ -6754,7 +6762,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
                     subtabEmpleados === 'escapes'
                       ? 'bg-indigo-600 text-white shadow-md'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'
                   }`}
                 >
                   <KeyRound className="h-3.5 w-3.5" />
@@ -6793,243 +6801,59 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               )}
             </div>
 
-            {/* SUB-VISTA 1: PLANTILLA Y HORARIOS */}
+            {/* SUB-VISTA 1: PLANTILLA DE EMPLEADOS A ANCHO COMPLETO */}
             {subtabEmpleados === 'plantilla' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* FORMULARIO ALTA Y EDICIÓN COMPLETA */}
-                <form
-                  onSubmit={guardarEmpleado}
-                  className="lg:col-span-5 bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4 self-start shadow-xl"
-                >
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <h3 className="text-base font-black text-white flex items-center gap-2">
-                      {editandoEmpleado ? (
-                        <>
-                          <Edit className="h-4 w-4 text-cyan-400" />
-                          <span>Editando Empleado: {editandoEmpleado.nombre}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="h-4 w-4 text-indigo-400" />
-                          <span>Alta y Edición de Plantilla</span>
-                        </>
-                      )}
+              <div className="w-full bg-white border border-slate-300 rounded-3xl p-6 space-y-6 shadow-sm">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+                  <div>
+                    <h3 className="text-lg font-black text-slate-900">
+                      Plantilla de Empleados ({empleados.length})
                     </h3>
-                    {editandoEmpleado && (
-                      <button
-                        type="button"
-                        onClick={limpiarFormEmpleado}
-                        className="text-xs text-rose-400 hover:text-rose-300 font-bold"
-                      >
-                        Cancelar
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Nombre *</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Nombre de pila"
-                        value={empNombre}
-                        onChange={(e) => setEmpNombre(e.target.value)}
-                        disabled={guardandoEmpleado}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Apellidos</label>
-                      <input
-                        type="text"
-                        placeholder="Apellidos"
-                        value={empApellidos}
-                        onChange={(e) => setEmpApellidos(e.target.value)}
-                        disabled={guardandoEmpleado}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">DNI / NIE / CIF *</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="12345678X"
-                        value={empDniNie}
-                        onChange={(e) => setEmpDniNie(e.target.value)}
-                        disabled={guardandoEmpleado}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-mono font-bold text-white mt-1 uppercase"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Teléfono</label>
-                      <input
-                        type="tel"
-                        placeholder="600 000 000"
-                        value={empTelefono}
-                        onChange={(e) => setEmpTelefono(e.target.value)}
-                        disabled={guardandoEmpleado}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Email Corporativo</label>
-                      <input
-                        type="email"
-                        placeholder="empleado@nexus.es"
-                        value={empEmail}
-                        onChange={(e) => setEmpEmail(e.target.value)}
-                        disabled={guardandoEmpleado}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Fecha de Alta</label>
-                      <input
-                        type="date"
-                        value={empFechaAlta}
-                        onChange={(e) => setEmpFechaAlta(e.target.value)}
-                        disabled={guardandoEmpleado}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">PIN Acceso (4 dígitos) *</label>
-                      <input
-                        type="password"
-                        required
-                        maxLength={4}
-                        placeholder="••••"
-                        value={empPin}
-                        onChange={(e) => setEmpPin(e.target.value)}
-                        disabled={guardandoEmpleado}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-black text-indigo-400 mt-1 font-mono tracking-widest text-center"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Rol Operativo *</label>
-                      <select
-                        value={empRol}
-                        onChange={(e) => setEmpRol(e.target.value as any)}
-                        disabled={guardandoEmpleado}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
-                      >
-                        <option value="camarero">Camarero (Sala y Cobro)</option>
-                        <option value="cocinero">Cocinero (KDS Cocina)</option>
-                        <option value="encargado">Encargado (Descuentos y Arqueos)</option>
-                        <option value="admin">Administrador General</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* CONFIGURACIÓN HORARIO Y TURNO PREVISTO */}
-                  <div className="bg-slate-900/80 p-3.5 rounded-2xl border border-slate-800 space-y-3">
-                    <p className="text-[11px] font-black uppercase text-indigo-400 tracking-wider">
-                      Turno y Horario Asignado
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Gestión de acceso, turnos semanales, expediente documental y estado activo
                     </p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[10px] font-bold text-slate-400">Días Previstos</label>
-                        <input
-                          type="text"
-                          placeholder="Ej: Lunes a Viernes"
-                          value={empDiasTrabajo}
-                          onChange={(e) => setEmpDiasTrabajo(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-0.5"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] font-bold text-slate-400">Franja Horaria Prevista</label>
-                        <input
-                          type="text"
-                          placeholder="Ej: 08:00 - 16:00"
-                          value={empHorarioAsignado}
-                          onChange={(e) => setEmpHorarioAsignado(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-0.5"
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[10px] font-bold text-slate-600">Horas Semanales Contratadas</label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={60}
-                          value={empHorasSemanales}
-                          onChange={(e) => setEmpHorasSemanales(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-0.5"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] font-bold text-slate-600">Tolerancia Cortesía (min)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={60}
-                          value={empToleranciaMinutos}
-                          onChange={(e) => setEmpToleranciaMinutos(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-bold text-slate-900 mt-0.5"
-                        />
-                      </div>
-                    </div>
                   </div>
-
                   <button
-                    type="submit"
-                    disabled={guardandoEmpleado}
-                    className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider transition-all cursor-pointer shadow-lg"
+                    type="button"
+                    onClick={abrirNuevoEmpleado}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-wider transition-all cursor-pointer shadow-sm shrink-0"
                   >
-                    {guardandoEmpleado
-                      ? 'Guardando...'
-                      : editandoEmpleado
-                      ? 'Actualizar Empleado'
-                      : 'Guardar Nuevo Empleado'}
+                    <Plus className="h-4 w-4" />
+                    <span>+ Nuevo Empleado</span>
                   </button>
-                </form>
+                </div>
 
-                {/* LISTA Y TARJETAS DE PLANTILLA */}
-                <div className="lg:col-span-7 bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <h3 className="text-base font-black text-white">Plantilla de Empleados ({empleados.length})</h3>
-                    <span className="text-xs text-slate-400">Gestión de acceso y estado activo</span>
+                {empleados.length === 0 ? (
+                  <div className="py-12 text-center text-sm text-slate-500">
+                    No hay empleados registrados todavía. Pulsa «+ Nuevo Empleado» para dar de alta el primero.
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                     {empleados.map((emp) => {
                       const turnosEmp = turnosSemanales.filter((t) => t.empleado_id === emp.id && t.activo !== false);
                       const docsEmp = empleadoDocumentos.filter((d) => d.empleado_id === emp.id);
                       return (
                         <div
                           key={emp.id}
-                          className={`border p-4 rounded-2xl flex flex-col justify-between space-y-3 transition-all ${
+                          className={`border p-6 rounded-2xl flex flex-col justify-between transition-all ${
                             emp.activo
-                              ? 'bg-white border-slate-300 shadow-sm'
-                              : 'bg-slate-100 border-rose-300 opacity-80'
+                              ? 'bg-white border-slate-300 shadow-sm hover:shadow-md'
+                              : 'bg-slate-50 border-rose-300 opacity-85'
                           }`}
                         >
                           <div>
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <p className="font-black text-slate-900 text-sm">
+                            {/* Bloque 1: Cabecera */}
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="font-black text-slate-900 text-base truncate">
                                   {emp.nombre} {emp.apellidos || ''}
                                 </p>
-                                <p className="text-[11px] text-indigo-700 uppercase font-black tracking-wider mt-0.5">
+                                <p className="text-xs text-indigo-700 uppercase font-black tracking-wider mt-1">
                                   {emp.rol} · PIN: {emp.pin_acceso}
                                 </p>
                               </div>
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border shrink-0 ${
                                   emp.activo
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
                                     : 'bg-rose-50 text-rose-700 border-rose-300'
@@ -7039,46 +6863,62 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                               </span>
                             </div>
 
-                            <div className="mt-3 space-y-1 text-slate-600 text-xs">
+                            {/* Bloque 2: Datos de contacto y DNI */}
+                            <div className="mt-4 space-y-1.5 text-slate-600 text-xs">
                               {emp.dni_nie && (
-                                <p className="text-[11px]">
+                                <p>
                                   DNI/NIE: <strong className="text-slate-900 font-mono">{emp.dni_nie}</strong>
                                 </p>
                               )}
-                              {emp.telefono && <p className="text-[11px]">Tel: {emp.telefono}</p>}
-                              {emp.email && <p className="text-[11px] truncate">Email: {emp.email}</p>}
-                              <p className="text-[11px] text-slate-700">
-                                Tolerancia puntualidad: <strong>±{emp.tolerancia_minutos ?? 5} min</strong> · {emp.horas_semanales || 40}h/sem
+                              {emp.telefono && <p>Tel: {emp.telefono}</p>}
+                              {emp.email && <p className="truncate">Email: {emp.email}</p>}
+                              <p className="text-slate-700 pt-0.5">
+                                Tolerancia puntualidad: <strong>±{emp.tolerancia_minutos ?? 5} min</strong> ·{' '}
+                                <strong>{emp.horas_semanales || 40}h/sem</strong>
                               </p>
+                            </div>
 
+                            {/* Bloque 3: Chips de turnos y enlace a documentos */}
+                            <div className="mt-4 pt-3 border-t border-slate-100 space-y-2.5">
                               {turnosEmp.length > 0 ? (
-                                <div className="pt-1.5 flex flex-wrap gap-1">
+                                <div className="flex flex-wrap gap-1.5">
                                   {turnosEmp.map((t) => (
                                     <span
                                       key={t.id}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-50 border border-cyan-300 text-cyan-800 text-[10px] font-bold"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-300 text-cyan-800 text-[11px] font-bold"
                                     >
                                       🕒 {t.dia_semana} ({String(t.hora_inicio).slice(0, 5)}-{String(t.hora_fin).slice(0, 5)})
                                     </span>
                                   ))}
                                 </div>
                               ) : (
-                                <p className="text-[10px] text-slate-500">
+                                <p className="text-xs text-slate-500">
                                   🕒 {emp.dias_trabajo || 'L-V'} ({emp.horario_asignado || '08:00 - 16:00'})
                                 </p>
                               )}
 
-                              <p className="text-[11px] text-indigo-700 font-semibold pt-1">
-                                📄 {docsEmp.length} documento(s) en expediente
-                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalFichaEmpleado(emp);
+                                  setNuevoTurnoPuesto(emp.rol || 'camarero');
+                                  setDocTitulo('');
+                                  setDocArchivos([]);
+                                }}
+                                className="inline-flex items-center gap-1.5 text-xs text-indigo-700 hover:text-indigo-900 font-bold cursor-pointer"
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                <span>{docsEmp.length} documento(s) en expediente</span>
+                              </button>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 pt-2 border-t border-slate-200 flex-wrap">
+                          {/* Bloque 4: Barra de acciones inferior */}
+                          <div className="mt-5 pt-4 border-t border-slate-200 flex items-center gap-2 flex-wrap">
                             <button
                               type="button"
                               onClick={() => iniciarEdicionEmpleado(emp)}
-                              className="flex-1 py-1.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                              className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Edit className="h-3.5 w-3.5" />
                               <span>Editar</span>
@@ -7092,7 +6932,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 setDocTitulo('');
                                 setDocArchivos([]);
                               }}
-                              className="flex-1 py-1.5 px-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                              className="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <FileText className="h-3.5 w-3.5" />
                               <span>Turnos y Docs</span>
@@ -7101,7 +6941,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                             <button
                               type="button"
                               onClick={() => alternarEstadoEmpleado(emp)}
-                              className={`py-1.5 px-2.5 rounded-xl font-black text-xs transition-colors cursor-pointer border ${
+                              className={`py-2 px-3 rounded-xl font-black text-xs transition-colors cursor-pointer border ${
                                 emp.activo
                                   ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
                                   : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300'
@@ -7115,7 +6955,226 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       );
                     })}
                   </div>
-                </div>
+                )}
+              </div>
+            )}
+
+            {/* MODAL ALTA Y EDICIÓN DE EMPLEADO */}
+            {modalEmpleadoOpen && (
+              <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                <form
+                  onSubmit={guardarEmpleado}
+                  className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-6 shadow-2xl text-slate-900"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+                    <div>
+                      <span className="text-[11px] font-black uppercase text-indigo-700 tracking-wider">
+                        {editandoEmpleado ? 'Edición de Ficha' : 'Alta en Plantilla'}
+                      </span>
+                      <h3 className="text-xl font-black text-slate-900 flex items-center gap-2 mt-0.5">
+                        {editandoEmpleado ? (
+                          <>
+                            <Edit className="h-5 w-5 text-indigo-600" />
+                            <span>Editando Empleado: {editandoEmpleado.nombre}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="h-5 w-5 text-indigo-600" />
+                            <span>Nuevo Empleado</span>
+                          </>
+                        )}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={limpiarFormEmpleado}
+                      className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 cursor-pointer"
+                      title="Cerrar"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-[11px] font-black uppercase text-slate-600">Nombre *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Nombre de pila"
+                        value={empNombre}
+                        onChange={(e) => setEmpNombre(e.target.value)}
+                        disabled={guardandoEmpleado}
+                        className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1.5"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-black uppercase text-slate-600">Apellidos</label>
+                      <input
+                        type="text"
+                        placeholder="Apellidos"
+                        value={empApellidos}
+                        onChange={(e) => setEmpApellidos(e.target.value)}
+                        disabled={guardandoEmpleado}
+                        className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-[11px] font-black uppercase text-slate-600">DNI / NIE / CIF *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="12345678X"
+                        value={empDniNie}
+                        onChange={(e) => setEmpDniNie(e.target.value)}
+                        disabled={guardandoEmpleado}
+                        className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-mono font-bold text-slate-900 mt-1.5 uppercase"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-black uppercase text-slate-600">Teléfono</label>
+                      <input
+                        type="tel"
+                        placeholder="600 000 000"
+                        value={empTelefono}
+                        onChange={(e) => setEmpTelefono(e.target.value)}
+                        disabled={guardandoEmpleado}
+                        className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-[11px] font-black uppercase text-slate-600">Email Corporativo</label>
+                      <input
+                        type="email"
+                        placeholder="empleado@nexus.es"
+                        value={empEmail}
+                        onChange={(e) => setEmpEmail(e.target.value)}
+                        disabled={guardandoEmpleado}
+                        className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1.5"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-black uppercase text-slate-600">Fecha de Alta</label>
+                      <input
+                        type="date"
+                        value={empFechaAlta}
+                        onChange={(e) => setEmpFechaAlta(e.target.value)}
+                        disabled={guardandoEmpleado}
+                        className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-[11px] font-black uppercase text-slate-600">PIN Acceso (4 dígitos) *</label>
+                      <input
+                        type="password"
+                        required
+                        maxLength={4}
+                        placeholder="••••"
+                        value={empPin}
+                        onChange={(e) => setEmpPin(e.target.value)}
+                        disabled={guardandoEmpleado}
+                        className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-black text-indigo-700 mt-1.5 font-mono tracking-widest text-center"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-black uppercase text-slate-600">Rol Operativo *</label>
+                      <select
+                        value={empRol}
+                        onChange={(e) => setEmpRol(e.target.value as any)}
+                        disabled={guardandoEmpleado}
+                        className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1.5"
+                      >
+                        <option value="camarero">Camarero (Sala y Cobro)</option>
+                        <option value="cocinero">Cocinero (KDS Cocina)</option>
+                        <option value="encargado">Encargado (Descuentos y Arqueos)</option>
+                        <option value="admin">Administrador General</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* CONFIGURACIÓN HORARIO Y TURNO PREVISTO */}
+                  <div className="bg-[#F8FAFC] p-5 rounded-2xl border border-slate-300 space-y-4">
+                    <p className="text-xs font-black uppercase text-indigo-700 tracking-wider">
+                      Turno y Horario Asignado
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600">Días Previstos</label>
+                        <input
+                          type="text"
+                          placeholder="Ej: Lunes a Viernes"
+                          value={empDiasTrabajo}
+                          onChange={(e) => setEmpDiasTrabajo(e.target.value)}
+                          className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600">Franja Horaria Prevista</label>
+                        <input
+                          type="text"
+                          placeholder="Ej: 08:00 - 16:00"
+                          value={empHorarioAsignado}
+                          onChange={(e) => setEmpHorarioAsignado(e.target.value)}
+                          className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600">Horas Semanales Contratadas</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={60}
+                          value={empHorasSemanales}
+                          onChange={(e) => setEmpHorasSemanales(Number(e.target.value))}
+                          className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-600">Tolerancia Cortesía (min)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={60}
+                          value={empToleranciaMinutos}
+                          onChange={(e) => setEmpToleranciaMinutos(Number(e.target.value))}
+                          className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
+                    <button
+                      type="button"
+                      onClick={limpiarFormEmpleado}
+                      className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold text-xs uppercase cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={guardandoEmpleado}
+                      className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider transition-all cursor-pointer shadow-md"
+                    >
+                      {guardandoEmpleado
+                        ? 'Guardando...'
+                        : editandoEmpleado
+                        ? 'Actualizar Empleado'
+                        : 'Guardar Nuevo Empleado'}
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
 
