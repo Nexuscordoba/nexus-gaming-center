@@ -9,7 +9,9 @@ import {
   Wine,
   ChefHat,
   Layers,
-  Lock
+  Lock,
+  X,
+  Check
 } from 'lucide-react';
 import {
   type GuisoProgramado,
@@ -62,6 +64,9 @@ interface MesaAgrupada {
   listosBarra: number;
   totalCocina: number;
   listosCocina: number;
+  bebidasEnBarra: number;
+  platosListosCocina: number;
+  platosPendientesCocina: number;
   esComandaMixta: boolean;
 }
 
@@ -71,6 +76,7 @@ export default function BarDisplay() {
   const [loading, setLoading] = useState(true);
   const [filtroVista, setFiltroVista] = useState<'general' | 'barra' | 'cocina'>('general');
   const [procesandoKey, setProcesandoKey] = useState<string | null>(null);
+  const [mesaModalAbierta, setMesaModalAbierta] = useState<string | null>(null);
 
   const platosCocinaListosPreviosRef = useRef<Set<string>>(new Set());
   const audioInicializadoRef = useRef<boolean>(false);
@@ -249,6 +255,9 @@ export default function BarDisplay() {
             listosBarra: 0,
             totalCocina: 0,
             listosCocina: 0,
+            bebidasEnBarra: 0,
+            platosListosCocina: 0,
+            platosPendientesCocina: 0,
             esComandaMixta: false
           };
         } else if (new Date(comanda.created_at).getTime() < new Date(grupos[comanda.mesa].created_at).getTime()) {
@@ -317,10 +326,22 @@ export default function BarDisplay() {
             };
 
             grupos[comanda.mesa].items.push(itemConstruido);
+            const esSubLineaCombo = nombreIt.includes('├─');
+            const cantItem = Number(it.cantidad) || 1;
             if (esCocina) {
               grupos[comanda.mesa].itemsCocina.push(itemConstruido);
+              if (!esSubLineaCombo) {
+                if (listoEnCocina) {
+                  grupos[comanda.mesa].platosListosCocina += cantItem;
+                } else {
+                  grupos[comanda.mesa].platosPendientesCocina += cantItem;
+                }
+              }
             } else {
               grupos[comanda.mesa].itemsBarra.push(itemConstruido);
+              if (!esSubLineaCombo) {
+                grupos[comanda.mesa].bebidasEnBarra += cantItem;
+              }
             }
           });
         }
@@ -341,7 +362,12 @@ export default function BarDisplay() {
             (g.totalBarra > 0 && g.totalCocina > 0) ||
             (g.itemsBarra.length > 0 && g.itemsCocina.length > 0)
         }))
-        .filter((g) => g.items.length > 0)
+        .filter((g) => {
+          if (filtroActual === 'general') {
+            return g.itemsBarra.length > 0 || g.itemsCocina.some((it) => it.listoEnCocina);
+          }
+          return g.items.length > 0;
+        })
         .sort((a, b) => {
           const aTieneCocinaLista = a.itemsCocina.some((it) => it.listoEnCocina);
           const bTieneCocinaLista = b.itemsCocina.some((it) => it.listoEnCocina);
@@ -368,6 +394,14 @@ export default function BarDisplay() {
   useEffect(() => {
     agruparPorMesa(comandasOriginales, filtroVista);
   }, [comandasOriginales, filtroVista, agruparPorMesa]);
+
+  useEffect(() => {
+    if (filtroVista !== 'general') {
+      setMesaModalAbierta(null);
+    } else if (mesaModalAbierta && !mesasAgrupadas.some((m) => m.mesa === mesaModalAbierta)) {
+      setMesaModalAbierta(null);
+    }
+  }, [filtroVista, mesasAgrupadas, mesaModalAbierta]);
 
   useEffect(() => {
     cargarComandas();
@@ -518,11 +552,23 @@ export default function BarDisplay() {
             : Boolean(it.entregado ?? it.listo);
         });
 
+        const nuevoEstado: Comanda['estado'] = todosEntregados ? 'servido' : c.estado;
+
+        setComandasOriginales((prev) =>
+          prev
+            .map((orig) =>
+              String(orig.id) === String(c.id)
+                ? { ...orig, items: nuevosItems, estado: nuevoEstado }
+                : orig
+            )
+            .filter((orig) => orig.estado !== 'servido')
+        );
+
         return supabase
           .from('comandas_cocina')
           .update({
             items: nuevosItems,
-            estado: todosEntregados ? 'servido' : c.estado
+            estado: nuevoEstado
           })
           .eq('id', c.id);
       });
@@ -531,6 +577,188 @@ export default function BarDisplay() {
       await cargarComandas();
     } catch (err) {
       console.error('Error al archivar mesa completa en Barra:', err);
+    } finally {
+      setProcesandoKey(null);
+    }
+  };
+
+  // Solo Cocina: Marcar un plato individual como "Listo para servir"
+  const marcarPlatoListoCocina = async (item: ItemAgrupado) => {
+    const lockId = `cocina_listo_${item.platoUid}`;
+    if (procesandoKey === lockId) return;
+    setProcesandoKey(lockId);
+
+    try {
+      const comanda = comandasOriginales.find((c) => String(c.id) === String(item.comandaId));
+      if (!comanda || !Array.isArray(comanda.items)) return;
+
+      const indicesAListos = new Set<number>([item.itemIdx]);
+      if (!String(item.nombre || '').includes('├─')) {
+        for (let i = item.itemIdx + 1; i < comanda.items.length; i++) {
+          if (String(comanda.items[i]?.nombre || '').includes('├─')) {
+            indicesAListos.add(i);
+          } else {
+            break;
+          }
+        }
+      }
+
+      const nuevosItems: ItemComanda[] = comanda.items.map((it, idx) => {
+        if (!indicesAListos.has(idx)) return { ...it };
+        return {
+          ...it,
+          listo: true,
+          estado_cocina: 'listo',
+          entregado: Boolean(it.entregado)
+        };
+      });
+
+      const todosListosEnCocina = nuevosItems.every((it) =>
+        Boolean(it.listo || it.estado_cocina === 'listo' || it.entregado || it.estado_cocina === 'servido')
+      );
+      const nuevoEstado: Comanda['estado'] = todosListosEnCocina ? 'listo' : 'pendiente';
+
+      setComandasOriginales((prev) =>
+        prev.map((c) =>
+          String(c.id) === String(item.comandaId)
+            ? { ...c, items: nuevosItems, estado: nuevoEstado }
+            : c
+        )
+      );
+
+      if (!String(item.comandaId).startsWith('guiso_res_')) {
+        await supabase
+          .from('comandas_cocina')
+          .update({ items: nuevosItems, estado: nuevoEstado })
+          .eq('id', item.comandaId);
+      }
+
+      await cargarComandas();
+    } catch (err) {
+      console.error('Error al marcar plato listo en cocina:', err);
+    } finally {
+      setProcesandoKey(null);
+    }
+  };
+
+  // Solo Cocina: Marcar todos los platos pendientes de cocina de una mesa como "Listos para servir"
+  const marcarMesaListaCocina = async (mesaGrupo: MesaAgrupada) => {
+    const lockId = `cocina_mesa_lista_${mesaGrupo.mesa}`;
+    if (procesandoKey === lockId) return;
+    setProcesandoKey(lockId);
+
+    try {
+      const comandasIds = new Set(
+        mesaGrupo.itemsCocina.filter((it) => !it.listoEnCocina).map((it) => String(it.comandaId))
+      );
+
+      const comandasActualizar = comandasOriginales.filter((c) => comandasIds.has(String(c.id)));
+
+      const promesas = comandasActualizar.map((c) => {
+        const nuevosItems: ItemComanda[] = (c.items || []).map((it) => {
+          const dest = resolverDestinoItem(it, c.tipo_destino);
+          if (dest !== 'cocina') return { ...it };
+          if (Boolean(it.entregado) || it.estado_cocina === 'servido') return { ...it };
+          return {
+            ...it,
+            listo: true,
+            estado_cocina: 'listo',
+            entregado: false
+          };
+        });
+
+        const todosListos = nuevosItems.every((it) =>
+          Boolean(it.listo || it.estado_cocina === 'listo' || it.entregado || it.estado_cocina === 'servido')
+        );
+        const nuevoEstado: Comanda['estado'] = todosListos ? 'listo' : c.estado;
+
+        setComandasOriginales((prev) =>
+          prev.map((orig) =>
+            String(orig.id) === String(c.id)
+              ? { ...orig, items: nuevosItems, estado: nuevoEstado }
+              : orig
+          )
+        );
+
+        if (String(c.id).startsWith('guiso_res_')) {
+          return Promise.resolve({ error: null });
+        }
+
+        return supabase
+          .from('comandas_cocina')
+          .update({ items: nuevosItems, estado: nuevoEstado })
+          .eq('id', c.id);
+      });
+
+      await Promise.all(promesas);
+      await cargarComandas();
+    } catch (err) {
+      console.error('Error al marcar comanda completa lista en cocina:', err);
+    } finally {
+      setProcesandoKey(null);
+    }
+  };
+
+  // Solo Cocina -> Listos para Servir: Entregar todos los platos de cocina listos de una mesa
+  const entregarListosCocinaMesa = async (mesaGrupo: MesaAgrupada) => {
+    const lockId = `entregar_cocina_${mesaGrupo.mesa}`;
+    if (procesandoKey === lockId) return;
+    setProcesandoKey(lockId);
+
+    try {
+      const comandasIds = new Set(
+        mesaGrupo.itemsCocina.filter((it) => it.listoEnCocina).map((it) => String(it.comandaId))
+      );
+      const comandasActualizar = comandasOriginales.filter(
+        (c) => comandasIds.has(String(c.id)) && !String(c.id).startsWith('guiso_res_')
+      );
+
+      const promesas = comandasActualizar.map((c) => {
+        const nuevosItems: ItemComanda[] = (c.items || []).map((it) => {
+          const dest = resolverDestinoItem(it, c.tipo_destino);
+          if (dest !== 'cocina') return { ...it };
+          const listoCocina = Boolean(it.listo || it.estado_cocina === 'listo' || c.estado === 'listo');
+          if (!listoCocina) return { ...it };
+          return {
+            ...it,
+            listo: true,
+            entregado: true,
+            estado_cocina: 'servido'
+          };
+        });
+
+        const todosEntregados = nuevosItems.every((it) => {
+          const dest = resolverDestinoItem(it, c.tipo_destino);
+          return dest === 'cocina'
+            ? Boolean(it.entregado || it.estado_cocina === 'servido')
+            : Boolean(it.entregado ?? it.listo);
+        });
+
+        const nuevoEstado: Comanda['estado'] = todosEntregados ? 'servido' : c.estado;
+
+        setComandasOriginales((prev) =>
+          prev
+            .map((orig) =>
+              String(orig.id) === String(c.id)
+                ? { ...orig, items: nuevosItems, estado: nuevoEstado }
+                : orig
+            )
+            .filter((orig) => orig.estado !== 'servido')
+        );
+
+        return supabase
+          .from('comandas_cocina')
+          .update({
+            items: nuevosItems,
+            estado: nuevoEstado
+          })
+          .eq('id', c.id);
+      });
+
+      await Promise.all(promesas);
+      await cargarComandas();
+    } catch (err) {
+      console.error('Error al entregar platos listos de cocina:', err);
     } finally {
       setProcesandoKey(null);
     }
@@ -715,22 +943,279 @@ export default function BarDisplay() {
               Todo servido. No hay pedidos pendientes en esta vista.
             </p>
           </div>
-        ) : (
-          <div
-            className={`grid gap-6 ${
-              filtroVista === 'general'
-                ? 'grid-cols-1 xl:grid-cols-2'
-                : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-            }`}
-          >
+        ) : filtroVista === 'general' ? (
+          /* VISTA GENERAL COMPACTA EN CUADRÍCULA */
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
             {mesasAgrupadas.map((mesaGrupo) => {
-              const minutosTranscurridos = Math.floor(
-                (new Date().getTime() - new Date(mesaGrupo.created_at).getTime()) / 60000
+              const minutosTranscurridos = Math.max(
+                0,
+                Math.floor((new Date().getTime() - new Date(mesaGrupo.created_at).getTime()) / 60000)
               );
               const esUrgente = minutosTranscurridos >= 7;
-              const hayCocinaBloqueada = mesaGrupo.itemsCocina.some((it) => !it.listoEnCocina);
-              const hayItemsDisponiblesParaServir =
-                mesaGrupo.itemsBarra.length > 0 || mesaGrupo.itemsCocina.some((it) => it.listoEnCocina);
+              const tieneCocinaLista = mesaGrupo.platosListosCocina > 0;
+              const tieneBebidasBarra = mesaGrupo.bebidasEnBarra > 0;
+
+              return (
+                <button
+                  key={mesaGrupo.mesa}
+                  type="button"
+                  onClick={() => setMesaModalAbierta(mesaGrupo.mesa)}
+                  className={`text-left rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all cursor-pointer active:scale-[0.98] ${
+                    esUrgente
+                      ? 'bg-rose-950/25 border-rose-500/60 hover:border-rose-400 shadow-lg shadow-rose-900/20'
+                      : tieneCocinaLista
+                      ? 'bg-emerald-950/20 border-emerald-500/50 hover:border-emerald-400 shadow-[0_0_18px_rgba(16,185,129,0.12)]'
+                      : 'bg-[#0c0e17] border-cyan-500/35 hover:border-cyan-400 shadow-[0_0_16px_rgba(0,242,254,0.06)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span
+                      className={`text-xs font-black px-2.5 py-1 rounded-lg uppercase tracking-wide truncate ${
+                        esUrgente
+                          ? 'bg-rose-500 text-white'
+                          : tieneCocinaLista
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'bg-cyan-500 text-slate-950'
+                      }`}
+                    >
+                      {mesaGrupo.mesa}
+                    </span>
+
+                    <div
+                      className={`flex items-center gap-1 text-xs font-mono font-bold shrink-0 ${
+                        esUrgente ? 'text-rose-400 animate-pulse' : 'text-slate-300'
+                      }`}
+                    >
+                      <Clock className="h-3.5 w-3.5" />
+                      <span>{minutosTranscurridos} min</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 w-full">
+                    {tieneBebidasBarra && (
+                      <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold">
+                        <Coffee className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                        <span>
+                          {mesaGrupo.bebidasEnBarra}{' '}
+                          {mesaGrupo.bebidasEnBarra === 1 ? 'bebida en barra' : 'bebidas en barra'}
+                        </span>
+                      </div>
+                    )}
+                    {tieneCocinaLista && (
+                      <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        <span>
+                          {mesaGrupo.platosListosCocina}{' '}
+                          {mesaGrupo.platosListosCocina === 1
+                            ? 'plato listo en cocina'
+                            : 'platos listos en cocina'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : filtroVista === 'cocina' ? (
+          /* SOLO COCINA: DIVIDIDO EN 2 BLOQUES (PENDIENTES DE COCINA | LISTOS PARA SERVIR) */
+          (() => {
+            const mesasPendientesCocina = mesasAgrupadas.filter((m) =>
+              m.itemsCocina.some((it) => !it.listoEnCocina)
+            );
+            const mesasListasCocina = mesasAgrupadas.filter((m) =>
+              m.itemsCocina.some((it) => it.listoEnCocina)
+            );
+
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                {/* Columna 1: Pendientes de Cocina */}
+                <section className="rounded-3xl bg-amber-950/10 border border-amber-500/25 p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-amber-500/20">
+                    <div className="flex items-center gap-2.5 text-amber-400">
+                      <ChefHat className="h-5 w-5" />
+                      <h2 className="text-sm sm:text-base font-black uppercase tracking-wider">
+                        Pendientes de Cocina
+                      </h2>
+                    </div>
+                    <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      {mesasPendientesCocina.length} Mesa(s)
+                    </span>
+                  </div>
+
+                  {mesasPendientesCocina.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-slate-500 italic">
+                      No hay platos pendientes de preparar en cocina.
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {mesasPendientesCocina.map((mesaGrupo) => {
+                        const minutosTranscurridos = Math.max(
+                          0,
+                          Math.floor((new Date().getTime() - new Date(mesaGrupo.created_at).getTime()) / 60000)
+                        );
+                        const esUrgente = minutosTranscurridos >= 7;
+                        const itemsPendientes = mesaGrupo.itemsCocina.filter((it) => !it.listoEnCocina);
+                        const lockMesaKey = `cocina_mesa_lista_${mesaGrupo.mesa}`;
+
+                        return (
+                          <div
+                            key={`pendiente_${mesaGrupo.mesa}`}
+                            className={`rounded-2xl border p-4 space-y-3 ${
+                              esUrgente
+                                ? 'bg-rose-950/20 border-rose-500/50'
+                                : 'bg-[#0c0e17] border-amber-500/30'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10 flex-wrap">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`text-xs font-black px-2.5 py-1 rounded-lg uppercase ${
+                                    esUrgente ? 'bg-rose-500 text-white' : 'bg-amber-500 text-slate-950'
+                                  }`}
+                                >
+                                  {mesaGrupo.mesa}
+                                </span>
+                                <span
+                                  className={`flex items-center gap-1 text-xs font-mono font-bold ${
+                                    esUrgente ? 'text-rose-400 animate-pulse' : 'text-slate-300'
+                                  }`}
+                                >
+                                  <Clock className="h-3.5 w-3.5" />
+                                  {minutosTranscurridos} min
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={procesandoKey === lockMesaKey}
+                                onClick={() => marcarMesaListaCocina(mesaGrupo)}
+                                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wide flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                <span>
+                                  {procesandoKey === lockMesaKey ? 'Marcando...' : 'Marcar Listo'}
+                                </span>
+                              </button>
+                            </div>
+
+                            <div className="space-y-2">
+                              {itemsPendientes.map((it) => {
+                                const lockItemKey = `cocina_listo_${it.platoUid}`;
+                                return (
+                                  <div
+                                    key={it.platoUid}
+                                    className="p-3 rounded-xl bg-black/40 border border-white/10 flex items-center justify-between gap-3"
+                                  >
+                                    <div className="min-w-0">
+                                      <span className="font-bold text-sm text-white block break-words">
+                                        <span className="font-mono text-amber-400 mr-1.5">{it.cantidad}x</span>
+                                        {it.nombre}
+                                      </span>
+                                      {it.comentarios && (
+                                        <p className="text-[11px] italic text-amber-200/75 mt-0.5">
+                                          {it.comentarios}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      disabled={procesandoKey === lockItemKey}
+                                      onClick={() => marcarPlatoListoCocina(it)}
+                                      className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/40 font-black text-[11px] uppercase transition-all cursor-pointer disabled:opacity-50"
+                                    >
+                                      {procesandoKey === lockItemKey ? '...' : 'Marcar Listo'}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Columna 2: Listos para Servir */}
+                <section className="rounded-3xl bg-emerald-950/10 border border-emerald-500/25 p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-emerald-500/20">
+                    <div className="flex items-center gap-2.5 text-emerald-400">
+                      <CheckCircle2 className="h-5 w-5" />
+                      <h2 className="text-sm sm:text-base font-black uppercase tracking-wider">
+                        Listos para Servir
+                      </h2>
+                    </div>
+                    <span className="text-xs font-mono font-black px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      {mesasListasCocina.length} Mesa(s)
+                    </span>
+                  </div>
+
+                  {mesasListasCocina.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-slate-500 italic">
+                      No hay platos listos esperando recogida.
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {mesasListasCocina.map((mesaGrupo) => {
+                        const minutosTranscurridos = Math.max(
+                          0,
+                          Math.floor((new Date().getTime() - new Date(mesaGrupo.created_at).getTime()) / 60000)
+                        );
+                        const itemsListos = mesaGrupo.itemsCocina.filter((it) => it.listoEnCocina);
+                        const lockEntregarMesa = `entregar_cocina_${mesaGrupo.mesa}`;
+
+                        return (
+                          <div
+                            key={`listo_${mesaGrupo.mesa}`}
+                            className="rounded-2xl border border-emerald-500/40 bg-[#0c0e17] p-4 space-y-3 shadow-[0_0_18px_rgba(16,185,129,0.08)]"
+                          >
+                            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10 flex-wrap">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-black px-2.5 py-1 rounded-lg uppercase bg-emerald-500 text-slate-950">
+                                  {mesaGrupo.mesa}
+                                </span>
+                                <span className="flex items-center gap-1 text-xs font-mono font-bold text-slate-300">
+                                  <Clock className="h-3.5 w-3.5" />
+                                  {minutosTranscurridos} min
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={procesandoKey === lockEntregarMesa}
+                                onClick={() => entregarListosCocinaMesa(mesaGrupo)}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] uppercase tracking-wide flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                <span>
+                                  {procesandoKey === lockEntregarMesa ? 'Entregando...' : 'Marcar todo entregado'}
+                                </span>
+                              </button>
+                            </div>
+
+                            <div className="space-y-2">
+                              {itemsListos.map((it) => renderItemRow(it))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            );
+          })()
+        ) : (
+          /* SOLO BARRA */
+          <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+            {mesasAgrupadas.map((mesaGrupo) => {
+              const minutosTranscurridos = Math.max(
+                0,
+                Math.floor((new Date().getTime() - new Date(mesaGrupo.created_at).getTime()) / 60000)
+              );
+              const esUrgente = minutosTranscurridos >= 7;
 
               return (
                 <div
@@ -754,20 +1239,6 @@ export default function BarDisplay() {
                         <span className="text-[10px] text-slate-400 font-bold bg-white/5 px-2 py-0.5 rounded-md">
                           {mesaGrupo.items.length} Ítems pendientes
                         </span>
-                        {mesaGrupo.esComandaMixta && (
-                          <span
-                            className={`text-[11px] font-mono font-black px-2.5 py-1 rounded-xl border flex items-center gap-1.5 ${
-                              mesaGrupo.listosCocina === mesaGrupo.totalCocina
-                                ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
-                                : 'bg-amber-950/40 border-amber-500/40 text-amber-200'
-                            }`}
-                          >
-                            <span>
-                              🥤 {mesaGrupo.listosBarra}/{mesaGrupo.totalBarra} Barra | 🍳 {mesaGrupo.listosCocina}/
-                              {mesaGrupo.totalCocina} Cocina
-                            </span>
-                          </span>
-                        )}
                       </div>
 
                       <div
@@ -780,84 +1251,20 @@ export default function BarDisplay() {
                       </div>
                     </div>
 
-                    {filtroVista === 'general' ? (
-                      /* Vista Dividida (Split-Screen) dentro de la tarjeta de comanda */
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* Sección Izquierda: Barra / Bebidas */}
-                        <div className="rounded-2xl bg-cyan-950/10 border border-cyan-500/20 p-3.5 flex flex-col gap-2.5">
-                          <div className="flex items-center justify-between pb-2 border-b border-cyan-500/20">
-                            <div className="flex items-center gap-2 text-cyan-400 font-black text-xs uppercase tracking-wider">
-                              <Coffee className="h-4 w-4" />
-                              <span>Barra / Bebidas</span>
-                            </div>
-                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300">
-                              {mesaGrupo.itemsBarra.length}
-                            </span>
-                          </div>
-
-                          {mesaGrupo.itemsBarra.length === 0 ? (
-                            <div className="py-6 text-center text-xs text-slate-500 italic">
-                              Sin bebidas pendientes
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              {mesaGrupo.itemsBarra.map((it) => renderItemRow(it))}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Sección Derecha: Cocina / Platos */}
-                        <div className="rounded-2xl bg-amber-950/10 border border-amber-500/20 p-3.5 flex flex-col gap-2.5">
-                          <div className="flex items-center justify-between pb-2 border-b border-amber-500/20">
-                            <div className="flex items-center gap-2 text-amber-400 font-black text-xs uppercase tracking-wider">
-                              <ChefHat className="h-4 w-4" />
-                              <span>Cocina / Platos</span>
-                            </div>
-                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300">
-                              {mesaGrupo.itemsCocina.length}
-                            </span>
-                          </div>
-
-                          {mesaGrupo.itemsCocina.length === 0 ? (
-                            <div className="py-6 text-center text-xs text-slate-500 italic">
-                              Sin platos pendientes
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              {mesaGrupo.itemsCocina.map((it) => renderItemRow(it))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      /* Vista individual para pestañas Solo Barra o Solo Cocina */
-                      <div className="space-y-2">
-                        {mesaGrupo.items.map((it) => renderItemRow(it))}
-                      </div>
-                    )}
+                    <div className="space-y-2">{mesaGrupo.items.map((it) => renderItemRow(it))}</div>
                   </div>
 
                   <div className="mt-6 pt-3 border-t border-white/10">
                     <button
                       type="button"
-                      disabled={!hayItemsDisponiblesParaServir || procesandoKey === `archivar_${mesaGrupo.mesa}`}
+                      disabled={procesandoKey === `archivar_${mesaGrupo.mesa}`}
                       onClick={() => archivarMesaCompleta(mesaGrupo)}
-                      className={`w-full py-3.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
-                        !hayItemsDisponiblesParaServir
-                          ? 'bg-slate-900 border border-slate-800 text-slate-500 opacity-60 cursor-not-allowed'
-                          : hayCocinaBloqueada
-                          ? 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 cursor-pointer'
-                          : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 cursor-pointer'
-                      }`}
+                      className="w-full py-3.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed bg-cyan-500 hover:bg-cyan-400 text-slate-950 cursor-pointer"
                     >
                       <CheckCircle2 className="h-4 w-4" />
                       {procesandoKey === `archivar_${mesaGrupo.mesa}`
                         ? 'Procesando entrega...'
-                        : !hayItemsDisponiblesParaServir
-                        ? 'Esperando a cocina para poder servir'
-                        : hayCocinaBloqueada
-                        ? 'Entregar disponibles (Cocina aún en preparación)'
-                        : 'Marcar todo entregado en mesa'}
+                        : 'Marcar todo servido'}
                     </button>
                   </div>
                 </div>
@@ -866,6 +1273,90 @@ export default function BarDisplay() {
           </div>
         )}
       </main>
+
+      {/* MODAL DETALLE DE MESA EN VISTA GENERAL */}
+      {mesaModalAbierta && (() => {
+        const mesaModal = mesasAgrupadas.find((m) => m.mesa === mesaModalAbierta);
+        if (!mesaModal) return null;
+
+        const itemsPendientesServir = [
+          ...mesaModal.itemsBarra,
+          ...mesaModal.itemsCocina.filter((it) => it.listoEnCocina)
+        ];
+        const minutosTranscurridos = Math.max(
+          0,
+          Math.floor((new Date().getTime() - new Date(mesaModal.created_at).getTime()) / 60000)
+        );
+        const esUrgente = minutosTranscurridos >= 7;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setMesaModalAbierta(null)}
+          >
+            <div
+              className="w-full max-w-lg rounded-3xl bg-[#0c0e17] border border-cyan-500/40 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-5 border-b border-white/10 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`text-sm font-black px-3 py-1.5 rounded-xl uppercase ${
+                      esUrgente ? 'bg-rose-500 text-white' : 'bg-cyan-500 text-slate-950'
+                    }`}
+                  >
+                    {mesaModal.mesa}
+                  </span>
+                  <span
+                    className={`flex items-center gap-1 text-xs font-mono font-bold ${
+                      esUrgente ? 'text-rose-400' : 'text-slate-300'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    {minutosTranscurridos} min
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setMesaModalAbierta(null)}
+                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  aria-label="Cerrar detalle de mesa"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-2.5 flex-1">
+                <p className="text-xs text-slate-400 font-semibold mb-2">
+                  Pulsa sobre cada artículo para marcarlo como servido:
+                </p>
+                {itemsPendientesServir.map((it) => renderItemRow(it))}
+              </div>
+
+              <div className="p-5 border-t border-white/10 bg-black/30">
+                <button
+                  type="button"
+                  disabled={
+                    itemsPendientesServir.length === 0 ||
+                    procesandoKey === `archivar_${mesaModal.mesa}`
+                  }
+                  onClick={async () => {
+                    await archivarMesaCompleta(mesaModal);
+                    setMesaModalAbierta(null);
+                  }}
+                  className="w-full py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {procesandoKey === `archivar_${mesaModal.mesa}`
+                    ? 'Procesando...'
+                    : 'Marcar todo servido'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       <footer className="mt-8 border-t border-white/5 pt-4 text-center text-xs text-slate-500">
         NEXUS KDS · Módulo de Cafetería & Barra Consolidado

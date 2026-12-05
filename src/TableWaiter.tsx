@@ -242,6 +242,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [cocinaAbierta, setCocinaAbierta] = useState(true);
 
   const [carritoActual, setCarritoActual] = useState<Array<Producto & { cantidad: number; idCarritoUnico: number }>>([]);
+  const [enviarBarraAKds, setEnviarBarraAKds] = useState(true);
   const [mesasAbiertas, setMesasAbiertas] = useState<MesaAbierta[]>([]);
   const [cuentaMesaActual, setCuentaMesaActual] = useState<ItemPedido[]>([]);
   const [platosEnviadosCocina, setPlatosEnviadosCocina] = useState<PlatoCocinaActivo[]>([]);
@@ -1718,7 +1719,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         ticket_number: ticketNum,
         mesa: mesaDestinoFormat,
         tipo_destino: 'barra',
-        estado: 'pendiente',
+        estado: enviarBarraAKds ? 'pendiente' : 'servido',
         pagado: false,
         camarero_nombre: camareroActivo.nombre,
         items: itemsBarra.map((i) => ({
@@ -1731,6 +1732,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           tipo_iva: Number(i.porcentaje_iva ?? i.tipo_iva ?? 10) === 21 ? 21 : 10,
           categoria: i.categoria || 'General',
           destino: esDestinoCocina(i) ? 'cocina' : 'barra',
+          listo: !enviarBarraAKds,
+          entregado: !enviarBarraAKds,
+          estado_cocina: enviarBarraAKds ? 'pendiente' : 'servido',
           comentarios: `Anotado por ${camareroActivo.nombre}` + (i.notaExtra ? ` | NOTA: ${i.notaExtra}` : '')
         }))
       });
@@ -1750,6 +1754,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       if (errorInsercion) throw errorInsercion;
 
       setCarritoActual([]);
+      setEnviarBarraAKds(true);
       await cargarMesasAbiertas();
       mostrarAlerta(`¡Comanda enviada a Cocina/Barra correctamente!`, 'exito');
     } catch (err: any) {
@@ -1836,6 +1841,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       });
 
       setCarritoActual([]);
+      setEnviarBarraAKds(true);
       mostrarAlerta('📦 Pedido guardado en cola local offline', 'aviso');
       console.warn('Comanda almacenada en cola local offline:', err);
     } finally {
@@ -4813,6 +4819,16 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                     ))}
                   </div>
                   
+                  <label className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-cyan-500/40 cursor-pointer select-none text-xs text-slate-200 transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={enviarBarraAKds}
+                      onChange={(e) => setEnviarBarraAKds(e.target.checked)}
+                      className="h-4 w-4 rounded accent-cyan-500 cursor-pointer"
+                    />
+                    <span className="font-semibold">Enviar barra a pantalla KDS</span>
+                  </label>
+
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
