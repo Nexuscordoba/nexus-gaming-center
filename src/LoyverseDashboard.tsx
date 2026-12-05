@@ -482,7 +482,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [empEmail, setEmpEmail] = useState<string>('');
   const [empFechaAlta, setEmpFechaAlta] = useState<string>(new Date().toISOString().split('T')[0]);
   const [empPin, setEmpPin] = useState<string>('');
-  const [empRol, setEmpRol] = useState<'camarero' | 'cocinero' | 'encargado' | 'admin'>('camarero');
+  const [empRol, setEmpRol] = useState<'empleado' | 'admin'>('empleado');
   const [empHorarioAsignado, setEmpHorarioAsignado] = useState<string>('08:00 - 16:00');
   const [empDiasTrabajo, setEmpDiasTrabajo] = useState<string>('Lunes a Viernes');
   const [empHorasSemanales, setEmpHorasSemanales] = useState<number>(40);
@@ -1152,7 +1152,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setEmpEmail('');
     setEmpFechaAlta(new Date().toISOString().split('T')[0]);
     setEmpPin('');
-    setEmpRol('camarero');
+    setEmpRol('empleado');
     setEmpHorarioAsignado('08:00 - 16:00');
     setEmpDiasTrabajo('Lunes a Viernes');
     setEmpHorasSemanales(40);
@@ -1175,7 +1175,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setEmpEmail(emp.email || '');
     setEmpFechaAlta(emp.fecha_alta ? emp.fecha_alta.split('T')[0] : new Date().toISOString().split('T')[0]);
     setEmpPin(emp.pin_acceso || '');
-    setEmpRol(emp.rol || 'camarero');
+    const rolNormalizado = String(emp.rol || '').trim().toLowerCase();
+    setEmpRol(rolNormalizado === 'admin' ? 'admin' : 'empleado');
     setEmpHorarioAsignado(emp.horario_asignado || '08:00 - 16:00');
     setEmpDiasTrabajo(emp.dias_trabajo || 'Lunes a Viernes');
     setEmpHorasSemanales(emp.horas_semanales || 40);
@@ -1216,7 +1217,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         apellidos: empApellidos.trim(),
         dni_nie: empDniNie.trim().toUpperCase(),
         pin_acceso: pinLimpio,
-        rol: empRol
+        rol: empRol === 'admin' ? 'admin' : 'empleado'
       };
 
       let empleadoIdGuardado: string | null = editandoEmpleado?.id || null;
@@ -7089,14 +7090,12 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       <label className="text-[11px] font-black uppercase text-slate-600">Rol Operativo *</label>
                       <select
                         value={empRol}
-                        onChange={(e) => setEmpRol(e.target.value as any)}
+                        onChange={(e) => setEmpRol(e.target.value as 'empleado' | 'admin')}
                         disabled={guardandoEmpleado}
                         className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 mt-1.5"
                       >
-                        <option value="camarero">Camarero (Sala y Cobro)</option>
-                        <option value="cocinero">Cocinero (KDS Cocina)</option>
-                        <option value="encargado">Encargado (Descuentos y Arqueos)</option>
-                        <option value="admin">Administrador General</option>
+                        <option value="empleado">Empleado / Camarero / Cocina</option>
+                        <option value="admin">Administrador</option>
                       </select>
                     </div>
                   </div>
