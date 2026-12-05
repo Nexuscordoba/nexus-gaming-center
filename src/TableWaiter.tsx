@@ -70,6 +70,11 @@ import {
   WifiOff,
   Package
 } from 'lucide-react';
+import {
+  type ReservaMesa,
+  type MenuReservadoItem,
+  obtenerFechaHoyISO
+} from './reservasMenuTypes';
 
 interface OpcionCombo {
   nombre: string;
@@ -162,6 +167,7 @@ interface BotonMesaConfig {
   nombreMesaDB: string;
   etiquetaBoton: string;
   zona: 'interior' | 'terraza' | 'barra';
+  mesaLocalId?: string;
 }
 
 interface AlertaPersonalizada {
@@ -255,6 +261,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     capacidad?: number;
   }>>([]);
   const [filtroZonaMesas, setFiltroZonaMesas] = useState<'todas' | 'interior' | 'terraza'>('todas');
+  const [reservasHoy, setReservasHoy] = useState<ReservaMesa[]>([]);
+  const [mostrarBandejaParaLlevar, setMostrarBandejaParaLlevar] = useState<boolean>(false);
   const [procesandoEntregado, setProcesandoEntregado] = useState<string | null>(null);
   const [procesandoLimpiarEntregados, setProcesandoLimpiarEntregados] = useState<boolean>(false);
 
@@ -319,7 +327,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           val,
           nombreMesaDB,
           etiquetaBoton: etiqueta,
-          zona
+          zona,
+          mesaLocalId: String(m.id)
         });
       }
 
@@ -515,7 +524,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             cargarProductosCarta(),
             cargarMesasAbiertas(),
             cargarTicketsBarra(),
-            cargarCaja()
+            cargarCaja(),
+            cargarReservasHoy()
           ]);
         } catch (err) {
           console.error('Error al restaurar sesión de camarero:', err);
@@ -591,7 +601,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           cargarProductosCarta(),
           cargarMesasAbiertas(),
           cargarTicketsBarra(),
-          cargarCaja()
+          cargarCaja(),
+          cargarReservasHoy()
         ]);
       } else {
         setLoginError(true);
@@ -646,6 +657,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets_barra' }, () => {
         cargarTicketsBarra();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservas_mesas' }, () => {
+        cargarReservasHoy();
+      })
       .subscribe();
 
     return () => {
@@ -671,6 +685,143 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       setCuentaMesaActual([]);
     }
   }, [mesaSeleccionada, mesasAbiertas]);
+
+  const cargarReservasHoy = async () => {
+    try {
+      const hoy = obtenerFechaHoyISO();
+      const { data, error } = await supabase
+        .from('reservas_mesas')
+        .select('id, fecha, hora, mesa_id, mesa_adicional_id, nombre_cliente, telefono, comensales, origen, tipo_servicio, menus_reservados, grupo_reserva_id, notas, estado, zona')
+        .eq('fecha', hoy)
+        .in('estado', ['confirmada', 'sentada'])
+        .order('hora', { ascending: true });
+
+      if (!error && data) {
+        setReservasHoy(data as ReservaMesa[]);
+      }
+    } catch (err) {
+      console.warn('Excepción cargando reservas_mesas:', err);
+    }
+  };
+
+  const obtenerReservaDeMesa = (btn: BotonMesaConfig): ReservaMesa | undefined => {
+    if (!btn.mesaLocalId) return undefined;
+    return reservasHoy.find(
+      (r) =>
+        r.tipo_servicio !== 'llevar' &&
+        (String(r.mesa_id || '') === btn.mesaLocalId ||
+          String(r.mesa_adicional_id || '') === btn.mesaLocalId)
+    );
+  };
+
+  const obtenerReservaMesaSeleccionada = (): ReservaMesa | undefined => {
+    const btn = listaBotonesMesas.find((b) => mesaCoincide(b.val, mesaSeleccionada));
+    if (!btn) return undefined;
+    return obtenerReservaDeMesa(btn);
+  };
+
+  const reservasParaLlevarHoy = useMemo(
+    () => reservasHoy.filter((r) => r.tipo_servicio === 'llevar'),
+    [reservasHoy]
+  );
+
+  const marcarReservaEstadoWaiter = async (
+    reservaId: string,
+    nuevoEstado: 'sentada' | 'finalizada' | 'cancelada'
+  ) => {
+    try {
+      const { error } = await supabase
+        .from('reservas_mesas')
+        .update({ estado: nuevoEstado })
+        .eq('id', reservaId);
+      if (error) throw error;
+      await cargarReservasHoy();
+      mostrarAlerta(
+        nuevoEstado === 'sentada'
+          ? 'Cliente sentado en mesa.'
+          : nuevoEstado === 'finalizada'
+          ? 'Reserva finalizada.'
+          : 'Reserva cancelada.',
+        'exito'
+      );
+    } catch (err: any) {
+      mostrarAlerta('Error actualizando reserva: ' + err.message, 'error');
+    }
+  };
+
+  const volcarMenusReservaAComanda = async (reserva: ReservaMesa, marcarSentada: boolean) => {
+    const menus = Array.isArray(reserva.menus_reservados) ? reserva.menus_reservados : [];
+    if (menus.length === 0) {
+      if (marcarSentada && reserva.estado === 'confirmada') {
+        await marcarReservaEstadoWaiter(reserva.id, 'sentada');
+      }
+      return;
+    }
+
+    const normalizar = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+
+    const prodMenuDia = productosCarta.find((p) => {
+      const n = normalizar(p.nombre || '');
+      return !n.includes('medio') && (n.includes('menu del dia') || n === 'menu');
+    });
+    const prodMedioMenu = productosCarta.find((p) =>
+      normalizar(p.nombre || '').includes('medio menu')
+    );
+
+    const itemsNuevos: Array<Producto & { cantidad: number; idCarritoUnico: number }> = [];
+    let seq = Date.now();
+
+    menus.forEach((m: MenuReservadoItem) => {
+      const esMedio = String(m.tipo || '').toLowerCase().includes('medio');
+      const prodBase = (esMedio ? prodMedioMenu : prodMenuDia) || prodMenuDia || prodMedioMenu;
+      const baseId = seq++;
+      const cant = Math.max(1, Number(m.cantidad || 1));
+
+      itemsNuevos.push({
+        id: prodBase?.id || baseId,
+        idCarritoUnico: baseId,
+        nombre: prodBase?.nombre || m.tipo || 'Menú del Día',
+        precio: Number(prodBase?.precio ?? (esMedio ? 8.5 : 12.0)),
+        categoria: prodBase?.categoria || 'Menús/Combos',
+        destino: prodBase?.destino || 'cocina',
+        porcentaje_iva: prodBase?.porcentaje_iva ?? 10,
+        tipo_iva: prodBase?.tipo_iva ?? 10,
+        articulo_inventario_id: prodBase?.articulo_inventario_id,
+        cantidad: cant
+      });
+
+      [m.primero, m.segundo, m.postre].filter(Boolean).forEach((plato) => {
+        const subId = seq++;
+        itemsNuevos.push({
+          id: subId,
+          idCarritoUnico: subId,
+          nombre: ` ├─ ${plato}`,
+          precio: 0,
+          categoria: prodBase?.categoria || 'Menús/Combos',
+          destino: 'cocina',
+          porcentaje_iva: prodBase?.porcentaje_iva ?? 10,
+          tipo_iva: prodBase?.tipo_iva ?? 10,
+          cantidad: cant
+        });
+      });
+    });
+
+    setCarritoActual((prev) => [...prev, ...itemsNuevos]);
+
+    if (marcarSentada && reserva.estado === 'confirmada') {
+      await marcarReservaEstadoWaiter(reserva.id, 'sentada');
+    }
+
+    mostrarAlerta(
+      `Volcados ${menus.length} menú(s) de ${reserva.nombre_cliente} a la comanda actual.`,
+      'exito'
+    );
+  };
 
   const cargarConfiguracion = async () => {
     try {
@@ -4401,8 +4552,90 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                     <span className="flex items-center gap-1 text-rose-300">
                       <span className="h-2 w-2 rounded-full bg-rose-500 inline-block" /> Pide Cuenta
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setMostrarBandejaParaLlevar((v) => !v)}
+                      className={`px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase flex items-center gap-1 cursor-pointer transition-all ${
+                        mostrarBandejaParaLlevar || reservasParaLlevarHoy.length > 0
+                          ? 'bg-purple-500/20 border-purple-400/50 text-purple-200 hover:bg-purple-500/30'
+                          : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <span>🥡 PARA LLEVAR ({reservasParaLlevarHoy.length})</span>
+                    </button>
                   </div>
                 </div>
+
+                {mostrarBandejaParaLlevar && (
+                  <div className="mt-2 p-3 rounded-2xl bg-purple-950/20 border border-purple-500/30 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase text-purple-300">
+                        🥡 Bandeja de Pedidos PARA LLEVAR (Hoy)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMostrarBandejaParaLlevar(false)}
+                        className="text-slate-400 hover:text-white text-xs cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    {reservasParaLlevarHoy.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No hay pedidos para llevar activos hoy.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {reservasParaLlevarHoy.map((r) => {
+                          const menus = Array.isArray(r.menus_reservados) ? r.menus_reservados : [];
+                          return (
+                            <div
+                              key={r.id}
+                              className="p-3 rounded-xl bg-black/40 border border-purple-500/25 space-y-2 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-black text-white">
+                                  {r.origen === 'web' ? '🌐 ' : ''}
+                                  {r.nombre_cliente}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-mono font-bold text-[10px]">
+                                  {r.hora}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-400">Tel: {r.telefono}</div>
+                              {menus.length > 0 && (
+                                <div className="text-[11px] text-slate-300 space-y-0.5">
+                                  {menus.map((m, idx) => (
+                                    <div key={idx}>
+                                      • <strong>{m.tipo}</strong>:{' '}
+                                      {[m.primero, m.segundo, m.postre].filter(Boolean).join(' · ')}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="flex gap-1.5 pt-1">
+                                {menus.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => volcarMenusReservaAComanda(r, false)}
+                                    className="flex-1 py-1.5 px-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[10px] uppercase cursor-pointer"
+                                  >
+                                    Volcar a Comanda
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => marcarReservaEstadoWaiter(r.id, 'finalizada')}
+                                  className="py-1.5 px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-200 hover:text-white font-bold text-[10px] uppercase cursor-pointer"
+                                >
+                                  Entregado
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap gap-2 pt-1 pb-1">
                   {botonesMesasFiltradas.map((btn: BotonMesaConfig) => {
@@ -4421,6 +4654,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                     ).reduce((acc, p) => acc + (p.cantidad || 1), 0);
                     const tienePlatoListo = platosListosCount > 0;
                     const pideCuentaQR = mesasCuentaSolicitada.some((m) => mesaCoincide(m, btn.val));
+                    const reservaMesa = obtenerReservaDeMesa(btn);
 
                     let colorClasses =
                       'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10';
@@ -4433,6 +4667,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                     } else if (estaOcupada) {
                       colorClasses =
                         'bg-amber-500/20 border-amber-500/50 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.15)]';
+                    } else if (reservaMesa) {
+                      colorClasses =
+                        'bg-cyan-500/15 border-cyan-400/60 text-cyan-200 shadow-[0_0_10px_rgba(34,211,238,0.15)]';
                     }
 
                     return (
@@ -4440,11 +4677,25 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                         key={btn.val}
                         type="button"
                         onClick={() => setMesaSeleccionada(btn.val)}
+                        title={
+                          reservaMesa
+                            ? `${reservaMesa.origen === 'web' ? 'Reserva WEB' : 'Reserva'}: ${reservaMesa.nombre_cliente} (${reservaMesa.telefono}) · ${reservaMesa.comensales}p · ${reservaMesa.hora}`
+                            : undefined
+                        }
                         className={`px-3 py-1.5 rounded-xl border text-xs font-black shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${colorClasses} ${
                           activa ? 'ring-2 ring-cyan-400 scale-[1.03]' : ''
                         }`}
                       >
                         <span>{btn.etiquetaBoton}</span>
+                        {reservaMesa && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-[10px] font-bold flex items-center gap-1">
+                            <span>{reservaMesa.origen === 'web' ? '🌐' : '📅'}</span>
+                            <span>{reservaMesa.hora}</span>
+                            <span className="max-w-[70px] truncate">{reservaMesa.nombre_cliente}</span>
+                            <span>({reservaMesa.comensales}p)</span>
+                            {reservaMesa.mesa_adicional_id && <span>+M</span>}
+                          </span>
+                        )}
                         {tienePlatoListo && (
                           <span
                             className="px-1.5 py-0.5 rounded-full bg-emerald-500/30 text-emerald-300 border border-emerald-400/50 text-[10px] font-black"
@@ -4589,6 +4840,91 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                   )}
                 </div>
               )}
+
+              {(() => {
+                const reservaActiva = obtenerReservaMesaSeleccionada();
+                if (!reservaActiva) return null;
+                const menus = Array.isArray(reservaActiva.menus_reservados)
+                  ? reservaActiva.menus_reservados
+                  : [];
+                const mesaAdic = reservaActiva.mesa_adicional_id
+                  ? mesasLocal.find((m) => String(m.id) === String(reservaActiva.mesa_adicional_id))
+                  : null;
+                const mesaPrinc = reservaActiva.mesa_id
+                  ? mesasLocal.find((m) => String(m.id) === String(reservaActiva.mesa_id))
+                  : null;
+                return (
+                  <div className="p-3.5 rounded-2xl bg-cyan-950/30 border border-cyan-500/40 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-cyan-300 flex items-center gap-1.5">
+                        {reservaActiva.origen === 'web' ? '🌐 Reserva Web' : '📅 Reserva Mesa'} · {reservaActiva.hora}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                          reservaActiva.estado === 'sentada'
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-amber-500/20 text-amber-300'
+                        }`}
+                      >
+                        {reservaActiva.estado}
+                      </span>
+                    </div>
+                    <div className="text-slate-200">
+                      <strong>{reservaActiva.nombre_cliente}</strong> · {reservaActiva.telefono} ·{' '}
+                      <strong>{reservaActiva.comensales} pers.</strong>
+                    </div>
+                    {mesaAdic && (
+                      <div className="text-[11px] text-amber-300 font-bold">
+                        Grupo unido (&gt;4p): {mesaPrinc?.nombre || 'Mesa 1'} + {mesaAdic.nombre}
+                      </div>
+                    )}
+                    {reservaActiva.notas && (
+                      <div className="text-[11px] text-slate-400 italic">Notas: {reservaActiva.notas}</div>
+                    )}
+                    {menus.length > 0 && (
+                      <div className="bg-black/40 border border-white/10 rounded-xl p-2 space-y-1 text-[11px]">
+                        <div className="font-black text-amber-300">
+                          🍽️ Menús pre-reservados ({menus.length}):
+                        </div>
+                        {menus.map((m, idx) => (
+                          <div key={idx} className="text-slate-300">
+                            • <strong>{m.tipo}</strong>:{' '}
+                            {[m.primero, m.segundo, m.postre].filter(Boolean).join(' · ')}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {menus.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => volcarMenusReservaAComanda(reservaActiva, true)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] uppercase cursor-pointer"
+                        >
+                          {reservaActiva.estado === 'confirmada'
+                            ? 'Sentar y Volcar Menús a Comanda'
+                            : 'Volcar Menús a Comanda'}
+                        </button>
+                      ) : reservaActiva.estado === 'confirmada' ? (
+                        <button
+                          type="button"
+                          onClick={() => marcarReservaEstadoWaiter(reservaActiva.id, 'sentada')}
+                          className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] uppercase cursor-pointer"
+                        >
+                          Sentar Cliente
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => marcarReservaEstadoWaiter(reservaActiva.id, 'finalizada')}
+                        className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-[11px] uppercase cursor-pointer"
+                      >
+                        Finalizar
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="space-y-2 mt-3">
                 <div className="flex items-center justify-between">

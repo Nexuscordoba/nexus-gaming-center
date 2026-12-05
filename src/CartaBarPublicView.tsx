@@ -11,9 +11,11 @@ import {
   Info,
   CupSoda,
   Sandwich,
-  Soup
+  Soup,
+  CalendarDays
 } from 'lucide-react';
 import { supabase } from './supabase';
+import ReservaWebModal from './ReservaWebModal';
 import {
   FAMILIAS_OFICIALES,
   construirCartaPublica,
@@ -44,6 +46,7 @@ export default function CartaBarPublicView({
   const [excluidos, setExcluidos] = useState<string[]>([]);
   const [incluirTrazasEnFiltro, setIncluirTrazasEnFiltro] = useState(false);
   const [modalAlergenosAbierto, setModalAlergenosAbierto] = useState(abrirAlergenosInicial);
+  const [modalReservaAbierto, setModalReservaAbierto] = useState(false);
   const [familiaActiva, setFamiliaActiva] = useState<'TODAS' | FamiliaCartaId>('TODAS');
 
   useEffect(() => {
@@ -177,6 +180,15 @@ export default function CartaBarPublicView({
 
             {/* ACCESOS DIRECTOS VISIBLES SIN SCROLL EN MÓVIL (QR) */}
             <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setModalReservaAbierto(true)}
+                className="rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 px-6 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(16,185,129,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <CalendarDays className="h-4 w-4 shrink-0" />
+                <span>Reservar Mesa / Menú del Día</span>
+              </button>
+
               <button
                 type="button"
                 onClick={onIrAGuisos}
@@ -412,6 +424,11 @@ export default function CartaBarPublicView({
         abierto={modalAlergenosAbierto}
         onCerrar={() => setModalAlergenosAbierto(false)}
         productos={productosParaTabla}
+      />
+
+      <ReservaWebModal
+        abierto={modalReservaAbierto}
+        onCerrar={() => setModalReservaAbierto(false)}
       />
     </main>
   );

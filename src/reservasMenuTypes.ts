@@ -1,0 +1,192 @@
+// src/reservasMenuTypes.ts
+
+export interface MesaLocal {
+  id: string;
+  nombre: string;
+  capacidad: number;
+  activa: boolean;
+  zona: 'interior' | 'terraza' | string;
+}
+
+export interface MenuReservadoItem {
+  tipo: 'Menú del Día' | 'Medio Menú';
+  primero?: string;
+  segundo?: string;
+  postre?: string;
+  cantidad?: number;
+}
+
+export interface ReservaMesa {
+  id: string;
+  fecha: string;
+  hora: string;
+  mesa_id?: string | null;
+  mesa_adicional_id?: string | null;
+  nombre_cliente: string;
+  telefono: string;
+  comensales: number;
+  origen?: 'web' | 'camarero' | 'backoffice' | string | null;
+  tipo_servicio?: 'local' | 'llevar' | string | null;
+  menus_reservados?: MenuReservadoItem[] | null;
+  grupo_reserva_id?: string | null;
+  notas?: string | null;
+  estado: 'confirmada' | 'sentada' | 'finalizada' | 'cancelada' | string;
+  zona?: string | null;
+  created_at?: string;
+}
+
+export interface ConfiguracionLocal {
+  id: number;
+  cocina_abierta: boolean;
+  reservas_web_activas: boolean;
+  hora_corte_reservas_hoy: string;
+  hora_apertura_reservas: string;
+}
+
+export interface MenuDiarioSemanal {
+  id?: string | number;
+  dia_semana: string;
+  orden: number;
+  primeros: string[];
+  segundos: string[];
+  postres: string[];
+  activo: boolean;
+}
+
+export interface OpcionCombo {
+  nombre: string;
+  destino: 'cocina' | 'barra';
+}
+
+export interface PasoCombo {
+  titulo: string;
+  opciones: OpcionCombo[];
+}
+
+export const DIAS_SEMANA_LABORABLES: Array<{ dia_semana: string; orden: number }> = [
+  { dia_semana: 'Lunes', orden: 1 },
+  { dia_semana: 'Martes', orden: 2 },
+  { dia_semana: 'Miércoles', orden: 3 },
+  { dia_semana: 'Jueves', orden: 4 },
+  { dia_semana: 'Viernes', orden: 5 }
+];
+
+const NOMBRES_DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+export const obtenerFechaHoyISO = (): string => {
+  const ahora = new Date();
+  const y = ahora.getFullYear();
+  const m = String(ahora.getMonth() + 1).padStart(2, '0');
+  const d = String(ahora.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const obtenerHoraActualHHMM = (): string => {
+  const ahora = new Date();
+  const hh = String(ahora.getHours()).padStart(2, '0');
+  const mm = String(ahora.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+};
+
+export const obtenerDiaSemanaDesdeFecha = (fechaISO: string): string => {
+  if (!fechaISO) return 'Lunes';
+  const [y, m, d] = fechaISO.split('-').map((n) => parseInt(n, 10));
+  if (!y || !m || !d) return 'Lunes';
+  const dt = new Date(y, m - 1, d);
+  return NOMBRES_DIAS[dt.getDay()] || 'Lunes';
+};
+
+export const normalizarZona = (zona?: string | null): 'interior' | 'terraza' => {
+  const z = String(zona || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (z.includes('terraza')) return 'terraza';
+  return 'interior';
+};
+
+export const etiquetaZona = (zona?: string | null): 'Salón' | 'Terraza' => {
+  return normalizarZona(zona) === 'terraza' ? 'Terraza' : 'Salón';
+};
+
+export const extraerNumeroMesa = (nombre?: string | null): number => {
+  const match = String(nombre || '').match(/\d+/);
+  return match ? parseInt(match[0], 10) : 0;
+};
+
+export const normalizarListaPlatos = (raw: unknown): string[] => {
+  if (Array.isArray(raw)) {
+    return raw.map((x) => String(x || '').trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.map((x) => String(x || '').trim()).filter(Boolean);
+        }
+      } catch {
+        // fallback split
+      }
+    }
+    return trimmed
+      .split(/\r?\n|,/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+export const construirOpcionesComboDesdeMenu = (
+  menu: { primeros: string[]; segundos: string[]; postres: string[] },
+  esMedioMenu = false
+): PasoCombo[] => {
+  const primeros = (menu.primeros || []).map((s) => s.trim()).filter(Boolean);
+  const segundos = (menu.segundos || []).map((s) => s.trim()).filter(Boolean);
+  const postres = (menu.postres || []).map((s) => s.trim()).filter(Boolean);
+
+  if (esMedioMenu) {
+    const pasos: PasoCombo[] = [];
+    const principales = [...primeros, ...segundos];
+    if (principales.length > 0) {
+      pasos.push({
+        titulo: 'Plato Principal (1º o 2º)',
+        opciones: principales.map((nombre) => ({ nombre, destino: 'cocina' }))
+      });
+    }
+    if (postres.length > 0) {
+      pasos.push({
+        titulo: 'Postre o Café',
+        opciones: [
+          ...postres.map((nombre): OpcionCombo => ({ nombre, destino: 'cocina' })),
+          { nombre: 'Café / Infusión', destino: 'barra' }
+        ]
+      });
+    }
+    return pasos;
+  }
+
+  const pasos: PasoCombo[] = [];
+  if (primeros.length > 0) {
+    pasos.push({
+      titulo: 'Primer Plato',
+      opciones: primeros.map((nombre) => ({ nombre, destino: 'cocina' }))
+    });
+  }
+  if (segundos.length > 0) {
+    pasos.push({
+      titulo: 'Segundo Plato',
+      opciones: segundos.map((nombre) => ({ nombre, destino: 'cocina' }))
+    });
+  }
+  if (postres.length > 0) {
+    pasos.push({
+      titulo: 'Postre',
+      opciones: postres.map((nombre) => ({ nombre, destino: 'cocina' }))
+    });
+  }
+  return pasos;
+};

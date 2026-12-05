@@ -5,6 +5,7 @@ import { supabase } from './supabase';
 import HistorialCajas from './HistorialCajas';
 import GuisosAdminPanel from './GuisosAdminPanel';
 import MesasReservasPanel from './MesasReservasPanel';
+import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
 import { SelectorAlergenosChips } from './AlergenosUI';
 import { normalizarListaAlergenos } from './alergenos';
 import './backofficeLight.css';
@@ -413,6 +414,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   ]);
   const [nuevaCategoriaInput, setNuevaCategoriaInput] = useState('');
   const [busquedaArticulo, setBusquedaArticulo] = useState('');
+  const [subtabArticulos, setSubtabArticulos] = useState<'catalogo' | 'menu_semanal'>('catalogo');
+  const [modalArticuloOpen, setModalArticuloOpen] = useState(false);
 
   const [editandoArticuloId, setEditandoArticuloId] = useState<string | null>(null);
   const [artNombre, setArtNombre] = useState('');
@@ -3445,10 +3448,17 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setPasosCombo([]);
     setArtAlergenos([]);
     setArtTrazas([]);
+    setModalArticuloOpen(false);
+  };
+
+  const abrirModalNuevoArticulo = () => {
+    limpiarFormularioArticulo();
+    setModalArticuloOpen(true);
   };
 
   const seleccionarArticuloParaEditar = async (art: any) => {
     setEditandoArticuloId(art.id);
+    setModalArticuloOpen(true);
     setArtNombre(art.nombre);
     setArtCategoria(art.categoria || 'Cafetería');
     setArtDestino(art.destino || 'barra');
@@ -4724,364 +4734,56 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           </div>
         )}
 
-        {/* ================= PESTAÑA 3: ARTÍCULOS, ESCANDALLOS Y COMBOS ================= */}
+        {/* ================= PESTAÑA 3: ARTÍCULOS, ESCANDALLOS Y MENÚ DIARIO SEMANAL ================= */}
         {tabActiva === 'articulos' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* FORMULARIO CREAR / EDITAR ARTÍCULO */}
-            <form
-              onSubmit={guardarYSincronizarArticulo}
-              className="lg:col-span-5 bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4 self-start"
-            >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 className="text-lg font-black text-white">
-                  {editandoArticuloId ? '✏️ Editando Artículo' : '➕ Nuevo Artículo / Receta'}
-                </h3>
-                {editandoArticuloId && (
-                  <button
-                    type="button"
-                    onClick={limpiarFormularioArticulo}
-                    className="text-xs font-bold text-rose-400 hover:underline"
-                  >
-                    Cancelar edición
-                  </button>
-                )}
+          <div className="space-y-5">
+            {/* SUBPESTAÑAS Y BOTÓN NUEVO ARTÍCULO */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0f172a] border border-slate-800 rounded-3xl p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSubtabArticulos('catalogo')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                    subtabArticulos === 'catalogo'
+                      ? 'bg-indigo-600 text-white shadow-md'
+                      : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
+                  }`}
+                >
+                  📦 Catálogo de Artículos ({articulosMaestro.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubtabArticulos('menu_semanal')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                    subtabArticulos === 'menu_semanal'
+                      ? 'bg-amber-500 text-slate-950 shadow-md'
+                      : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
+                  }`}
+                >
+                  🍽️ Menú Diario Semanal (L-V)
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="text-[10px] font-black uppercase text-slate-400">Nombre del Artículo *</label>
-                  <input
-                    type="text"
-                    required
-                    value={artNombre}
-                    onChange={(e) => setArtNombre(e.target.value)}
-                    placeholder="Ej: Hamburguesa Nexus / Café con Leche"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white mt-1"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Categoría</label>
-                  <select
-                    value={artCategoria}
-                    onChange={(e) => setArtCategoria(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
-                  >
-                    {categorias.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Monitor de Destino</label>
-                  <select
-                    value={artDestino}
-                    onChange={(e) => setArtDestino(e.target.value as 'barra' | 'cocina')}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
-                  >
-                    <option value="barra">🍹 Monitor de Barra</option>
-                    <option value="cocina">🍳 Monitor de Cocina (KDS)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Precio Venta PVP (€)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={artPrecioVenta}
-                    onChange={(e) => setArtPrecioVenta(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-black text-emerald-400 mt-1"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Coste Unitario (€)</label>
-                  <input
-                    type="number"
-                    step="0.0001"
-                    value={artCosteUnitario}
-                    disabled={artEsCompuesto}
-                    onChange={(e) => setArtCosteUnitario(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-amber-300 mt-1 disabled:opacity-60"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Tipo de IVA Aplicable</label>
-                  <select
-                    value={artTipoIva}
-                    onChange={(e) => setArtTipoIva(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
-                  >
-                    <option value="10">10% (Hostelería / Comida y Bebida)</option>
-                    <option value="21">21% (Cartas TCG / Merchandising)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Unidad de Medida Base</label>
-                  <select
-                    value={artUnidadMedida}
-                    onChange={(e) => setArtUnidadMedida(e.target.value as UnidadMedida)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
-                  >
-                    <option value="ud">Unidades (ud)</option>
-                    <option value="kg">Kilogramos (kg)</option>
-                    <option value="g">Gramos (g)</option>
-                    <option value="l">Litros (l)</option>
-                    <option value="ml">Mililitros (ml)</option>
-                    <option value="cl">Centilitros (cl)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Stock Actual</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={artStockInicial}
-                    onChange={(e) => setArtStockInicial(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white mt-1"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Alerta Stock Mínimo</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={artStockMinimo}
-                    onChange={(e) => setArtStockMinimo(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-rose-300 mt-1"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-black uppercase text-slate-400">Imagen (URL o Subir)</label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={manejarSubidaImagen}
-                    className="w-full text-[10px] text-slate-400 mt-1"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-4 pt-2 border-t border-slate-800 text-xs font-bold">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={artVendibleTpv}
-                    onChange={(e) => setArtVendibleTpv(e.target.checked)}
-                  />
-                  <span>Visible en Carta TPV</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={artControlaStock}
-                    onChange={(e) => setArtControlaStock(e.target.checked)}
-                  />
-                  <span>Controlar Stock</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-amber-300">
-                  <input
-                    type="checkbox"
-                    checked={artEsCompuesto}
-                    onChange={(e) => setArtEsCompuesto(e.target.checked)}
-                  />
-                  <span>🧪 Tiene Escandallo (Receta)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-indigo-300">
-                  <input
-                    type="checkbox"
-                    checked={artEsCombo}
-                    onChange={(e) => setArtEsCombo(e.target.checked)}
-                  />
-                  <span>🍱 Es Menú / Combo Guiado</span>
-                </label>
-              </div>
-
-              {/* CONSTRUCTOR DE ESCANDALLO CON CONVERSIÓN DE UNIDADES */}
-              {artEsCompuesto && (
-                <div className="bg-slate-950/90 border border-amber-500/30 rounded-2xl p-4 space-y-3">
-                  <h4 className="text-xs font-black uppercase text-amber-400">
-                    🧪 Escandallo / Ingredientes por Unidad Vendida
-                  </h4>
-                  <div className="grid grid-cols-12 gap-2 items-end">
-                    <div className="col-span-5">
-                      <label className="text-[9px] font-bold text-slate-400">Ingrediente</label>
-                      <select
-                        value={ingredienteSelId}
-                        onChange={(e) => setIngredienteSelId(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                      >
-                        <option value="">Elegir ingrediente...</option>
-                        {articulosMaestro
-                          .filter((a) => a.id !== editandoArticuloId)
-                          .map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.nombre} ({a.coste_unitario}€/{a.unidad_medida})
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                    <div className="col-span-3">
-                      <label className="text-[9px] font-bold text-slate-400">Cant.</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={ingredienteCantidad}
-                        onChange={(e) => setIngredienteCantidad(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                      />
-                    </div>
-                    <div className="col-span-2">
-                      <label className="text-[9px] font-bold text-slate-400">Unidad</label>
-                      <select
-                        value={ingredienteUnidadUso}
-                        onChange={(e) => setIngredienteUnidadUso(e.target.value as UnidadMedida)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                      >
-                        <option value="ud">ud</option>
-                        <option value="g">g</option>
-                        <option value="kg">kg</option>
-                        <option value="ml">ml</option>
-                        <option value="cl">cl</option>
-                        <option value="l">l</option>
-                      </select>
-                    </div>
-                    <div className="col-span-2">
-                      <button
-                        type="button"
-                        onClick={agregarIngredienteAEscandallo}
-                        className="w-full bg-amber-600 hover:bg-amber-500 text-white font-black py-2 rounded-lg text-xs"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  {lineasEscandallo.length > 0 && (
-                    <div className="space-y-1.5 pt-2">
-                      {lineasEscandallo.map((l, idx) => (
-                        <div
-                          key={idx}
-                          className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg text-xs"
-                        >
-                          <span>
-                            <strong>{l.nombre_ingrediente}</strong> · {l.cantidad} {l.unidad_uso}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <span className="text-amber-300 font-bold">{l.coste_calculado.toFixed(3)}€</span>
-                            <button
-                              type="button"
-                              onClick={() => eliminarLineaEscandallo(idx)}
-                              className="text-rose-400 font-black"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              {subtabArticulos === 'catalogo' && (
+                <button
+                  type="button"
+                  onClick={abrirModalNuevoArticulo}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-lg cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>+ Nuevo Artículo</span>
+                </button>
               )}
+            </div>
 
-              {/* CONSTRUCTOR DE PASOS COMBO */}
-              {artEsCombo && (
-                <div className="bg-slate-950/90 border border-indigo-500/30 rounded-2xl p-4 space-y-3">
-                  <div className="flex justify-between items-center">
-                    <h4 className="text-xs font-black uppercase text-indigo-400">🍱 Pasos del Combo</h4>
-                    <button
-                      type="button"
-                      onClick={agregarPasoCombo}
-                      className="text-[10px] bg-indigo-600 px-2.5 py-1 rounded-lg font-black"
-                    >
-                      + Añadir Paso
-                    </button>
-                  </div>
-                  {pasosCombo.map((paso, idxP) => (
-                    <div key={idxP} className="bg-slate-900 p-3 rounded-xl space-y-2 border border-slate-800">
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={paso.titulo}
-                          onChange={(e) => actualizarTituloPaso(idxP, e.target.value)}
-                          className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => agregarOpcionAPaso(idxP)}
-                          className="text-[10px] bg-emerald-600/30 text-emerald-300 px-2 py-1 rounded-lg font-bold"
-                        >
-                          + Opción
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => eliminarPasoCombo(idxP)}
-                          className="text-rose-400 text-xs px-1"
-                        >
-                          🗑️
-                        </button>
-                      </div>
-                      {paso.opciones.map((op, idxO) => (
-                        <div key={idxO} className="flex gap-2 items-center pl-2">
-                          <input
-                            type="text"
-                            value={op.nombre}
-                            onChange={(e) => actualizarOpcion(idxP, idxO, 'nombre', e.target.value)}
-                            className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs"
-                          />
-                          <select
-                            value={op.destino}
-                            onChange={(e) => actualizarOpcion(idxP, idxO, 'destino', e.target.value)}
-                            className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[10px]"
-                          >
-                            <option value="barra">Barra</option>
-                            <option value="cocina">Cocina</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => eliminarOpcionDePaso(idxP, idxO)}
-                            className="text-rose-400 text-xs"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <SelectorAlergenosChips
-                alergenos={artAlergenos}
-                trazas={artTrazas}
-                onChangeAlergenos={setArtAlergenos}
-                onChangeTrazas={setArtTrazas}
+            {subtabArticulos === 'menu_semanal' ? (
+              <MenuDiarioSemanalPanel
+                notificar={notificar}
+                onSyncCompletada={cargarArticulosYCategorias}
               />
-
-              <button
-                type="submit"
-                disabled={guardandoArticulo}
-                className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black py-3.5 rounded-2xl shadow-lg text-xs uppercase tracking-wider transition-all"
-              >
-                {guardandoArticulo
-                  ? 'Guardando...'
-                  : editandoArticuloId
-                  ? '💾 Guardar Cambios y Sincronizar'
-                  : '➕ Crear Artículo en Maestro y Carta'}
-              </button>
-            </form>
-
-            {/* LISTADO Y GESTIÓN DE CATEGORÍAS Y ARTÍCULOS */}
-            <div className="lg:col-span-7 space-y-4">
+            ) : (
+              /* LISTADO Y GESTIÓN DE CATEGORÍAS Y ARTÍCULOS A ANCHO COMPLETO */
+              <div className="space-y-4">
               {/* GESTIÓN DE CATEGORÍAS + IMPORTAR CSV */}
               <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -5237,6 +4939,375 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 </div>
               </div>
             </div>
+            )}
+
+            {/* MODAL AMPLIO (max-w-3xl) CREAR / EDITAR ARTÍCULO */}
+            {modalArticuloOpen && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto"
+                onClick={limpiarFormularioArticulo}
+              >
+                <form
+                  onSubmit={guardarYSincronizarArticulo}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4 max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl my-auto"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <h3 className="text-lg font-black text-white">
+                      {editandoArticuloId ? '✏️ Editando Artículo' : '➕ Nuevo Artículo / Receta'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={limpiarFormularioArticulo}
+                      className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="text-[10px] font-black uppercase text-slate-400">Nombre del Artículo *</label>
+                      <input
+                        type="text"
+                        required
+                        value={artNombre}
+                        onChange={(e) => setArtNombre(e.target.value)}
+                        placeholder="Ej: Hamburguesa Nexus / Café con Leche"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white mt-1"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Categoría</label>
+                      <select
+                        value={artCategoria}
+                        onChange={(e) => setArtCategoria(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
+                      >
+                        {categorias.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Monitor de Destino</label>
+                      <select
+                        value={artDestino}
+                        onChange={(e) => setArtDestino(e.target.value as 'barra' | 'cocina')}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
+                      >
+                        <option value="barra">🍹 Monitor de Barra</option>
+                        <option value="cocina">🍳 Monitor de Cocina (KDS)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Precio Venta PVP (€)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={artPrecioVenta}
+                        onChange={(e) => setArtPrecioVenta(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-black text-emerald-400 mt-1"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Coste Unitario (€)</label>
+                      <input
+                        type="number"
+                        step="0.0001"
+                        value={artCosteUnitario}
+                        disabled={artEsCompuesto}
+                        onChange={(e) => setArtCosteUnitario(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-amber-300 mt-1 disabled:opacity-60"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Tipo de IVA Aplicable</label>
+                      <select
+                        value={artTipoIva}
+                        onChange={(e) => setArtTipoIva(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
+                      >
+                        <option value="10">10% (Hostelería / Comida y Bebida)</option>
+                        <option value="21">21% (Cartas TCG / Merchandising)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Unidad de Medida Base</label>
+                      <select
+                        value={artUnidadMedida}
+                        onChange={(e) => setArtUnidadMedida(e.target.value as UnidadMedida)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
+                      >
+                        <option value="ud">Unidades (ud)</option>
+                        <option value="kg">Kilogramos (kg)</option>
+                        <option value="g">Gramos (g)</option>
+                        <option value="l">Litros (l)</option>
+                        <option value="ml">Mililitros (ml)</option>
+                        <option value="cl">Centilitros (cl)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Stock Actual</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={artStockInicial}
+                        onChange={(e) => setArtStockInicial(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white mt-1"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-slate-400">Alerta Stock Mínimo</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={artStockMinimo}
+                        onChange={(e) => setArtStockMinimo(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-rose-300 mt-1"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="text-[10px] font-black uppercase text-slate-400">Imagen (URL o Subir)</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={manejarSubidaImagen}
+                        className="w-full text-[10px] text-slate-400 mt-1"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-4 pt-2 border-t border-slate-800 text-xs font-bold">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={artVendibleTpv}
+                        onChange={(e) => setArtVendibleTpv(e.target.checked)}
+                      />
+                      <span>Visible en Carta TPV</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={artControlaStock}
+                        onChange={(e) => setArtControlaStock(e.target.checked)}
+                      />
+                      <span>Controlar Stock</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={artEsCompuesto}
+                        onChange={(e) => setArtEsCompuesto(e.target.checked)}
+                      />
+                      <span>🧪 Tiene Escandallo (Receta)</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-indigo-300">
+                      <input
+                        type="checkbox"
+                        checked={artEsCombo}
+                        onChange={(e) => setArtEsCombo(e.target.checked)}
+                      />
+                      <span>🍱 Es Menú / Combo Guiado</span>
+                    </label>
+                  </div>
+
+                  {/* CONSTRUCTOR DE ESCANDALLO CON CONVERSIÓN DE UNIDADES */}
+                  {artEsCompuesto && (
+                    <div className="bg-slate-950/90 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+                      <h4 className="text-xs font-black uppercase text-amber-400">
+                        🧪 Escandallo / Ingredientes por Unidad Vendida
+                      </h4>
+                      <div className="grid grid-cols-12 gap-2 items-end">
+                        <div className="col-span-5">
+                          <label className="text-[9px] font-bold text-slate-400">Ingrediente</label>
+                          <select
+                            value={ingredienteSelId}
+                            onChange={(e) => setIngredienteSelId(e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white"
+                          >
+                            <option value="">Elegir ingrediente...</option>
+                            {articulosMaestro
+                              .filter((a) => a.id !== editandoArticuloId)
+                              .map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.nombre} ({a.coste_unitario}€/{a.unidad_medida})
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                        <div className="col-span-3">
+                          <label className="text-[9px] font-bold text-slate-400">Cant.</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={ingredienteCantidad}
+                            onChange={(e) => setIngredienteCantidad(e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="text-[9px] font-bold text-slate-400">Unidad</label>
+                          <select
+                            value={ingredienteUnidadUso}
+                            onChange={(e) => setIngredienteUnidadUso(e.target.value as UnidadMedida)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white"
+                          >
+                            <option value="ud">ud</option>
+                            <option value="g">g</option>
+                            <option value="kg">kg</option>
+                            <option value="ml">ml</option>
+                            <option value="cl">cl</option>
+                            <option value="l">l</option>
+                          </select>
+                        </div>
+                        <div className="col-span-2">
+                          <button
+                            type="button"
+                            onClick={agregarIngredienteAEscandallo}
+                            className="w-full bg-amber-600 hover:bg-amber-500 text-white font-black py-2 rounded-lg text-xs"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+
+                      {lineasEscandallo.length > 0 && (
+                        <div className="space-y-1.5 pt-2">
+                          {lineasEscandallo.map((l, idx) => (
+                            <div
+                              key={idx}
+                              className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg text-xs"
+                            >
+                              <span>
+                                <strong>{l.nombre_ingrediente}</strong> · {l.cantidad} {l.unidad_uso}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-amber-300 font-bold">{l.coste_calculado.toFixed(3)}€</span>
+                                <button
+                                  type="button"
+                                  onClick={() => eliminarLineaEscandallo(idx)}
+                                  className="text-rose-400 font-black"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* CONSTRUCTOR DE PASOS COMBO */}
+                  {artEsCombo && (
+                    <div className="bg-slate-950/90 border border-indigo-500/30 rounded-2xl p-4 space-y-3">
+                      <div className="flex justify-between items-center">
+                        <h4 className="text-xs font-black uppercase text-indigo-400">🍱 Pasos del Combo</h4>
+                        <button
+                          type="button"
+                          onClick={agregarPasoCombo}
+                          className="text-[10px] bg-indigo-600 px-2.5 py-1 rounded-lg font-black"
+                        >
+                          + Añadir Paso
+                        </button>
+                      </div>
+                      {pasosCombo.map((paso, idxP) => (
+                        <div key={idxP} className="bg-slate-900 p-3 rounded-xl space-y-2 border border-slate-800">
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={paso.titulo}
+                              onChange={(e) => actualizarTituloPaso(idxP, e.target.value)}
+                              className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => agregarOpcionAPaso(idxP)}
+                              className="text-[10px] bg-emerald-600/30 text-emerald-300 px-2 py-1 rounded-lg font-bold"
+                            >
+                              + Opción
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => eliminarPasoCombo(idxP)}
+                              className="text-rose-400 text-xs px-1"
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                          {paso.opciones.map((op, idxO) => (
+                            <div key={idxO} className="flex gap-2 items-center pl-2">
+                              <input
+                                type="text"
+                                value={op.nombre}
+                                onChange={(e) => actualizarOpcion(idxP, idxO, 'nombre', e.target.value)}
+                                className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs"
+                              />
+                              <select
+                                value={op.destino}
+                                onChange={(e) => actualizarOpcion(idxP, idxO, 'destino', e.target.value)}
+                                className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[10px]"
+                              >
+                                <option value="barra">Barra</option>
+                                <option value="cocina">Cocina</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => eliminarOpcionDePaso(idxP, idxO)}
+                                className="text-rose-400 text-xs"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <SelectorAlergenosChips
+                    alergenos={artAlergenos}
+                    trazas={artTrazas}
+                    onChangeAlergenos={setArtAlergenos}
+                    onChangeTrazas={setArtTrazas}
+                  />
+
+                  <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={limpiarFormularioArticulo}
+                      className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={guardandoArticulo}
+                      className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black shadow-lg text-xs uppercase tracking-wider transition-all cursor-pointer"
+                    >
+                      {guardandoArticulo
+                        ? 'Guardando...'
+                        : editandoArticuloId
+                        ? '💾 Guardar Cambios y Sincronizar'
+                        : '➕ Crear Artículo en Maestro y Carta'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
 
           </div>
         )}
