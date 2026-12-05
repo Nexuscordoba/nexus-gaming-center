@@ -1,9 +1,21 @@
 import { Resend } from 'resend';
+import { createClient } from '@supabase/supabase-js';
 
 declare const process: { env: { [key: string]: string | undefined } };
 
 const apiKey = process.env.RESEND_API_KEY || '';
 const resend = new Resend(apiKey);
+
+const supabaseUrl =
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  'https://buwzeodmfhagcrvqjuim.supabase.co';
+const supabaseKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_d9gJ_BRrji-jxVy_BcyrhA_1uLTsyfg';
+const supabase = createClient(supabaseUrl, supabaseKey);
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -38,15 +50,41 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: 'El formato de correo electrónico no es válido' });
   }
 
-  const fiscal = configFiscal || {
-    razon_social: 'NEXUS CAFETERÍA Y EVENTOS S.L.',
-    nombre_comercial: 'NEXUS GAMING CENTER & CAFETERÍA',
-    nif_cif: 'B00000000',
-    direccion_fiscal: 'Polígono Chinales 45, Córdoba',
-    telefono: '624 45 42 42'
+  const fallbackFiscal = {
+    razon_social: 'NEXUS CORDOBA S.L.',
+    nombre_comercial: 'Café Bar Nexus',
+    nif_cif: 'B93887990',
+    direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba',
+    telefono: ''
   };
 
-  const remitente = process.env.RESEND_FROM_EMAIL || 'Nexus Cafetería <recibos@nexusgamingcenter.es>';
+  let dbFiscal: any = null;
+  try {
+    const { data, error } = await supabase
+      .from('configuracion_fiscal')
+      .select('razon_social, nombre_comercial, nif_cif, direccion_fiscal, telefono')
+      .limit(1)
+      .maybeSingle();
+
+    if (!error && data) {
+      dbFiscal = data;
+    } else if (error) {
+      console.warn('Error leyendo configuracion_fiscal en send-ticket-email:', error.message);
+    }
+  } catch (err) {
+    console.warn('Excepción leyendo configuracion_fiscal en send-ticket-email:', err);
+  }
+
+  const sourceFiscal = dbFiscal || configFiscal || {};
+  const fiscal = {
+    razon_social: sourceFiscal.razon_social || fallbackFiscal.razon_social,
+    nombre_comercial: sourceFiscal.nombre_comercial || fallbackFiscal.nombre_comercial,
+    nif_cif: sourceFiscal.nif_cif || fallbackFiscal.nif_cif,
+    direccion_fiscal: sourceFiscal.direccion_fiscal || fallbackFiscal.direccion_fiscal,
+    telefono: sourceFiscal.telefono ? String(sourceFiscal.telefono).trim() : ''
+  };
+
+  const remitente = process.env.RESEND_FROM_EMAIL || `${fiscal.nombre_comercial} <recibos@nexusgamingcenter.es>`;
   const replyTo = process.env.NEXUS_ALERT_EMAIL || 'nexuscordoba26@gmail.com';
 
   const fechaFormateada = ticket.fecha_expedicion
@@ -101,7 +139,7 @@ export default async function handler(req: any, res: any) {
           <!-- Encabezado Nexus -->
           <div style="background: linear-gradient(135deg, #0b0f19 0%, #082f49 100%); padding: 28px 24px; text-align: center; border-bottom: 1px solid rgba(0, 242, 254, 0.2);">
             <div style="display: inline-block; background-color: rgba(0, 242, 254, 0.1); border: 1px solid rgba(0, 242, 254, 0.4); padding: 4px 14px; border-radius: 999px; margin-bottom: 10px;">
-              <span style="color: #00f2fe; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">Nexus Gaming Center & Cafetería</span>
+              <span style="color: #00f2fe; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">${fiscal.nombre_comercial}</span>
             </div>
             <h1 style="margin: 6px 0; font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: -0.5px;">TICKET SIMPLIFICADO DE COMPRA</h1>
             <p style="margin: 0; color: #94a3b8; font-size: 12px;">Comprobante de consumo legal</p>
@@ -194,10 +232,10 @@ export default async function handler(req: any, res: any) {
 
             <!-- Pie de mensaje -->
             <div style="text-align: center; border-top: 1px solid #1e293b; padding-top: 18px;">
-              <p style="margin: 0; font-size: 13px; font-weight: bold; color: #38bdf8;">¡Gracias por tu visita a Nexus Gaming Center!</p>
+              <p style="margin: 0; font-size: 13px; font-weight: bold; color: #38bdf8;">¡Gracias por tu visita a ${fiscal.nombre_comercial}!</p>
               <p style="margin: 4px 0 0 0; font-size: 11px; color: #64748b;">
                 Cafetería de Especialidad · Escape Rooms · Zona Gaming · Eventos<br/>
-                Polígono Chinales 45, Córdoba · nexusgamingcenter.es
+                ${fiscal.direccion_fiscal} · nexusgamingcenter.es
               </p>
             </div>
           </div>
@@ -212,7 +250,7 @@ export default async function handler(req: any, res: any) {
       from: remitente,
       to: [email.trim()],
       replyTo,
-      subject: `Tu Ticket de Compra ${ticket.numero_completo || ''} · Nexus Gaming Center`,
+      subject: `Tu Ticket de Compra ${ticket.numero_completo || ''} · ${fiscal.nombre_comercial}`,
       html
     });
 

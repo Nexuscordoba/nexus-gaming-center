@@ -42,10 +42,10 @@ interface JornadaDia {
 
 export function imprimirInformeInspeccionLaboral(datos: DatosInformeInspeccion): void {
   const empresa = datos.empresa || {
-    razonSocial: 'NEXUS CAFETERÍA Y EVENTOS S.L.',
-    cif: 'B00000000',
-    direccion: 'Polígono Chinales 45, 14007 Córdoba',
-    centroTrabajo: 'Nexus Gaming Center & Cafetería (Chinales 45)'
+    razonSocial: 'NEXUS CORDOBA S.L.',
+    cif: 'B93887990',
+    direccion: 'Avda. Chinales, 45, 14007 Córdoba',
+    centroTrabajo: 'Café Bar Nexus (Avda. Chinales, 45)'
   };
 
   // 1. Agrupar fichajes por día (YYYY-MM-DD)

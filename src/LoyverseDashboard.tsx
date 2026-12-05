@@ -384,10 +384,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   }, [initialTab]);
 
   const [configFiscal, setConfigFiscal] = useState<ConfiguracionFiscal>({
-    razon_social: 'NEXUS CAFETERÍA Y EVENTOS S.L.',
-    nombre_comercial: 'NEXUS',
-    nif_cif: 'B00000000',
-    direccion_fiscal: 'Polígono Chinales 45, Córdoba',
+    razon_social: 'NEXUS CORDOBA S.L.',
+    nombre_comercial: 'Café Bar Nexus',
+    nif_cif: 'B93887990',
+    direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba',
     telefono: '',
     iva_defecto: 10,
     pin_administrador: '1234'

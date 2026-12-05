@@ -1220,7 +1220,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       console.error('Error al verificar PIN de empleado admin:', err);
     }
 
-    const cfgFallback = configFiscal || { razon_social: 'NEXUS CAFETERÍA Y EVENTOS S.L.', nombre_comercial: 'NEXUS', nif_cif: 'B00000000', direccion_fiscal: 'Polígono Chinales 45, Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
+    const cfgFallback = configFiscal || { razon_social: 'NEXUS CORDOBA S.L.', nombre_comercial: 'Café Bar Nexus', nif_cif: 'B93887990', direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
     const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
     if (cfg.pin_administrador === pinLimpio) {
       return 'Administrador Maestro';
@@ -1325,7 +1325,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }));
 
     const desglose = calcularDesgloseMesa(modalCobroParcial.mesaNombre, itemsProcesados);
-    const cfgFallback = configFiscal || { razon_social: 'NEXUS CAFETERÍA Y EVENTOS S.L.', nombre_comercial: 'NEXUS', nif_cif: 'B00000000', direccion_fiscal: 'Polígono Chinales 45, Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
+    const cfgFallback = configFiscal || { razon_social: 'NEXUS CORDOBA S.L.', nombre_comercial: 'Café Bar Nexus', nif_cif: 'B93887990', direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
     const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
 
     try {
@@ -2219,7 +2219,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     setCobrandoMesa(mesaNombre);
 
     const desglose = calcularDesgloseMesa(mesaNombre, itemsACobrar);
-    const cfgFallback = configFiscal || { razon_social: 'NEXUS CAFETERÍA Y EVENTOS S.L.', nombre_comercial: 'NEXUS', nif_cif: 'B00000000', direccion_fiscal: 'Polígono Chinales 45, Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
+    const cfgFallback = configFiscal || { razon_social: 'NEXUS CORDOBA S.L.', nombre_comercial: 'Café Bar Nexus', nif_cif: 'B93887990', direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
     const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
 
     const esFacturaCompleta = Boolean(datosFiscales && datosFiscales.nifCif && datosFiscales.razonSocial);
@@ -2572,7 +2572,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
     try {
       const orig = modalRectificativa.factura;
-      const cfgFallback = configFiscal || { razon_social: 'NEXUS CAFETERÍA Y EVENTOS S.L.', nombre_comercial: 'NEXUS', nif_cif: 'B00000000', direccion_fiscal: 'Polígono Chinales 45, Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
+      const cfgFallback = configFiscal || { razon_social: 'NEXUS CORDOBA S.L.', nombre_comercial: 'Café Bar Nexus', nif_cif: 'B93887990', direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
       const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
       const importeNegativo = redondearMoneda(-Math.abs(Number(orig.total_final)));
       const brutoNegativo = redondearMoneda(-Math.abs(Number(orig.subtotal_bruto)));
@@ -2724,7 +2724,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
     try {
       const orig = modalFacturaNominativa.factura;
-      const cfgFallback = configFiscal || { razon_social: 'NEXUS CAFETERÍA Y EVENTOS S.L.', nombre_comercial: 'NEXUS', nif_cif: 'B00000000', direccion_fiscal: 'Polígono Chinales 45, Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
+      const cfgFallback = configFiscal || { razon_social: 'NEXUS CORDOBA S.L.', nombre_comercial: 'Café Bar Nexus', nif_cif: 'B93887990', direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
       const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
 
       let hash_anterior = '';
@@ -2865,7 +2865,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }
     setImprimiendoPreTicket(true);
     try {
-      const cfgFallback = configFiscal || { razon_social: 'NEXUS CAFETERÍA Y EVENTOS S.L.', nombre_comercial: 'NEXUS', nif_cif: 'B00000000', direccion_fiscal: 'Polígono Chinales 45, Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
+      const cfgFallback = configFiscal || { razon_social: 'NEXUS CORDOBA S.L.', nombre_comercial: 'Café Bar Nexus', nif_cif: 'B93887990', direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
       const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
       const ivaPorc = cfg.iva_defecto || 10;
 
