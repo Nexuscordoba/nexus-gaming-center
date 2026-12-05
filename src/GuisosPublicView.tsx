@@ -50,6 +50,10 @@ interface GuisosPublicViewProps {
   onIrACartaBar: () => void;
 }
 
+// Interruptor temporal para desactivar pedidos/encargos sin eliminar la lógica existente.
+// Cambiar a `true` para reactivar el calendario y las reservas de Guisos de la Casa.
+const GUISOS_PEDIDOS_ACTIVOS = false;
+
 const NOMBRES_DIAS_SEMANA = [
   'Lunes',
   'Martes',
@@ -178,6 +182,15 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
   const [diaSeleccionado, setDiaSeleccionado] = useState<string>('TODOS');
   const [excluidosAlergenos, setExcluidosAlergenos] = useState<string[]>([]);
   const [incluirTrazasEnFiltro, setIncluirTrazasEnFiltro] = useState<boolean>(false);
+
+  // Estado del formulario interactivo de sugerencias (modo pre-lanzamiento)
+  const [sugerenciaPlato, setSugerenciaPlato] = useState<string>('');
+  const [sugerenciaNombre, setSugerenciaNombre] = useState<string>('');
+  const [sugerenciaContacto, setSugerenciaContacto] = useState<string>('');
+  const [sugerenciaComentarios, setSugerenciaComentarios] = useState<string>('');
+  const [enviandoSugerencia, setEnviandoSugerencia] = useState<boolean>(false);
+  const [sugerenciaEnviada, setSugerenciaEnviada] = useState<boolean>(false);
+  const [errorSugerencia, setErrorSugerencia] = useState<string | null>(null);
   const [modalAlergenosAbierto, setModalAlergenosAbierto] = useState<boolean>(false);
 
   // Estado del Modal de Reserva
@@ -246,6 +259,11 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
   };
 
   useEffect(() => {
+    if (!GUISOS_PEDIDOS_ACTIVOS) {
+      setLoading(false);
+      return;
+    }
+
     // Detectar enlace de autogestión de reserva directa desde URL (?reserva=UUID#guisos)
     try {
       const urlParams = new URLSearchParams(window.location.search);
@@ -990,6 +1008,48 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
     }
   };
 
+  const enviarSugerenciaGuiso = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (enviandoSugerencia) return;
+
+    const platoLimpio = sugerenciaPlato.trim();
+    if (!platoLimpio) {
+      setErrorSugerencia('Por favor, indícanos qué plato o guiso te gustaría ver en la carta.');
+      return;
+    }
+
+    setEnviandoSugerencia(true);
+    setErrorSugerencia(null);
+
+    try {
+      const { error } = await supabase.from('sugerencias_guisos').insert([
+        {
+          plato_sugerido: platoLimpio,
+          nombre_cliente: sugerenciaNombre.trim() || null,
+          contacto: sugerenciaContacto.trim() || null,
+          comentarios: sugerenciaComentarios.trim() || null
+        }
+      ]);
+
+      if (error) {
+        throw error;
+      }
+
+      setSugerenciaEnviada(true);
+      setSugerenciaPlato('');
+      setSugerenciaNombre('');
+      setSugerenciaContacto('');
+      setSugerenciaComentarios('');
+    } catch (err) {
+      console.error('Error guardando sugerencia de guiso:', err);
+      setErrorSugerencia(
+        'No hemos podido registrar tu sugerencia en este momento. Por favor, inténtalo de nuevo en unos segundos.'
+      );
+    } finally {
+      setEnviandoSugerencia(false);
+    }
+  };
+
   return (
     <main className="flex-grow">
       {/* HERO COMPACTO DE GUISOS DE LA CASA (#guisos) */}
@@ -997,7 +1057,11 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         <div className="max-w-5xl mx-auto px-5 text-center relative z-10">
           <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-950/80 backdrop-blur-md px-3.5 py-1.5 text-xs sm:text-sm font-bold text-amber-300 mb-4 shadow-[0_0_25px_rgba(245,158,11,0.2)]">
             <Flame className="w-4 h-4 text-amber-400 animate-pulse" />
-            <span>Cocina Casera Bajo Demanda · Cero Desperdicio · Chinales 45</span>
+            <span>
+              {GUISOS_PEDIDOS_ACTIVOS
+                ? 'Cocina Casera Bajo Demanda · Cero Desperdicio · Chinales 45'
+                : 'Próximo Lanzamiento · Cocina Casera Tradicional · Chinales 45'}
+            </span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight uppercase leading-tight">
@@ -1007,70 +1071,302 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
             </span>
           </h1>
 
-          <p className="mt-3 text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            Cada día proponemos nuestros mejores guisos tradicionales de cuchara.{' '}
-            <strong className="text-amber-300">Apúntate gratis a tu plato favorito:</strong> en cuanto alcanzamos el mínimo de raciones, encendemos los fogones y te avisamos.
-          </p>
-
-          {/* PASOS EXPLICATIVOS COMPACTOS */}
-          <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl mx-auto text-left">
-            <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-3.5 flex items-start gap-3">
-              <div className="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-black text-sm shrink-0">
-                1
-              </div>
-              <div>
-                <h3 className="text-xs sm:text-sm font-black text-white uppercase">Elige día y plato</h3>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                  Reserva para tomar en el bar o para llevar.
+          {!GUISOS_PEDIDOS_ACTIVOS ? (
+            <>
+              {/* BANNER DE ESTADO: MUY PRONTO */}
+              <div className="mt-5 max-w-2xl mx-auto rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/15 px-5 py-4 shadow-[0_0_30px_rgba(245,158,11,0.18)]">
+                <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-black uppercase tracking-wider text-amber-300">
+                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <span>En fase de preparación y lanzamiento</span>
+                </div>
+                <p className="mt-1.5 text-sm sm:text-base font-bold text-white">
+                  Los Guisos a la Carta estarán disponibles muy pronto
+                </p>
+                <p className="mt-1 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Estamos ultimando los fogones y la selección de recetas. Muy pronto podrás reservar tus raciones directamente desde aquí.
                 </p>
               </div>
-            </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-3.5 flex items-start gap-3">
-              <div className="h-8 w-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center font-black text-sm shrink-0">
-                2
-              </div>
-              <div>
-                <h3 className="text-xs sm:text-sm font-black text-white uppercase">Alcanzamos el mínimo</h3>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                  No pagas nada al apuntarte mientras busca mínimo.
-                </p>
-              </div>
-            </div>
+              <p className="mt-5 text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
+                Así funcionará nuestro servicio de <strong className="text-amber-300">Guisos de la Casa</strong>:
+                platos de cuchara y recetas tradicionales elaboradas <strong className="text-white">por encargo con antelación</strong> para garantizar la máxima calidad, ingredientes frescos y el punto exacto de cocción, ideales tanto para <strong className="text-white">comer en el local como para recoger</strong>.
+              </p>
 
-            <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-3.5 flex items-start gap-3">
-              <div className="h-8 w-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-black text-sm shrink-0">
-                3
-              </div>
-              <div>
-                <h3 className="text-xs sm:text-sm font-black text-white uppercase">¡A los fogones!</h3>
-                <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                  Al confirmarse, formalizas tu reserva y lo disfrutas.
-                </p>
-              </div>
-            </div>
-          </div>
+              {/* PASOS EXPLICATIVOS DE CÓMO FUNCIONARÁ EL SERVICIO */}
+              <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl mx-auto text-left">
+                <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-4 flex items-start gap-3">
+                  <div className="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-black text-sm shrink-0">
+                    1
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Encarga con antelación</h3>
+                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                      Elige tu guiso favorito de la programación semanal antes de la hora de cierre de encargos.
+                    </p>
+                  </div>
+                </div>
 
-          {/* BOTÓN RÁPIDO PARA GESTIONAR O CONSULTAR RESERVA */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setMostrarModalGestion(true);
-                setMensajeGestionOk(null);
-                setMensajeGestionError(null);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-cyan-950/80 hover:bg-cyan-900/90 border border-cyan-500/50 text-cyan-300 font-bold text-xs sm:text-sm shadow-[0_0_20px_rgba(6,182,212,0.2)] transition-all cursor-pointer"
-            >
-              <span>🔍</span>
-              <span>Gestionar / Cambiar mi reserva</span>
-            </button>
-          </div>
+                <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-4 flex items-start gap-3">
+                  <div className="h-8 w-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center font-black text-sm shrink-0">
+                    2
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Cocina al punto exacto</h3>
+                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                      Preparamos las raciones justas a fuego lento, sin prisas y evitando el desperdicio.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-4 flex items-start gap-3">
+                  <div className="h-8 w-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-black text-sm shrink-0">
+                    3
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">En el local o para llevar</h3>
+                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                      Disfrútalo recién hecho en nuestra sala o pásate a recogerlo listo para tu mesa.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
+                Cada día proponemos nuestros mejores guisos tradicionales de cuchara.{' '}
+                <strong className="text-amber-300">Apúntate gratis a tu plato favorito:</strong> en cuanto alcanzamos el mínimo de raciones, encendemos los fogones y te avisamos.
+              </p>
+
+              {/* PASOS EXPLICATIVOS COMPACTOS */}
+              <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl mx-auto text-left">
+                <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-3.5 flex items-start gap-3">
+                  <div className="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-black text-sm shrink-0">
+                    1
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Elige día y plato</h3>
+                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                      Reserva para tomar en el bar o para llevar.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-3.5 flex items-start gap-3">
+                  <div className="h-8 w-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center font-black text-sm shrink-0">
+                    2
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Alcanzamos el mínimo</h3>
+                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                      No pagas nada al apuntarte mientras busca mínimo.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-3.5 flex items-start gap-3">
+                  <div className="h-8 w-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-black text-sm shrink-0">
+                    3
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">¡A los fogones!</h3>
+                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                      Al confirmarse, formalizas tu reserva y lo disfrutas.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* BOTÓN RÁPIDO PARA GESTIONAR O CONSULTAR RESERVA */}
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMostrarModalGestion(true);
+                    setMensajeGestionOk(null);
+                    setMensajeGestionError(null);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-cyan-950/80 hover:bg-cyan-900/90 border border-cyan-500/50 text-cyan-300 font-bold text-xs sm:text-sm shadow-[0_0_20px_rgba(6,182,212,0.2)] transition-all cursor-pointer"
+                >
+                  <span>🔍</span>
+                  <span>Gestionar / Cambiar mi reserva</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </section>
 
-      {/* CALENDARIO SEMANAL INTERACTIVO ESTRICTO (LUNES A DOMINGO) */}
-      <section className="max-w-6xl mx-auto px-5 py-8 space-y-6">
+      {!GUISOS_PEDIDOS_ACTIVOS ? (
+        /* VISTA INFORMATIVA E INTERACTIVA DE PRE-LANZAMIENTO: FORMULARIO DE SUGERENCIAS */
+        <section className="max-w-3xl mx-auto px-5 py-8 sm:py-10 space-y-6">
+          <div className="rounded-3xl border border-amber-500/25 bg-gradient-to-b from-[#131722] to-[#0c0d14] p-6 sm:p-8 shadow-2xl">
+            <div className="text-center space-y-2 mb-6">
+              <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
+                <ChefHat className="h-6 w-6" />
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black text-white">
+                ¿Qué guiso te gustaría que cocináramos?
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto leading-relaxed">
+                Queremos preparar la carta a vuestro gusto. Cuéntanos qué plato casero no puede faltar en nuestros fogones y ayúdanos a diseñar los primeros estrenos.
+              </p>
+            </div>
+
+            {sugerenciaEnviada ? (
+              <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/30 p-6 text-center space-y-4">
+                <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-400">
+                  <CheckCircle2 className="h-6 w-6" />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-black text-white">
+                    ¡Gracias por tu propuesta!
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
+                    Hemos tomado nota de tu sugerencia para los próximos Guisos de la Casa. Si nos dejaste tu contacto, te avisaremos en cuanto encendamos los fogones.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSugerenciaEnviada(false);
+                      setErrorSugerencia(null);
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_20px_rgba(245,158,11,0.25)] hover:opacity-95 transition-all cursor-pointer"
+                  >
+                    Enviar otra sugerencia
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onIrACartaBar}
+                    className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer"
+                  >
+                    <UtensilsCrossed className="h-4 w-4 text-amber-400" />
+                    <span>Ver Carta del Bar</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={enviarSugerenciaGuiso} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="sugerencia-plato"
+                    className="block text-xs font-black uppercase tracking-wider text-amber-300 mb-1.5"
+                  >
+                    Plato o guiso que te gustaría ver <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    id="sugerencia-plato"
+                    type="text"
+                    required
+                    maxLength={150}
+                    value={sugerenciaPlato}
+                    onChange={(e) => setSugerenciaPlato(e.target.value)}
+                    placeholder="Carrillada en salsa, rabo de toro, fabada, lentejas caseras..."
+                    className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none px-4 py-3 text-sm text-white placeholder:text-slate-500 transition-colors"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="sugerencia-nombre"
+                      className="block text-xs font-bold text-slate-300 mb-1.5"
+                    >
+                      Tu nombre <span className="text-slate-500 font-normal">(opcional)</span>
+                    </label>
+                    <div className="relative">
+                      <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="sugerencia-nombre"
+                        type="text"
+                        maxLength={100}
+                        value={sugerenciaNombre}
+                        onChange={(e) => setSugerenciaNombre(e.target.value)}
+                        placeholder="Ej: Laura, Carlos..."
+                        className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sugerencia-contacto"
+                      className="block text-xs font-bold text-slate-300 mb-1.5"
+                    >
+                      Email o teléfono <span className="text-slate-500 font-normal">(opcional)</span>
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="sugerencia-contacto"
+                        type="text"
+                        maxLength={120}
+                        value={sugerenciaContacto}
+                        onChange={(e) => setSugerenciaContacto(e.target.value)}
+                        placeholder="tu@email.com o 600 000 000"
+                        className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors"
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Déjanos tu contacto si quieres que te avisemos cuando lo estrenemos.
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="sugerencia-comentarios"
+                    className="block text-xs font-bold text-slate-300 mb-1.5"
+                  >
+                    Comentarios o sugerencias <span className="text-slate-500 font-normal">(opcional)</span>
+                  </label>
+                  <textarea
+                    id="sugerencia-comentarios"
+                    rows={3}
+                    maxLength={500}
+                    value={sugerenciaComentarios}
+                    onChange={(e) => setSugerenciaComentarios(e.target.value)}
+                    placeholder="Cuéntanos cómo te gusta, si lo pedirías para comer aquí o para llevar, qué día prefieres..."
+                    className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none px-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors resize-y"
+                  />
+                </div>
+
+                {errorSugerencia && (
+                  <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{errorSugerencia}</span>
+                  </div>
+                )}
+
+                <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <button
+                    type="submit"
+                    disabled={enviandoSugerencia}
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.3)] hover:opacity-95 disabled:opacity-60 transition-all cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>{enviandoSugerencia ? 'Enviando propuesta...' : 'Enviar propuesta de guiso'}</span>
+                    {!enviandoSugerencia && <ArrowRight className="h-4 w-4" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onIrACartaBar}
+                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <UtensilsCrossed className="h-3.5 w-3.5 text-amber-400" />
+                    <span>Mientras tanto, ver Carta del Bar</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </section>
+      ) : (
+        /* CALENDARIO SEMANAL INTERACTIVO ESTRICTO (LUNES A DOMINGO) */
+        <section className="max-w-6xl mx-auto px-5 py-8 space-y-6">
         <div className="bg-[#0c0d14] border border-white/10 rounded-3xl p-4 sm:p-5 shadow-xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1624,6 +1920,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
           </div>
         )}
       </section>
+      )}
 
       {/* ================= MODAL DE RESERVA SIN FRICCIÓN Y LÓGICA HÍBRIDA ================= */}
       {guisoActivoModal && (

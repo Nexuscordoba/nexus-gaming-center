@@ -35,6 +35,15 @@ interface ArticuloCatalogo {
   imagen_url?: string;
 }
 
+interface SugerenciaGuiso {
+  id: string;
+  plato_sugerido: string;
+  nombre_cliente?: string | null;
+  contacto?: string | null;
+  comentarios?: string | null;
+  created_at: string;
+}
+
 export interface PlantillaGuiso {
   nombre: string;
   descripcion: string;
@@ -166,6 +175,9 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
   const [reservas, setReservas] = useState<ReservaGuiso[]>([]);
   const [cargando, setCargando] = useState<boolean>(true);
   const [guardandoGuiso, setGuardandoGuiso] = useState<boolean>(false);
+  const [subVistaAdmin, setSubVistaAdmin] = useState<'programacion' | 'sugerencias'>('programacion');
+  const [sugerencias, setSugerencias] = useState<SugerenciaGuiso[]>([]);
+  const [cargandoSugerencias, setCargandoSugerencias] = useState<boolean>(false);
 
   // Plantillas de guisos editables y persistidas en localStorage (sin URLs falsas de Unsplash)
   const [plantillasGuisos, setPlantillasGuisos] = useState<PlantillaGuiso[]>(() => {
@@ -349,6 +361,23 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     }
   };
 
+  const cargarSugerencias = async () => {
+    setCargandoSugerencias(true);
+    try {
+      const { data, error } = await supabase
+        .from('sugerencias_guisos')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && data) {
+        setSugerencias(data as SugerenciaGuiso[]);
+      }
+    } catch (err) {
+      console.warn('Aviso cargando sugerencias_guisos:', err);
+    } finally {
+      setCargandoSugerencias(false);
+    }
+  };
+
   useEffect(() => {
     // Cargar configuración de pago desde DB y sincronizar con estado
     cargarConfiguracionGuisosDB().then((cfg) => {
@@ -368,6 +397,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     );
 
     cargarGuisosYReservas();
+    cargarSugerencias();
 
     const channel = supabase
       .channel('realtime-admin-guisos')
@@ -377,12 +407,31 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reservas_guisos' }, () => {
         cargarGuisosYReservas();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sugerencias_guisos' }, () => {
+        cargarSugerencias();
+      })
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
   }, []);
+
+  const platosMasDemandados = useMemo(() => {
+    const conteo = new Map<string, { nombre: string; total: number }>();
+    for (const s of sugerencias) {
+      const limpio = (s.plato_sugerido || '').trim();
+      if (!limpio) continue;
+      const clave = limpio.toLowerCase();
+      const actual = conteo.get(clave);
+      if (actual) {
+        actual.total += 1;
+      } else {
+        conteo.set(clave, { nombre: limpio, total: 1 });
+      }
+    }
+    return Array.from(conteo.values()).sort((a, b) => b.total - a.total);
+  }, [sugerencias]);
 
   const reservasPorGuiso = useMemo(() => {
     const map = new Map<string, ReservaGuiso[]>();
@@ -1255,7 +1304,10 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
           </a>
           <button
             type="button"
-            onClick={cargarGuisosYReservas}
+            onClick={() => {
+              cargarGuisosYReservas();
+              cargarSugerencias();
+            }}
             className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
           >
             🔄 Sincronizar
@@ -1263,6 +1315,130 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
         </div>
       </div>
 
+      {/* PESTAÑAS SECUNDARIAS DISCRETAS: PROGRAMACIÓN vs SUGERENCIAS DE CLIENTES */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSubVistaAdmin('programacion')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer border ${
+            subVistaAdmin === 'programacion'
+              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+              : 'bg-[#0f172a] border-slate-800 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          🍲 Programación y Preventa
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSubVistaAdmin('sugerencias');
+            cargarSugerencias();
+          }}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer border flex items-center gap-1.5 ${
+            subVistaAdmin === 'sugerencias'
+              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+              : 'bg-[#0f172a] border-slate-800 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>💡 Sugerencias de clientes</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-900 text-cyan-300 border border-slate-700">
+            {sugerencias.length}
+          </span>
+        </button>
+      </div>
+
+      {subVistaAdmin === 'sugerencias' ? (
+        <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-white">
+                💡 Sugerencias de platos propuestas por clientes
+              </h3>
+              <p className="text-xs text-slate-400">
+                Consultas recibidas desde la sección pública #guisos ordenadas de más reciente a más antigua.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={cargarSugerencias}
+              disabled={cargandoSugerencias}
+              className="bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-200 px-3 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer"
+            >
+              {cargandoSugerencias ? 'Actualizando...' : '🔄 Actualizar lista'}
+            </button>
+          </div>
+
+          {platosMasDemandados.length > 0 && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+                🔥 Platos más demandados
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                {platosMasDemandados.slice(0, 12).map((item) => (
+                  <span
+                    key={item.nombre}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200"
+                  >
+                    <span>{item.nombre}</span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-black">
+                      {item.total}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {cargandoSugerencias && sugerencias.length === 0 ? (
+            <p className="text-xs text-slate-400 py-6 text-center">Cargando sugerencias...</p>
+          ) : sugerencias.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-8 text-center text-xs text-slate-400">
+              Todavía no se han recibido sugerencias de clientes.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                    <th className="py-2.5 pr-4 font-black">Fecha</th>
+                    <th className="py-2.5 pr-4 font-black">Plato sugerido</th>
+                    <th className="py-2.5 pr-4 font-black">Cliente</th>
+                    <th className="py-2.5 pr-4 font-black">Contacto</th>
+                    <th className="py-2.5 font-black">Comentarios</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {sugerencias.map((s) => (
+                    <tr key={s.id} className="hover:bg-slate-900/50">
+                      <td className="py-2.5 pr-4 text-slate-400 whitespace-nowrap">
+                        {new Date(s.created_at).toLocaleString('es-ES', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                      </td>
+                      <td className="py-2.5 pr-4 font-bold text-amber-300">
+                        {s.plato_sugerido}
+                      </td>
+                      <td className="py-2.5 pr-4 text-slate-200">
+                        {s.nombre_cliente || <span className="text-slate-500">—</span>}
+                      </td>
+                      <td className="py-2.5 pr-4 text-cyan-300">
+                        {s.contacto || <span className="text-slate-500">—</span>}
+                      </td>
+                      <td className="py-2.5 text-slate-300 max-w-md">
+                        {s.comentarios || <span className="text-slate-500">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* ================= COLUMNA IZQUIERDA (4 cols): FORMULARIO ÁGIL MULTI-DÍA ================= */}
         <form
@@ -2650,6 +2826,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
