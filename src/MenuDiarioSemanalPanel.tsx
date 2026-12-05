@@ -1,5 +1,5 @@
 // src/MenuDiarioSemanalPanel.tsx
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { supabase } from './supabase';
 import { Plus, Trash2, Save, RefreshCw, CheckCircle2, UtensilsCrossed } from 'lucide-react';
 import {
