@@ -173,13 +173,16 @@ export default function MenuDiarioSemanalPanel({
       if (updArtErr) throw updArtErr;
 
       // Mantener sincronizada productos_carta para TPV Camarero y QR de mesa
-      await supabase
+      const nombreEscapado = String(art.nombre || '').replace(/"/g, '\\"');
+      const { error: updCartaErr } = await supabase
         .from('productos_carta')
         .update({
           es_combo: true,
           opciones_combo: opcionesNuevas
         })
-        .or(`articulo_inventario_id.eq.${art.id},nombre.eq.${art.nombre}`);
+        .or(`articulo_inventario_id.eq.${art.id},nombre.eq."${nombreEscapado}"`);
+
+      if (updCartaErr) throw updCartaErr;
 
       actualizados.push(art.nombre);
     }

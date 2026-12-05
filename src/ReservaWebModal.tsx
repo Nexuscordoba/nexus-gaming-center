@@ -152,6 +152,17 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
     setErrorMsg(null);
     setReservaConfirmada(null);
     setPaso(1);
+    setModoEntrada('mesa');
+    setTipoServicio('local');
+    setFecha(hoyISO);
+    setComensales(2);
+    setMesaId('');
+    setMesaAdicionalId('');
+    setMenusReservados([]);
+    setNombreCliente('');
+    setTelefono('');
+    setHora('14:00');
+    setNotas('');
     cargarDatos();
 
     const channel = supabase

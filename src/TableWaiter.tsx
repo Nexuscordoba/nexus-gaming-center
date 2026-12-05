@@ -869,23 +869,31 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       if (data) {
         const { data: maestroIva } = await supabase
           .from('articulos_cafeteria')
-          .select('id, nombre, porcentaje_iva, tipo_iva, destino, categoria');
+          .select('id, nombre, porcentaje_iva, tipo_iva, destino, categoria, es_combo, opciones_combo');
         const mapaIvaPorId = new Map<string, number>();
         const mapaIvaPorNombre = new Map<string, number>();
         const mapaDestinoPorId = new Map<string, 'cocina' | 'barra'>();
         const mapaDestinoPorNombre = new Map<string, 'cocina' | 'barra'>();
+        const mapaComboPorId = new Map<string, { es_combo: boolean; opciones_combo: PasoCombo[] }>();
+        const mapaComboPorNombre = new Map<string, { es_combo: boolean; opciones_combo: PasoCombo[] }>();
         if (maestroIva) {
           maestroIva.forEach((m: any) => {
             const ivaVal = Number(m.porcentaje_iva ?? m.tipo_iva ?? 10) === 21 ? 21 : 10;
             const destM = String(m.destino || '').trim().toLowerCase() === 'cocina' ? 'cocina' : 'barra';
+            const comboObj = {
+              es_combo: Boolean(m.es_combo),
+              opciones_combo: Array.isArray(m.opciones_combo) ? m.opciones_combo : []
+            };
             if (m.id) {
               mapaIvaPorId.set(String(m.id), ivaVal);
               mapaDestinoPorId.set(String(m.id), destM);
+              mapaComboPorId.set(String(m.id), comboObj);
             }
             if (m.nombre) {
               const keyNom = String(m.nombre).trim().toLowerCase();
               mapaIvaPorNombre.set(keyNom, ivaVal);
               mapaDestinoPorNombre.set(keyNom, destM);
+              mapaComboPorNombre.set(keyNom, comboObj);
             }
           });
         }
@@ -915,11 +923,21 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
               ? 'cocina'
               : 'barra';
 
+          const comboMaestro =
+            (p.articulo_inventario_id && mapaComboPorId.get(String(p.articulo_inventario_id))) ||
+            mapaComboPorNombre.get(String(p.nombre || '').trim().toLowerCase());
+          const opcionesComboFinal =
+            Array.isArray(p.opciones_combo) && p.opciones_combo.length > 0
+              ? p.opciones_combo
+              : comboMaestro?.opciones_combo || [];
+
           return {
             ...p,
             destino: destinoFinal,
             porcentaje_iva: ivaFinal,
-            tipo_iva: ivaFinal
+            tipo_iva: ivaFinal,
+            es_combo: Boolean(p.es_combo || comboMaestro?.es_combo),
+            opciones_combo: opcionesComboFinal
           };
         });
         setProductosCarta(enriquecidos);

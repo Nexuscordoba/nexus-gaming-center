@@ -240,7 +240,7 @@ export default function TableOrder() {
           .order('id', { ascending: true }),
         supabase
           .from('articulos_cafeteria')
-          .select('id, nombre, destino, tipo_iva, porcentaje_iva, alergenos, trazas')
+          .select('id, nombre, destino, tipo_iva, porcentaje_iva, alergenos, trazas, es_combo, opciones_combo')
       ]);
 
       if (error) {
@@ -280,11 +280,19 @@ export default function TableOrder() {
             const trazasProd = normalizarListaAlergenos(
               Array.isArray(p.trazas) && p.trazas.length > 0 ? p.trazas : artVinculado?.trazas
             );
+            const opcionesComboFinal =
+              Array.isArray(p.opciones_combo) && p.opciones_combo.length > 0
+                ? p.opciones_combo
+                : Array.isArray(artVinculado?.opciones_combo)
+                ? artVinculado.opciones_combo
+                : [];
             return {
               ...p,
               destino: destRaw === 'cocina' ? 'cocina' : 'barra',
               porcentaje_iva: ivaFinal,
               tipo_iva: ivaFinal,
+              es_combo: Boolean(p.es_combo || artVinculado?.es_combo),
+              opciones_combo: opcionesComboFinal,
               alergenos: alergenosProd,
               trazas: trazasProd
             };
