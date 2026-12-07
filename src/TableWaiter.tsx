@@ -4381,25 +4381,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             <span>Abrir cajón</span>
           </button>
 
-          {/* BOTÓN DESTACADO: NUEVO TICKET DE BARRA */}
-          <button
-            type="button"
-            onClick={() => setVistaSeccion('barra')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider shadow-lg transition-all cursor-pointer ${
-              vistaSeccion === 'barra'
-                ? 'bg-amber-400 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.5)] ring-2 ring-white/50'
-                : 'bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 shadow-[0_0_18px_rgba(245,158,11,0.35)] hover:scale-105'
-            }`}
-          >
-            <Beer className="h-4 w-4 stroke-[2.5]" />
-            <span>🍺 Nuevo Ticket de Barra</span>
-            {ticketsBarraAbiertos.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-slate-950 text-amber-400 text-[10px] font-black">
-                {ticketsBarraAbiertos.length}
-              </span>
-            )}
-          </button>
-
           <div className="flex gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
             <button
               onClick={() => setVistaSeccion('tomar_nota')}
