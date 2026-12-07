@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { supabase } from './supabase';
 import QuickClockInModal from './QuickClockInModal';
+import FichajeObligatorioModal from './FichajeObligatorioModal';
+import { consultarUltimoFichajeHoy, determinarFichajeObligatorio } from './personalUtils';
 import {
   ChefHat,
   CheckCircle2,
@@ -12,7 +14,9 @@ import {
   Square,
   RotateCcw,
   Layers,
-  X
+  X,
+  Lock,
+  LogIn
 } from 'lucide-react';
 import {
   type GuisoProgramado,
@@ -65,6 +69,17 @@ const obtenerIconoLote = (nombre: string): string => {
 };
 
 export default function KitchenDisplay() {
+  const [cocineroActivo, setCocineroActivo] = useState<{
+    id: string;
+    nombre: string;
+    rol: string;
+    tolerancia_minutos?: number | null;
+  } | null>(null);
+  const [fichajeObligatorioCocina, setFichajeObligatorioCocina] = useState<'entrada' | 'fin_descanso' | null>(null);
+  const [pinInput, setPinInput] = useState('');
+  const [loginError, setLoginError] = useState(false);
+  const [procesandoLogin, setProcesandoLogin] = useState(false);
+
   const [comandas, setComandas] = useState<Comanda[]>([]);
   const [loading, setLoading] = useState(true);
   const [procesandoKey, setProcesandoKey] = useState<string | null>(null);
@@ -82,6 +97,84 @@ export default function KitchenDisplay() {
 
   const comandasPreviasIdsRef = useRef<Set<string>>(new Set());
   const audioInicializadoRef = useRef<boolean>(false);
+
+  const evaluarFichajeObligatorioCocina = useCallback(async (usuario: { id: string; rol: string }) => {
+    if (usuario.rol === 'admin') {
+      setFichajeObligatorioCocina(null);
+      return;
+    }
+    try {
+      const ultimo = await consultarUltimoFichajeHoy(usuario.id);
+      const requerido = determinarFichajeObligatorio(ultimo?.tipo ?? null);
+      setFichajeObligatorioCocina(requerido);
+    } catch (err) {
+      console.error('Error al comprobar estado de fichaje en Cocina:', err);
+      if (navigator.onLine) {
+        setFichajeObligatorioCocina('entrada');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const sesionGuardada = sessionStorage.getItem('nexus_cocina_sesion');
+    if (!sesionGuardada) return;
+    try {
+      const parsed = JSON.parse(sesionGuardada);
+      if (parsed?.id) {
+        setCocineroActivo(parsed);
+        evaluarFichajeObligatorioCocina(parsed);
+      }
+    } catch (err) {
+      console.error('Error al restaurar sesión de cocina:', err);
+    }
+  }, [evaluarFichajeObligatorioCocina]);
+
+  const loginCocinero = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const pinLimpio = pinInput.trim();
+    if (!pinLimpio || procesandoLogin) return;
+    setLoginError(false);
+    setProcesandoLogin(true);
+
+    try {
+      const { data, error } = await supabase
+        .from('empleados')
+        .select('*')
+        .eq('pin_acceso', pinLimpio)
+        .eq('activo', true)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data) {
+        const usuario = {
+          id: data.id,
+          nombre: data.nombre,
+          rol: data.rol || 'empleado',
+          tolerancia_minutos: data.tolerancia_minutos ?? null
+        };
+        setCocineroActivo(usuario);
+        setPinInput('');
+        sessionStorage.setItem('nexus_cocina_sesion', JSON.stringify(usuario));
+        await evaluarFichajeObligatorioCocina(usuario);
+      } else {
+        setLoginError(true);
+      }
+    } catch (err) {
+      console.error('Error en loginCocinero:', err);
+      setLoginError(true);
+    } finally {
+      setProcesandoLogin(false);
+    }
+  };
+
+  const bloquearPantallaCocina = () => {
+    setCocineroActivo(null);
+    setFichajeObligatorioCocina(null);
+    setPinInput('');
+    setLoginError(false);
+    sessionStorage.removeItem('nexus_cocina_sesion');
+  };
 
   // Sintetizador de campana de cocina mediante Web Audio API (sin archivos externos)
   const reproducirCampanaCocina = useCallback(() => {
@@ -550,6 +643,68 @@ export default function KitchenDisplay() {
     }
   };
 
+  if (!cocineroActivo) {
+    return (
+      <div className="min-h-screen bg-[#050609] flex items-center justify-center p-4">
+        <div className="w-full max-w-sm p-8 rounded-3xl bg-[#0d0f17] border border-white/10 shadow-2xl space-y-6">
+          <div className="text-center space-y-2">
+            <div className="h-16 w-16 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mb-4">
+              <ChefHat className="h-8 w-8" />
+            </div>
+            <h2 className="text-2xl font-black text-white">Cocina · Acceso KDS</h2>
+            <p className="text-sm text-slate-400">Introduce tu PIN individual de empleado o administrador.</p>
+          </div>
+          <form onSubmit={loginCocinero} className="space-y-4 pt-2">
+            <input
+              type="password"
+              pattern="[0-9]*"
+              inputMode="numeric"
+              autoFocus
+              placeholder="••••"
+              value={pinInput}
+              onChange={(e) => {
+                setPinInput(e.target.value);
+                setLoginError(false);
+              }}
+              className="w-full bg-black/60 border border-white/15 rounded-xl px-4 py-4 text-center text-2xl tracking-[1em] font-mono font-bold text-white outline-none focus:border-amber-400"
+            />
+            {loginError && (
+              <p className="text-xs text-rose-400 text-center font-bold">PIN incorrecto o usuario inactivo.</p>
+            )}
+            <button
+              type="submit"
+              disabled={procesandoLogin || pinInput.trim().length === 0}
+              className="w-full py-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-lg transition-all disabled:opacity-50"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>{procesandoLogin ? 'Verificando...' : 'Entrar a Cocina'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={volverAWebPrincipal}
+              className="w-full text-xs text-slate-500 hover:text-white pt-2 cursor-pointer transition-colors"
+            >
+              Cancelar y volver a la web
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (fichajeObligatorioCocina && cocineroActivo.rol !== 'admin') {
+    return (
+      <FichajeObligatorioModal
+        empleado={cocineroActivo}
+        tipoRequerido={fichajeObligatorioCocina}
+        pantalla="Cocina"
+        notasOrigen="Fichaje obligatorio al iniciar sesión en Cocina (KDS)"
+        onCompletado={() => setFichajeObligatorioCocina(null)}
+        onCancelar={bloquearPantallaCocina}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#050609] text-slate-100 p-4 sm:p-6 flex flex-col justify-between selection:bg-amber-500 selection:text-black">
       <header className="border-b border-white/10 pb-4 mb-4 flex items-center justify-between sticky top-0 bg-[#050609]/95 backdrop-blur-md z-30">
@@ -559,7 +714,18 @@ export default function KitchenDisplay() {
           </div>
           <div>
             <h1 className="text-xl font-black tracking-wide text-white">NEXUS KDS · PANTALLA DE COCINA</h1>
-            <p className="text-xs text-slate-400">Chinales 45 · Selección táctil rápida y control de lotes en tiempo real</p>
+            <p className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
+              <span>Chinales 45 · Control de lotes en tiempo real</span>
+              <span className="text-slate-600">•</span>
+              <span>
+                Sesión: <strong className="text-amber-400">{cocineroActivo.nombre}</strong>
+              </span>
+              {cocineroActivo.rol === 'admin' && (
+                <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-black uppercase">
+                  Admin
+                </span>
+              )}
+            </p>
           </div>
         </div>
 
@@ -607,6 +773,16 @@ export default function KitchenDisplay() {
           >
             <Clock className="h-4 w-4 text-cyan-400" />
             <span>⏱️ Fichar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={bloquearPantallaCocina}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-rose-500/15 hover:border-rose-500/40 text-xs text-slate-300 hover:text-rose-300 transition-all cursor-pointer"
+            title="Bloquear pantalla de cocina o cambiar de empleado"
+          >
+            <Lock className="h-3.5 w-3.5" />
+            <span>Cambiar / Bloquear</span>
           </button>
 
           <button

@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import { supabase } from './supabase';
 import { Clock, X, CheckCircle2, AlertTriangle, Coffee, Play, LogIn, LogOut, Delete } from 'lucide-react';
+import {
+  consultarUltimoFichajeHoy,
+  registrarFichajeConPuntualidad,
+  type TipoFichaje
+} from './personalUtils';
 
 interface QuickClockInModalProps {
   isOpen: boolean;
   onClose: () => void;
   pantallaOrigen?: 'camarero' | 'cocina' | 'general';
 }
-
-type TipoFichaje = 'entrada' | 'inicio_descanso' | 'fin_descanso' | 'salida';
 
 export const QuickClockInModal: React.FC<QuickClockInModalProps> = ({
   isOpen,
@@ -69,16 +72,9 @@ export const QuickClockInModal: React.FC<QuickClockInModalProps> = ({
 
       setEmpleadoVerificado(data);
 
-      // Cargar último fichaje
-      const { data: ultData } = await supabase
-        .from('fichajes')
-        .select('*')
-        .eq('empleado_id', data.id)
-        .order('timestamp_fichaje', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      setUltimoFichaje(ultData || null);
+      // Cargar último fichaje activo de hoy
+      const ultData = await consultarUltimoFichajeHoy(data.id);
+      setUltimoFichaje(ultData);
     } catch (err: any) {
       setMensaje({ tipo: 'error', texto: 'Error al verificar: ' + err.message });
       setPin('');
@@ -93,17 +89,12 @@ export const QuickClockInModal: React.FC<QuickClockInModalProps> = ({
     setMensaje(null);
 
     try {
-      const now = new Date().toISOString();
-      const { error } = await supabase.from('fichajes').insert([
-        {
-          empleado_id: empleadoVerificado.id,
-          tipo,
-          timestamp_fichaje: now,
-          notas: `Fichaje rápido desde pantalla ${pantallaOrigen}`
-        }
-      ]);
-
-      if (error) throw error;
+      await registrarFichajeConPuntualidad({
+        empleadoId: empleadoVerificado.id,
+        tipo,
+        toleranciaMinutos: empleadoVerificado.tolerancia_minutos,
+        notas: `Fichaje rápido desde pantalla ${pantallaOrigen}`
+      });
 
       const tipoNombres: Record<TipoFichaje, string> = {
         entrada: 'Entrada al turno',

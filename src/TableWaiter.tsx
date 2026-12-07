@@ -5,6 +5,8 @@ import LoyverseDashboard from './LoyverseDashboard';
 import MesasReservasPanel from './MesasReservasPanel';
 import BarraView from './BarraView';
 import QuickClockInModal from './QuickClockInModal';
+import FichajeObligatorioModal from './FichajeObligatorioModal';
+import { consultarUltimoFichajeHoy, determinarFichajeObligatorio } from './personalUtils';
 import CobroModal, { type DatosFiscalesCliente } from './CobroModal';
 import {
   cargarTicketsBarraAbiertos,
@@ -221,7 +223,8 @@ const mesaCoincide = (a?: string, b?: string): boolean => {
 };
 
 export default function TableWaiter({ onBack }: TableWaiterProps) {
-  const [camareroActivo, setCamareroActivo] = useState<{ id: string; nombre: string; rol: string } | null>(null);
+  const [camareroActivo, setCamareroActivo] = useState<{ id: string; nombre: string; rol: string; tolerancia_minutos?: number | null } | null>(null);
+  const [fichajeObligatorioTpv, setFichajeObligatorioTpv] = useState<'entrada' | 'fin_descanso' | null>(null);
   const [pinInput, setPinInput] = useState('');
   const [loginError, setLoginError] = useState(false);
   const [mostrarBackoffice, setMostrarBackoffice] = useState(false);
@@ -508,6 +511,23 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }, 4500);
   };
 
+  const evaluarFichajeObligatorioTpv = async (usuario: { id: string; rol: string }) => {
+    if (usuario.rol === 'admin') {
+      setFichajeObligatorioTpv(null);
+      return;
+    }
+    try {
+      const ultimo = await consultarUltimoFichajeHoy(usuario.id);
+      const requerido = determinarFichajeObligatorio(ultimo?.tipo ?? null);
+      setFichajeObligatorioTpv(requerido);
+    } catch (err) {
+      console.error('Error al comprobar estado de fichaje en TPV:', err);
+      if (navigator.onLine) {
+        setFichajeObligatorioTpv('entrada');
+      }
+    }
+  };
+
   useEffect(() => {
     const initSesion = async () => {
       const cfg = await obtenerConfiguracionFiscal();
@@ -519,6 +539,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         try {
           const parsed = JSON.parse(sesionGuardada);
           setCamareroActivo(parsed);
+          await evaluarFichajeObligatorioTpv(parsed);
           await Promise.all([
             cargarConfiguracion(),
             cargarProductosCarta(),
@@ -591,9 +612,17 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       if (error) throw error;
 
       if (data) {
-        const usuario = { id: data.id, nombre: data.nombre, rol: data.rol || 'empleado' };
+        const usuario = {
+          id: data.id,
+          nombre: data.nombre,
+          rol: data.rol || 'empleado',
+          tolerancia_minutos: data.tolerancia_minutos ?? null
+        };
         setCamareroActivo(usuario);
+        setPinInput('');
         sessionStorage.setItem('nexus_camarero_sesion', JSON.stringify(usuario));
+
+        await evaluarFichajeObligatorioTpv(usuario);
 
         await Promise.all([
           cargarConfiguracion(),
@@ -3292,6 +3321,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
   const salirSesion = () => {
     setCamareroActivo(null);
+    setFichajeObligatorioTpv(null);
+    setPinInput('');
     sessionStorage.removeItem('nexus_camarero_sesion');
   };
 
@@ -3407,6 +3438,19 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           </form>
         </div>
       </div>
+    );
+  }
+
+  if (fichajeObligatorioTpv && camareroActivo.rol !== 'admin') {
+    return (
+      <FichajeObligatorioModal
+        empleado={camareroActivo}
+        tipoRequerido={fichajeObligatorioTpv}
+        pantalla="TPV"
+        notasOrigen="Fichaje obligatorio al iniciar sesión en TPV"
+        onCompletado={() => setFichajeObligatorioTpv(null)}
+        onCancelar={salirSesion}
+      />
     );
   }
 

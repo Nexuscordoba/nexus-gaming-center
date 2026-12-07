@@ -311,3 +311,133 @@ export async function abrirDocumentoEmpleadoFirmado(
   window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
   return { ok: true };
 }
+
+export type TipoFichaje = 'entrada' | 'inicio_descanso' | 'fin_descanso' | 'salida';
+
+export interface UltimoFichajeHoy {
+  id: string;
+  empleado_id: string;
+  tipo: TipoFichaje;
+  timestamp_fichaje: string;
+  eliminado?: boolean | null;
+}
+
+/**
+ * Consulta el último registro activo (eliminado = false) del empleado en el día de hoy,
+ * ordenado por timestamp_fichaje DESC.
+ */
+export async function consultarUltimoFichajeHoy(empleadoId: string): Promise<UltimoFichajeHoy | null> {
+  const ahora = new Date();
+  const inicioDiaIso = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, 0).toISOString();
+  const finDiaIso = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 23, 59, 59, 999).toISOString();
+
+  const { data, error } = await supabase
+    .from('fichajes')
+    .select('id, empleado_id, tipo, timestamp_fichaje, eliminado')
+    .eq('empleado_id', empleadoId)
+    .eq('eliminado', false)
+    .gte('timestamp_fichaje', inicioDiaIso)
+    .lte('timestamp_fichaje', finDiaIso)
+    .order('timestamp_fichaje', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    // Fallback defensivo si la columna `eliminado` no existiese en algún entorno
+    if (/eliminado/i.test(error.message || '')) {
+      const { data: rowsFallback, error: errFallback } = await supabase
+        .from('fichajes')
+        .select('id, empleado_id, tipo, timestamp_fichaje')
+        .eq('empleado_id', empleadoId)
+        .gte('timestamp_fichaje', inicioDiaIso)
+        .lte('timestamp_fichaje', finDiaIso)
+        .order('timestamp_fichaje', { ascending: false })
+        .limit(10);
+
+      if (errFallback) throw errFallback;
+      const activo = (rowsFallback || []).find((r: any) => !r.eliminado) as UltimoFichajeHoy | undefined;
+      return activo || null;
+    }
+    throw error;
+  }
+
+  return (data as UltimoFichajeHoy) || null;
+}
+
+/**
+ * Determina si un empleado (rol = 'empleado') debe realizar un fichaje obligatorio
+ * antes de acceder al TPV o a Cocina según su último fichaje activo de hoy.
+ */
+export function determinarFichajeObligatorio(
+  ultimoTipo?: TipoFichaje | string | null
+): 'entrada' | 'fin_descanso' | null {
+  if (!ultimoTipo || ultimoTipo === 'salida') {
+    return 'entrada';
+  }
+  if (ultimoTipo === 'inicio_descanso') {
+    return 'fin_descanso';
+  }
+  if (ultimoTipo === 'entrada' || ultimoTipo === 'fin_descanso') {
+    return null;
+  }
+  return 'entrada';
+}
+
+/**
+ * Inserta un fichaje en `public.fichajes` respetando `fichajes_tipo_check` y calculando
+ * automáticamente `hora_prevista`, `diferencia_minutos` y `estado_puntualidad` frente a `public.turnos_semanales`.
+ */
+export async function registrarFichajeConPuntualidad(params: {
+  empleadoId: string;
+  tipo: TipoFichaje;
+  toleranciaMinutos?: number | null;
+  notas?: string;
+}): Promise<{ timestampIso: string; puntualidad: ResultadoPuntualidad }> {
+  const ahoraIso = new Date().toISOString();
+
+  let turnos: TurnoSemanal[] = [];
+  if (params.tipo === 'entrada' || params.tipo === 'salida') {
+    const { data: turnosData } = await supabase
+      .from('turnos_semanales')
+      .select('id, empleado_id, dia_semana, hora_inicio, hora_fin, puesto, activo')
+      .eq('empleado_id', params.empleadoId)
+      .eq('activo', true);
+
+    if (turnosData) {
+      turnos = turnosData as TurnoSemanal[];
+    }
+  }
+
+  const puntualidad = calcularPuntualidadFichaje({
+    timestampIso: ahoraIso,
+    tipo: params.tipo,
+    turnos,
+    toleranciaMinutos: params.toleranciaMinutos
+  });
+
+  const payloadConPuntualidad: Record<string, any> = {
+    empleado_id: params.empleadoId,
+    tipo: params.tipo,
+    timestamp_fichaje: ahoraIso
+  };
+  if (params.notas) payloadConPuntualidad.notas = params.notas;
+  if (puntualidad.hora_prevista !== null) payloadConPuntualidad.hora_prevista = puntualidad.hora_prevista;
+  if (puntualidad.diferencia_minutos !== null) payloadConPuntualidad.diferencia_minutos = puntualidad.diferencia_minutos;
+  if (puntualidad.estado_puntualidad !== null) payloadConPuntualidad.estado_puntualidad = puntualidad.estado_puntualidad;
+
+  let { error } = await supabase.from('fichajes').insert([payloadConPuntualidad]);
+  if (error && /column|hora_prevista|diferencia_minutos|estado_puntualidad/i.test(error.message || '')) {
+    const payloadFallback: Record<string, any> = {
+      empleado_id: params.empleadoId,
+      tipo: params.tipo,
+      timestamp_fichaje: ahoraIso
+    };
+    if (params.notas) payloadFallback.notas = params.notas;
+    const resFallback = await supabase.from('fichajes').insert([payloadFallback]);
+    error = resFallback.error;
+  }
+
+  if (error) throw error;
+
+  return { timestampIso: ahoraIso, puntualidad };
+}
