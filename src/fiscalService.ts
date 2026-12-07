@@ -1228,14 +1228,18 @@ export function exportarTicketsAPDF(
   config: ConfiguracionFiscal,
   tituloInforme: string = 'INFORME HISTÓRICO DE FACTURACIÓN Y TICKETS'
 ) {
-  const totalGeneral = redondearMoneda(tickets.reduce((acc, t) => acc + Number(t.total_final || 0), 0));
-  const baseGeneral = redondearMoneda(tickets.reduce((acc, t) => acc + Number(t.base_imponible || 0), 0));
-  const ivaGeneral = redondearMoneda(tickets.reduce((acc, t) => acc + Number(t.cuota_iva || 0), 0));
+  const esTicketCanjeado = (t: any) => t?.serie === 'T' && t?.estado_fiscal === 'CANJEADO_FACTURA';
+  const ticketsComputables = tickets.filter((t) => !esTicketCanjeado(t));
+  const totalCanjeadosExcluidos = tickets.length - ticketsComputables.length;
+
+  const totalGeneral = redondearMoneda(ticketsComputables.reduce((acc, t) => acc + Number(t.total_final || 0), 0));
+  const baseGeneral = redondearMoneda(ticketsComputables.reduce((acc, t) => acc + Number(t.base_imponible || 0), 0));
+  const ivaGeneral = redondearMoneda(ticketsComputables.reduce((acc, t) => acc + Number(t.cuota_iva || 0), 0));
 
   const filasHTML = tickets
     .map(
       (t) => `
-      <tr>
+      <tr${esTicketCanjeado(t) ? ' style="opacity:0.65; background:#f8fafc;"' : ''}>
         <td><strong>${escaparHtml(t.numero_completo)}</strong></td>
         <td>${escaparHtml(t.tipo_documento)}</td>
         <td>${new Date(t.fecha_expedicion).toLocaleString('es-ES')}</td>
@@ -1244,7 +1248,7 @@ export function exportarTicketsAPDF(
         <td style="text-align:right;">${Number(t.base_imponible || 0).toFixed(2)} &euro;</td>
         <td style="text-align:right;">${Number(t.cuota_iva || 0).toFixed(2)} &euro;</td>
         <td style="text-align:right; font-weight:bold;">${Number(t.total_final || 0).toFixed(2)} &euro;</td>
-        <td>${escaparHtml(t.estado_fiscal)}</td>
+        <td>${escaparHtml(t.estado_fiscal)}${esTicketCanjeado(t) ? ' (no suma)' : ''}</td>
       </tr>
     `
     )
@@ -1303,6 +1307,7 @@ export function exportarTicketsAPDF(
     <strong>Total Base Imponible:</strong> ${baseGeneral.toFixed(2)} &euro; &nbsp;|&nbsp;
     <strong>Total Cuota IVA:</strong> ${ivaGeneral.toFixed(2)} &euro; &nbsp;|&nbsp;
     <strong>TOTAL FACTURADO: ${totalGeneral.toFixed(2)} &euro;</strong>
+    ${totalCanjeadosExcluidos > 0 ? `<div style="font-size:10px; color:#555; margin-top:4px;">* Excluidos de la suma ${totalCanjeadosExcluidos} ticket(s) serie T con estado CANJEADO_FACTURA para evitar doble contabilizaci&oacute;n.</div>` : ''}
   </div>
 </body>
 </html>`;

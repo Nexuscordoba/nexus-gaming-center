@@ -3,7 +3,6 @@ import { supabase } from './supabase';
 import {
   imprimirDocumentoFiscalHTML,
   calcularDesgloseImpuestosLineas,
-  calcularHashVeriFactu,
   redondearMoneda,
   type ConfiguracionFiscal,
   type LineaTicketFiscal
@@ -424,19 +423,6 @@ export async function cobrarTicketBarra(params: {
   // 1. Intentar emitir vía RPC de Supabase si hay conexión
   if (navigator.onLine) {
     try {
-      let hash_anterior = '';
-      try {
-        const { data: ultimoTicket } = await supabase
-          .from('facturas_tickets')
-          .select('hash_actual')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        hash_anterior = ultimoTicket?.hash_actual || '';
-      } catch (errPrev) {
-        console.warn('No se pudo obtener hash_anterior:', errPrev);
-      }
-
       // Probar con el método tal cual, o con tarjeta si bizum no está en el check constraint de la RPC
       const metodoRpc = metodo === 'efectivo' ? 'efectivo' : 'tarjeta';
 
@@ -460,34 +446,6 @@ export async function cobrarTicketBarra(params: {
       if (!rpcErr && rpcData) {
         docEmitido = rpcData;
         numeroLegal = rpcData.numero_completo || numeroLegal;
-
-        // Calcular Hash VeriFactu SHA-256
-        try {
-          const hash_actual = await calcularHashVeriFactu(
-            numeroLegal,
-            String(docEmitido.fecha_expedicion || new Date().toISOString()),
-            totalACobrar,
-            hash_anterior
-          );
-
-          await supabase
-            .from('facturas_tickets')
-            .update({
-              tipo_factura: 'F2',
-              metodo_pago: metodo,
-              base_imponible_10: desglose.base_imponible_10,
-              iva_10: desglose.iva_10,
-              base_imponible_21: desglose.base_imponible_21,
-              iva_21: desglose.iva_21,
-              base_imponible: desglose.baseImponibleTotal,
-              cuota_iva: desglose.cuotaIvaTotal,
-              hash_anterior,
-              hash_actual
-            })
-            .eq('id', docEmitido.id);
-        } catch (errVeri) {
-          console.warn('Aviso encadenando VeriFactu ticket barra:', errVeri);
-        }
       }
     } catch (errRpc) {
       console.warn('RPC emitir_documento_fiscal no disponible o falló:', errRpc);

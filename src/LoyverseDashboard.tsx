@@ -52,7 +52,6 @@ import {
 import { imprimirInformeInspeccionLaboral } from './InspectionReportPrint';
 import {
   obtenerConfiguracionFiscal,
-  calcularHashVeriFactu,
   calcularDesgloseImpuestosLineas,
   imprimirDocumentoFiscalHTML,
   exportarTicketsAExcelCSV,
@@ -3091,27 +3090,15 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         tipo_iva: Number(l.porcentaje_iva ?? l.tipo_iva ?? orig.tipo_iva_aplicado ?? 10) === 21 ? 21 : 10
       }));
 
-      let hash_anterior = '';
-      try {
-        const { data: ultimoTicket } = await supabase
-          .from('facturas_tickets')
-          .select('hash_actual')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        hash_anterior = ultimoTicket?.hash_actual || '';
-      } catch (errPrevHash) {
-        console.error('Error al obtener hash_anterior en Rectificativa Backoffice:', errPrevHash);
-      }
-
+      const esEfectivoOrig = String(orig.metodo_pago || '').toLowerCase() === 'efectivo';
       const { data: docRect, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
         p_serie: 'R',
         p_tipo_documento: 'RECTIFICATIVA',
         p_mesa: orig.mesa,
         p_vendedor: adminVerificado.nombre,
-        p_metodo_pago: orig.metodo_pago,
-        p_importe_efectivo: orig.metodo_pago === 'efectivo' ? importeNegativo : 0,
-        p_importe_tarjeta: orig.metodo_pago !== 'efectivo' ? importeNegativo : 0,
+        p_metodo_pago: esEfectivoOrig ? 'efectivo' : 'tarjeta',
+        p_importe_efectivo: esEfectivoOrig ? importeNegativo : 0,
+        p_importe_tarjeta: !esEfectivoOrig ? importeNegativo : 0,
         p_subtotal_bruto: brutoNegativo,
         p_descuento_general_porc: orig.descuento_general_porcentaje || 0,
         p_descuento_total_imp: redondearMoneda(-Math.abs(Number(orig.descuento_total_importe || 0))),
@@ -3128,47 +3115,6 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       });
 
       if (rpcError) throw rpcError;
-
-      const desgloseNegativo = calcularDesgloseImpuestosLineas(
-        lineasNegativas,
-        Number(orig.descuento_general_porcentaje || 0),
-        importeNegativo
-      );
-      const fechaRect = String(docRect?.fecha_expedicion || new Date().toISOString());
-      const hash_actual = await calcularHashVeriFactu(
-        String(docRect.numero_completo),
-        fechaRect,
-        importeNegativo,
-        hash_anterior
-      );
-
-      await supabase
-        .from('facturas_tickets')
-        .update({
-          tipo_factura: 'R4',
-          base_imponible_10: desgloseNegativo.base_imponible_10,
-          iva_10: desgloseNegativo.iva_10,
-          base_imponible_21: desgloseNegativo.base_imponible_21,
-          iva_21: desgloseNegativo.iva_21,
-          base_imponible: desgloseNegativo.baseImponibleTotal,
-          cuota_iva: desgloseNegativo.cuotaIvaTotal,
-          hash_anterior,
-          hash_actual,
-          ticket_origen_id: orig.id,
-          ticket_origen_numero: orig.numero_completo,
-          cliente_nombre_razon: orig.cliente_nombre_razon || orig.cliente_nombre || null,
-          cliente_nif: orig.cliente_nif || null,
-          cliente_direccion: orig.cliente_direccion || null
-        })
-        .eq('id', docRect.id);
-
-      // Marcar documento original como rectificado
-      await supabase
-        .from('facturas_tickets')
-        .update({
-          estado_fiscal: 'RECTIFICADO'
-        })
-        .eq('id', orig.id);
 
       // Devolver stock al anular / rectificar factura
       for (const linea of (orig.lineas || [])) {
@@ -3202,19 +3148,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           .eq('id', cajaHoy.id);
       }
 
-      const { data: rectCompleta } = await supabase
-        .from('facturas_tickets')
-        .select('*')
-        .eq('id', docRect.id)
-        .maybeSingle();
-
       setModalRectificativa(null);
-      if (rectCompleta) {
+      if (docRect) {
         imprimirDocumentoFiscalHTML({
-          ...rectCompleta,
-          cliente_nombre_razon: orig.cliente_nombre_razon || orig.cliente_nombre || rectCompleta.cliente_nombre_razon,
-          cliente_nif: orig.cliente_nif || rectCompleta.cliente_nif,
-          cliente_direccion: orig.cliente_direccion || rectCompleta.cliente_direccion
+          ...docRect,
+          cliente_nombre_razon: orig.cliente_nombre_razon || orig.cliente_nombre || docRect.cliente_nombre_razon,
+          cliente_nif: orig.cliente_nif || docRect.cliente_nif,
+          cliente_direccion: orig.cliente_direccion || docRect.cliente_direccion
         }, cfg);
       }
 
@@ -3241,25 +3181,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       const orig = modalFacturaNominativa.factura;
       const cfg = configFiscal;
 
-      let hash_anterior = '';
-      try {
-        const { data: ultimoTicket } = await supabase
-          .from('facturas_tickets')
-          .select('hash_actual')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        hash_anterior = ultimoTicket?.hash_actual || '';
-      } catch (errPrevHash) {
-        console.error('Error al obtener hash_anterior en Nominativa Backoffice:', errPrevHash);
-      }
-
+      const esEfectivoOrig = String(orig.metodo_pago || '').toLowerCase() === 'efectivo';
       const { data: docNom, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
         p_serie: 'F',
         p_tipo_documento: 'NOMINATIVA',
         p_mesa: orig.mesa,
         p_vendedor: adminVerificado.nombre,
-        p_metodo_pago: orig.metodo_pago,
+        p_metodo_pago: esEfectivoOrig ? 'efectivo' : 'tarjeta',
         p_importe_efectivo: orig.importe_efectivo,
         p_importe_tarjeta: orig.importe_tarjeta,
         p_subtotal_bruto: orig.subtotal_bruto,
@@ -3279,56 +3207,17 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       if (rpcError) throw rpcError;
 
-      const desgloseNom = calcularDesgloseImpuestosLineas(
-        (orig.lineas || []) as LineaTicketFiscal[],
-        Number(orig.descuento_general_porcentaje || 0),
-        Number(orig.total_final || 0)
-      );
-      const fechaNom = String(docNom?.fecha_expedicion || new Date().toISOString());
-      const hash_actual = await calcularHashVeriFactu(
-        String(docNom.numero_completo),
-        fechaNom,
-        Number(orig.total_final || 0),
-        hash_anterior
-      );
-
-      await supabase
-        .from('facturas_tickets')
-        .update({
-          tipo_factura: 'F1',
-          base_imponible_10: orig.base_imponible_10 ?? desgloseNom.base_imponible_10,
-          iva_10: orig.iva_10 ?? desgloseNom.iva_10,
-          base_imponible_21: orig.base_imponible_21 ?? desgloseNom.base_imponible_21,
-          iva_21: orig.iva_21 ?? desgloseNom.iva_21,
-          base_imponible: orig.base_imponible ?? desgloseNom.baseImponibleTotal,
-          cuota_iva: orig.cuota_iva ?? desgloseNom.cuotaIvaTotal,
-          hash_anterior,
-          hash_actual,
-          ticket_origen_id: orig.id,
-          ticket_origen_numero: orig.numero_completo,
-          cliente_email: modalFacturaNominativa.email?.trim() || null
-        })
-        .eq('id', docNom.id);
-
-      // Enlace bidireccional: vincular la factura en el ticket origen
-      await supabase
-        .from('facturas_tickets')
-        .update({
-          factura_asociada_id: docNom.id,
-          factura_asociada_numero: docNom.numero_completo,
-          cliente_email: modalFacturaNominativa.email?.trim() || null
-        })
-        .eq('id', orig.id);
-
-      const { data: nomCompleta } = await supabase
-        .from('facturas_tickets')
-        .select('*')
-        .eq('id', docNom.id)
-        .maybeSingle();
+      const emailContacto = modalFacturaNominativa.email?.trim() || null;
+      if (emailContacto && docNom?.id) {
+        await supabase
+          .from('facturas_tickets')
+          .update({ cliente_email: emailContacto })
+          .eq('id', docNom.id);
+      }
 
       setModalFacturaNominativa(null);
-      if (nomCompleta) {
-        imprimirDocumentoFiscalHTML(nomCompleta, cfg);
+      if (docNom) {
+        imprimirDocumentoFiscalHTML({ ...docNom, cliente_email: emailContacto }, cfg);
       }
 
       notificar(`Factura Nominativa ${docNom.numero_completo} generada e impresa correctamente.`, 'ok');
@@ -4703,23 +4592,35 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 )
                               )}
                               {(t.serie === 'T' || t.serie === 'F') && (
-                                <button
-                                  onClick={() =>
-                                    setModalRectificativa({
-                                      factura: t,
-                                      motivo: '',
-                                      procesando: false
-                                    })
-                                  }
-                                  className="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/30 font-bold text-[11px] transition-colors cursor-pointer"
-                                  title={
-                                    t.serie === 'F'
-                                      ? 'Emitir Factura Rectificativa de esta Factura Nominativa'
-                                      : 'Emitir Factura Rectificativa (Devolución legal)'
-                                  }
-                                >
-                                  ↩️ Rectificar
-                                </button>
+                                t.estado_fiscal === 'RECTIFICADO' ? (
+                                  <span
+                                    className="px-2 py-1.5 rounded-lg bg-rose-950/50 text-rose-300/70 border border-rose-500/20 font-bold text-[11px]"
+                                    title="Este documento ya fue rectificado"
+                                  >
+                                    ✓ Rectificado
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() =>
+                                      setModalRectificativa({
+                                        factura: t,
+                                        motivo: '',
+                                        procesando: false
+                                      })
+                                    }
+                                    disabled={t.estado_fiscal === 'RECTIFICADO' || t.estado_fiscal === 'CANJEADO_FACTURA'}
+                                    className="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 disabled:opacity-40 disabled:cursor-not-allowed text-rose-300 border border-rose-500/30 font-bold text-[11px] transition-colors cursor-pointer"
+                                    title={
+                                      t.estado_fiscal === 'CANJEADO_FACTURA'
+                                        ? 'Ticket canjeado a factura nominativa: rectifica la factura F asociada'
+                                        : t.serie === 'F'
+                                        ? 'Emitir Factura Rectificativa de esta Factura Nominativa'
+                                        : 'Emitir Factura Rectificativa (Devolución legal)'
+                                    }
+                                  >
+                                    ↩️ Rectificar
+                                  </button>
+                                )
                               )}
                             </div>
                           </td>

@@ -22,7 +22,7 @@ import {
   WifiOff
 } from 'lucide-react';
 import { supabase } from './supabase';
-import { calcularHashVeriFactu, calcularDesgloseImpuestosLineas, obtenerFactorConversion, redondearMoneda, type UnidadMedida } from './fiscalService';
+import { obtenerFactorConversion, redondearMoneda, type UnidadMedida } from './fiscalService';
 import StaffPortal from './StaffPortal';
 import EscapeRooms from './EscapeRooms';
 import LoyverseDashboard from './LoyverseDashboard';
@@ -321,20 +321,7 @@ export default function App() {
               const subtotalBruto = redondearMoneda(Number(pedido?.totales?.subtotalBruto ?? totalFinal));
               const dtoGeneralPorc = Number(pedido?.totales?.dtoGeneralPorc ?? 0);
               const descuentoTotalImporte = redondearMoneda(Number(pedido?.totales?.descuentoTotalImporte ?? 0));
-              const metodo = pedido?.metodo === 'tarjeta' ? 'tarjeta' : 'efectivo';
-
-              let hash_anterior = '';
-              try {
-                const { data: ultimoTicket } = await supabase
-                  .from('facturas_tickets')
-                  .select('hash_actual')
-                  .order('id', { ascending: false })
-                  .limit(1)
-                  .maybeSingle();
-                hash_anterior = ultimoTicket?.hash_actual || '';
-              } catch (errHashPrev) {
-                console.error('Error obteniendo hash_anterior VeriFactu:', errHashPrev);
-              }
+              const metodo = pedido?.metodo === 'efectivo' ? 'efectivo' : 'tarjeta';
 
               const { data: docEmitido, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
                 p_serie: 'T',
@@ -343,7 +330,7 @@ export default function App() {
                 p_vendedor: pedido.vendedor || 'Camarero',
                 p_metodo_pago: metodo,
                 p_importe_efectivo: metodo === 'efectivo' ? totalFinal : 0,
-                p_importe_tarjeta: metodo === 'tarjeta' ? totalFinal : 0,
+                p_importe_tarjeta: metodo !== 'efectivo' ? totalFinal : 0,
                 p_subtotal_bruto: subtotalBruto,
                 p_descuento_general_porc: dtoGeneralPorc,
                 p_descuento_total_imp: descuentoTotalImporte,
@@ -354,50 +341,6 @@ export default function App() {
               });
 
               if (rpcError) throw rpcError;
-
-              try {
-                const numeroTicket = String(docEmitido?.numero_completo || `T-${docEmitido?.id || Date.now()}`);
-                const fechaExp = String(docEmitido?.fecha_expedicion || pedido.fecha || new Date().toISOString());
-                const hash_actual = await calcularHashVeriFactu(numeroTicket, fechaExp, totalFinal, hash_anterior);
-                const desgloseOffline = calcularDesgloseImpuestosLineas(pedido.lineas || [], dtoGeneralPorc, totalFinal);
-                const base10 = redondearMoneda(Number(pedido?.totales?.base_imponible_10 ?? desgloseOffline.base_imponible_10));
-                const iva10 = redondearMoneda(Number(pedido?.totales?.iva_10 ?? desgloseOffline.iva_10));
-                const base21 = redondearMoneda(Number(pedido?.totales?.base_imponible_21 ?? desgloseOffline.base_imponible_21));
-                const iva21 = redondearMoneda(Number(pedido?.totales?.iva_21 ?? desgloseOffline.iva_21));
-                const baseImponible = redondearMoneda(Number(pedido?.totales?.baseImponibleTotal ?? desgloseOffline.baseImponibleTotal));
-                const cuotaIva = redondearMoneda(Number(pedido?.totales?.cuotaIvaTotal ?? desgloseOffline.cuotaIvaTotal));
-                if (docEmitido?.id) {
-                  const { error: vfErr } = await supabase
-                    .from('facturas_tickets')
-                    .update({
-                      tipo_factura: 'F2',
-                      base_imponible_10: base10,
-                      iva_10: iva10,
-                      base_imponible_21: base21,
-                      iva_21: iva21,
-                      base_imponible: baseImponible,
-                      cuota_iva: cuotaIva,
-                      total_final: totalFinal,
-                      hash_anterior,
-                      hash_actual
-                    })
-                    .eq('id', docEmitido.id);
-                  if (vfErr) {
-                    await supabase
-                      .from('facturas_tickets')
-                      .update({
-                        base_imponible: baseImponible,
-                        cuota_iva: cuotaIva,
-                        total_final: totalFinal,
-                        hash_anterior,
-                        hash_actual
-                      })
-                      .eq('id', docEmitido.id);
-                  }
-                }
-              } catch (vfErr) {
-                console.error('Error VeriFactu al sincronizar pedido offline:', vfErr);
-              }
 
               if (pedido.mesa && pedido.tipo_operacion !== 'cobro_parcial') {
                 await supabase

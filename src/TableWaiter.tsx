@@ -16,7 +16,6 @@ import {
 } from './barraService';
 import {
   obtenerConfiguracionFiscal,
-  calcularHashVeriFactu,
   calcularDesgloseImpuestosLineas,
   obtenerFactorConversion,
   imprimirDocumentoFiscalHTML,
@@ -1531,24 +1530,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         throw new Error('Sin conexión a internet (offline)');
       }
 
-      // Paso 2 (VeriFactu): Obtener el hash_actual del último ticket emitido (SELECT hash_actual FROM facturas_tickets ORDER BY id DESC LIMIT 1)
-      let hash_anterior = '';
-      try {
-        const { data: ultimoTicket } = await supabase
-          .from('facturas_tickets')
-          .select('hash_actual')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        hash_anterior = ultimoTicket?.hash_actual || '';
-      } catch (errPrevHash) {
-        console.error('Error al obtener hash_anterior en VeriFactu:', errPrevHash);
-        hash_anterior = '';
-      }
-
       const { data: docEmitido, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
         p_serie: 'T', p_tipo_documento: 'SIMPLIFICADA', p_mesa: modalCobroParcial.mesaNombre, p_vendedor: camareroActivo.nombre,
-        p_metodo_pago: metodo, p_importe_efectivo: metodo === 'efectivo' ? desglose.totalFinal : 0, p_importe_tarjeta: metodo === 'tarjeta' ? desglose.totalFinal : 0,
+        p_metodo_pago: metodo === 'efectivo' ? 'efectivo' : 'tarjeta', p_importe_efectivo: metodo === 'efectivo' ? desglose.totalFinal : 0, p_importe_tarjeta: metodo !== 'efectivo' ? desglose.totalFinal : 0,
         p_subtotal_bruto: desglose.subtotalBruto, p_descuento_general_porc: desglose.dtoGeneralPorc, p_descuento_total_imp: desglose.descuentoTotalImporte,
         p_autorizado_por: autorizadorDescuentoMesa[modalCobroParcial.mesaNombre] || null, p_tipo_iva: cfg.iva_defecto || 10, p_total_final: desglose.totalFinal, p_lineas: desglose.lineasCalculadas
       });
@@ -1601,26 +1585,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         numero_factura_legal: docEmitido.numero_completo
       }]);
 
-      const nuevoEfectivo = redondearMoneda(Number(cajaHoy.total_efectivo) + (metodo === 'efectivo' ? desglose.totalFinal : 0));
-      const nuevaTarjeta = redondearMoneda(Number(cajaHoy.total_tarjeta) + (metodo === 'tarjeta' ? desglose.totalFinal : 0));
-      await supabase.from('caja_diaria').update({ total_efectivo: nuevoEfectivo, total_tarjeta: nuevaTarjeta }).eq('id', cajaHoy.id);
+      const deltaEfParcial = metodo === 'efectivo' ? desglose.totalFinal : 0;
+      const deltaTarParcial = metodo !== 'efectivo' ? desglose.totalFinal : 0;
+      await actualizarCajaDiariaAtomica(cajaHoy.id, deltaEfParcial, deltaTarParcial);
 
-      // Paso 3 y Paso 4 (VeriFactu): Calcular SHA-256 y guardar tipo_factura: 'F2', hash_anterior y hash_actual en facturas_tickets
-      await encadenarTicketVeriFactu({
-        docEmitido,
-        hash_anterior,
-        mesa: modalCobroParcial.mesaNombre,
-        vendedor: camareroActivo.nombre,
-        metodo,
-        desglose,
-        ivaDefecto: cfg.iva_defecto || 10,
-        autorizadoPor: autorizadorDescuentoMesa[modalCobroParcial.mesaNombre] || null
-      });
-
-      const { data: facturaCompleta } = await supabase.from('facturas_tickets').select('*').eq('id', docEmitido.id).maybeSingle();
       setModalCobroParcial(null);
-      if (facturaCompleta) {
-        imprimirDocumentoFiscalHTML(facturaCompleta, cfg);
+      if (docEmitido) {
+        imprimirDocumentoFiscalHTML({ ...docEmitido, metodo_pago: metodo }, cfg);
       }
 
       await descontarInventarioSupabase(itemsProcesados);
@@ -2252,145 +2223,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
   const descontarInventarioSupabase = descontarStockPedidoOffline;
 
-  // Función auxiliar VeriFactu: calcula el hash SHA-256 (NumeroTicket + FechaExpedicion + Total + HashAnterior)
-  // y actualiza/inserta en facturas_tickets con tipo_factura: 'F2' o 'F1', hash_anterior y hash_actual dentro de try/catch
-  const encadenarTicketVeriFactu = async (params: {
-    docEmitido: any;
-    hash_anterior: string;
-    mesa: string;
-    vendedor: string;
-    metodo: 'efectivo' | 'tarjeta' | 'bizum';
-    desglose: any;
-    ivaDefecto: number;
-    autorizadoPor: string | null;
-    datosFiscales?: DatosFiscalesCliente;
-  }) => {
-    try {
-      const { docEmitido, hash_anterior, mesa, vendedor, metodo, desglose, ivaDefecto, autorizadoPor, datosFiscales } = params;
-      const fechaExpedicion = String(docEmitido?.fecha_expedicion || new Date().toISOString());
-      const numeroTicket = String(
-        docEmitido?.numero_completo || `T-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`
-      );
-
-      const esFacturaCompleta = Boolean(datosFiscales && datosFiscales.nifCif && datosFiscales.razonSocial);
-      const direccionCompleta = datosFiscales
-        ? `${datosFiscales.direccion}${datosFiscales.codigoPostal ? ` (CP ${datosFiscales.codigoPostal})` : ''}`.trim()
-        : null;
-
-      // Paso 3: Calcular Hash Actual (SHA-256) nativo del navegador sobre NumeroTicket + FechaExpedicion + Total + HashAnterior
-      const hash_actual = await calcularHashVeriFactu(
-        numeroTicket,
-        fechaExpedicion,
-        desglose.totalFinal,
-        hash_anterior
-      );
-
-      const base10 = redondearMoneda(Number(desglose.base_imponible_10 ?? 0));
-      const iva10 = redondearMoneda(Number(desglose.iva_10 ?? 0));
-      const base21 = redondearMoneda(Number(desglose.base_imponible_21 ?? 0));
-      const iva21 = redondearMoneda(Number(desglose.iva_21 ?? 0));
-      const baseImponible = redondearMoneda(
-        Number(desglose.baseImponibleTotal ?? redondearMoneda(desglose.totalFinal / (1 + ivaDefecto / 100)))
-      );
-      const cuotaIva = redondearMoneda(
-        Number(desglose.cuotaIvaTotal ?? redondearMoneda(desglose.totalFinal - baseImponible))
-      );
-
-      // Paso 3 (IVA) y Paso 4 (VeriFactu): Guardar desglose de impuestos (10% y 21%), tipo_factura: 'F1' (Nominativa) o 'F2' (Simplificada), hash_anterior y hash_actual en facturas_tickets
-      if (docEmitido?.id) {
-        const updatePayload: any = {
-          tipo_factura: esFacturaCompleta ? 'F1' : 'F2',
-          metodo_pago: metodo,
-          base_imponible_10: base10,
-          iva_10: iva10,
-          base_imponible_21: base21,
-          iva_21: iva21,
-          base_imponible: baseImponible,
-          cuota_iva: cuotaIva,
-          total_final: desglose.totalFinal,
-          hash_anterior,
-          hash_actual
-        };
-        if (esFacturaCompleta) {
-          updatePayload.serie = 'F';
-          updatePayload.tipo_documento = 'NOMINATIVA';
-          updatePayload.cliente_nombre_razon = datosFiscales!.razonSocial.trim();
-          updatePayload.cliente_nif = datosFiscales!.nifCif.trim().toUpperCase();
-          updatePayload.cliente_direccion = direccionCompleta;
-        }
-
-        const { error: updateErr } = await supabase
-          .from('facturas_tickets')
-          .update(updatePayload)
-          .eq('id', docEmitido.id);
-
-        if (updateErr) {
-          console.error('Aviso VeriFactu/IVA (update completo):', updateErr);
-          await supabase
-            .from('facturas_tickets')
-            .update({
-              metodo_pago: metodo,
-              base_imponible: baseImponible,
-              cuota_iva: cuotaIva,
-              total_final: desglose.totalFinal,
-              hash_anterior,
-              hash_actual,
-              ...(esFacturaCompleta
-                ? {
-                    serie: 'F',
-                    tipo_documento: 'NOMINATIVA',
-                    cliente_nombre_razon: datosFiscales!.razonSocial.trim(),
-                    cliente_nif: datosFiscales!.nifCif.trim().toUpperCase(),
-                    cliente_direccion: direccionCompleta
-                  }
-                : {})
-            })
-            .eq('id', docEmitido.id);
-        }
-      } else {
-        const payloadTicketCompleto: any = {
-          serie: esFacturaCompleta ? 'F' : 'T',
-          tipo_documento: esFacturaCompleta ? 'NOMINATIVA' : 'SIMPLIFICADA',
-          tipo_factura: esFacturaCompleta ? 'F1' : 'F2',
-          numero_completo: numeroTicket,
-          fecha_expedicion: fechaExpedicion,
-          mesa,
-          vendedor_nombre: vendedor,
-          metodo_pago: metodo,
-          importe_efectivo: metodo === 'efectivo' ? desglose.totalFinal : 0,
-          importe_tarjeta: metodo !== 'efectivo' ? desglose.totalFinal : 0,
-          subtotal_bruto: desglose.subtotalBruto,
-          descuento_general_porcentaje: desglose.dtoGeneralPorc,
-          descuento_total_importe: desglose.descuentoTotalImporte,
-          autorizado_por: autorizadoPor,
-          base_imponible_10: base10,
-          iva_10: iva10,
-          base_imponible_21: base21,
-          iva_21: iva21,
-          base_imponible: baseImponible,
-          cuota_iva: cuotaIva,
-          tipo_iva_aplicado: ivaDefecto,
-          total_final: desglose.totalFinal,
-          lineas: desglose.lineasCalculadas,
-          estado_fiscal: 'EMITIDO',
-          hash_anterior,
-          hash_actual,
-          cliente_nombre_razon: esFacturaCompleta ? datosFiscales!.razonSocial.trim() : null,
-          cliente_nif: esFacturaCompleta ? datosFiscales!.nifCif.trim().toUpperCase() : null,
-          cliente_direccion: esFacturaCompleta ? direccionCompleta : null
-        };
-        const { error: insertErr } = await supabase.from('facturas_tickets').insert([payloadTicketCompleto]);
-        if (insertErr) {
-          const { base_imponible_10: _b10, iva_10: _i10, base_imponible_21: _b21, iva_21: _i21, ...payloadFallback } = payloadTicketCompleto;
-          void _b10; void _i10; void _b21; void _i21;
-          await supabase.from('facturas_tickets').insert([payloadFallback]);
-        }
-      }
-    } catch (verifactuErr) {
-      console.error('Error en cálculo/inserción VeriFactu (no bloqueante):', verifactuErr);
-    }
-  };
-
   const cobrarMesaLegal = async (
     mesaNombre: string,
     metodo: 'efectivo' | 'tarjeta' | 'bizum',
@@ -2428,21 +2260,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     try {
       if (!navigator.onLine) {
         throw new Error('Sin conexión a internet (offline)');
-      }
-
-      // Paso 2 (VeriFactu): Obtener el hash_actual del último ticket emitido (SELECT hash_actual FROM facturas_tickets ORDER BY id DESC LIMIT 1)
-      let hash_anterior = '';
-      try {
-        const { data: ultimoTicket } = await supabase
-          .from('facturas_tickets')
-          .select('hash_actual')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        hash_anterior = ultimoTicket?.hash_actual || '';
-      } catch (errPrevHash) {
-        console.error('Error al obtener hash_anterior en VeriFactu:', errPrevHash);
-        hash_anterior = '';
       }
 
       const { data: docEmitido, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
@@ -2485,29 +2302,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       const deltaTarjeta = metodo !== 'efectivo' ? desglose.totalFinal : 0;
       await actualizarCajaDiariaAtomica(cajaHoy.id, deltaEfectivo, deltaTarjeta);
 
-      // Paso 3 y Paso 4 (VeriFactu): Calcular SHA-256 y guardar tipo_factura: 'F2' o 'F1', hash_anterior y hash_actual en facturas_tickets
-      await encadenarTicketVeriFactu({
-        docEmitido,
-        hash_anterior,
-        mesa: mesaNombre,
-        vendedor: camareroActivo.nombre,
-        metodo,
-        desglose,
-        ivaDefecto: cfg.iva_defecto || 10,
-        autorizadoPor: autorizadorDescuentoMesa[mesaNombre] || null,
-        datosFiscales
-      });
-
-      const { data: facturaCompleta } = await supabase
-        .from('facturas_tickets')
-        .select('*')
-        .eq('id', docEmitido.id)
-        .maybeSingle();
-
       setCobrandoMesa(null);
-      if (facturaCompleta) {
+      if (docEmitido) {
         imprimirDocumentoFiscalHTML({
-          ...facturaCompleta,
+          ...docEmitido,
           metodo_pago: metodo,
           ...(esFacturaCompleta
             ? {
@@ -2783,27 +2581,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         tipo_iva: Number(l.porcentaje_iva ?? l.tipo_iva ?? orig.tipo_iva_aplicado ?? 10) === 21 ? 21 : 10
       }));
 
-      let hash_anterior = '';
-      try {
-        const { data: ultimoTicket } = await supabase
-          .from('facturas_tickets')
-          .select('hash_actual')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        hash_anterior = ultimoTicket?.hash_actual || '';
-      } catch (errPrevHash) {
-        console.error('Error al obtener hash_anterior en Rectificativa:', errPrevHash);
-      }
-
+      const esEfectivoOrig = String(orig.metodo_pago || '').toLowerCase() === 'efectivo';
       const { data: docRect, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
         p_serie: 'R',
         p_tipo_documento: 'RECTIFICATIVA',
         p_mesa: orig.mesa,
         p_vendedor: camareroActivo.nombre,
-        p_metodo_pago: orig.metodo_pago,
-        p_importe_efectivo: orig.metodo_pago === 'efectivo' ? importeNegativo : 0,
-        p_importe_tarjeta: orig.metodo_pago === 'tarjeta' ? importeNegativo : 0,
+        p_metodo_pago: esEfectivoOrig ? 'efectivo' : 'tarjeta',
+        p_importe_efectivo: esEfectivoOrig ? importeNegativo : 0,
+        p_importe_tarjeta: !esEfectivoOrig ? importeNegativo : 0,
         p_subtotal_bruto: brutoNegativo,
         p_descuento_general_porc: orig.descuento_general_porcentaje || 0,
         p_descuento_total_imp: redondearMoneda(-Math.abs(Number(orig.descuento_total_importe || 0))),
@@ -2817,35 +2603,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       });
 
       if (rpcError) throw rpcError;
-
-      // Encadenar VeriFactu y desglose exacto de IVA 10% y 21% negativo en la Factura Rectificativa
-      const desgloseNegativo = calcularDesgloseImpuestosLineas(
-        lineasNegativas,
-        Number(orig.descuento_general_porcentaje || 0),
-        importeNegativo
-      );
-      const fechaRect = String(docRect?.fecha_expedicion || new Date().toISOString());
-      const hash_actual = await calcularHashVeriFactu(
-        String(docRect.numero_completo),
-        fechaRect,
-        importeNegativo,
-        hash_anterior
-      );
-
-      await supabase
-        .from('facturas_tickets')
-        .update({
-          tipo_factura: 'R4',
-          base_imponible_10: desgloseNegativo.base_imponible_10,
-          iva_10: desgloseNegativo.iva_10,
-          base_imponible_21: desgloseNegativo.base_imponible_21,
-          iva_21: desgloseNegativo.iva_21,
-          base_imponible: desgloseNegativo.baseImponibleTotal,
-          cuota_iva: desgloseNegativo.cuotaIvaTotal,
-          hash_anterior,
-          hash_actual
-        })
-        .eq('id', docRect.id);
 
       // Devolver stock al inventario de forma secuencial
       for (const l of orig.lineas || []) {
@@ -2874,31 +2631,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       }
 
       if (cajaHoy && cajaHoy.estado === 'abierta') {
-        const nuevoEfectivo = redondearMoneda(
-          Number(cajaHoy.total_efectivo) + (orig.metodo_pago === 'efectivo' ? importeNegativo : 0)
-        );
-        const nuevaTarjeta = redondearMoneda(
-          Number(cajaHoy.total_tarjeta) + (orig.metodo_pago === 'tarjeta' ? importeNegativo : 0)
-        );
-
-        await supabase
-          .from('caja_diaria')
-          .update({
-            total_efectivo: nuevoEfectivo,
-            total_tarjeta: nuevaTarjeta
-          })
-          .eq('id', cajaHoy.id);
+        const deltaEfRect = esEfectivoOrig ? importeNegativo : 0;
+        const deltaTarRect = !esEfectivoOrig ? importeNegativo : 0;
+        await actualizarCajaDiariaAtomica(cajaHoy.id, deltaEfRect, deltaTarRect);
       }
 
-      const { data: rectCompleta } = await supabase
-        .from('facturas_tickets')
-        .select('*')
-        .eq('id', docRect.id)
-        .maybeSingle();
-
       setModalRectificativa(null);
-      if (rectCompleta) {
-        imprimirDocumentoFiscalHTML(rectCompleta, cfg);
+      if (docRect) {
+        imprimirDocumentoFiscalHTML(docRect, cfg);
       }
 
       mostrarAlerta(`Factura Rectificativa ${docRect.numero_completo} emitida e impresa.`, 'exito');
@@ -2925,25 +2665,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       const cfgFallback = configFiscal || { razon_social: 'NEXUS CORDOBA S.L.', nombre_comercial: 'Café Bar Nexus', nif_cif: 'B93887990', direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
       const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
 
-      let hash_anterior = '';
-      try {
-        const { data: ultimoTicket } = await supabase
-          .from('facturas_tickets')
-          .select('hash_actual')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        hash_anterior = ultimoTicket?.hash_actual || '';
-      } catch (errPrevHash) {
-        console.error('Error al obtener hash_anterior en Nominativa:', errPrevHash);
-      }
-
+      const esEfectivoOrig = String(orig.metodo_pago || '').toLowerCase() === 'efectivo';
       const { data: docNom, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
         p_serie: 'F',
         p_tipo_documento: 'NOMINATIVA',
         p_mesa: orig.mesa,
         p_vendedor: camareroActivo.nombre,
-        p_metodo_pago: orig.metodo_pago,
+        p_metodo_pago: esEfectivoOrig ? 'efectivo' : 'tarjeta',
         p_importe_efectivo: orig.importe_efectivo,
         p_importe_tarjeta: orig.importe_tarjeta,
         p_subtotal_bruto: orig.subtotal_bruto,
@@ -2963,69 +2691,29 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
       if (rpcError) throw rpcError;
 
-      const desgloseNom = calcularDesgloseImpuestosLineas(
-        (orig.lineas || []) as LineaTicketFiscal[],
-        Number(orig.descuento_general_porcentaje || 0),
-        Number(orig.total_final || 0)
-      );
-      const fechaNom = String(docNom?.fecha_expedicion || new Date().toISOString());
-      const hash_actual = await calcularHashVeriFactu(
-        String(docNom.numero_completo),
-        fechaNom,
-        Number(orig.total_final || 0),
-        hash_anterior
-      );
-
-      await supabase
-        .from('facturas_tickets')
-        .update({
-          tipo_factura: 'F1',
-          base_imponible_10: orig.base_imponible_10 ?? desgloseNom.base_imponible_10,
-          iva_10: orig.iva_10 ?? desgloseNom.iva_10,
-          base_imponible_21: orig.base_imponible_21 ?? desgloseNom.base_imponible_21,
-          iva_21: orig.iva_21 ?? desgloseNom.iva_21,
-          base_imponible: orig.base_imponible ?? desgloseNom.baseImponibleTotal,
-          cuota_iva: orig.cuota_iva ?? desgloseNom.cuotaIvaTotal,
-          hash_anterior,
-          hash_actual,
-          ticket_origen_id: orig.id,
-          ticket_origen_numero: orig.numero_completo,
-          cliente_email: modalFacturaNominativa.email?.trim() || null
-        })
-        .eq('id', docNom.id);
-
-      // Enlace bidireccional: vincular la factura en el ticket origen
-      await supabase
-        .from('facturas_tickets')
-        .update({
-          factura_asociada_id: docNom.id,
-          factura_asociada_numero: docNom.numero_completo,
-          cliente_email: modalFacturaNominativa.email?.trim() || null
-        })
-        .eq('id', orig.id);
-
-      const { data: nomCompleta } = await supabase
-        .from('facturas_tickets')
-        .select('*')
-        .eq('id', docNom.id)
-        .maybeSingle();
+      const emailContacto = modalFacturaNominativa.email?.trim() || null;
+      if (emailContacto && docNom?.id) {
+        await supabase
+          .from('facturas_tickets')
+          .update({ cliente_email: emailContacto })
+          .eq('id', docNom.id);
+      }
 
       setModalFacturaNominativa(null);
-      if (nomCompleta) {
-        imprimirDocumentoFiscalHTML(nomCompleta, cfg);
+      if (docNom) {
+        imprimirDocumentoFiscalHTML({ ...docNom, cliente_email: emailContacto }, cfg);
       }
 
       setFacturasHoy((prev) => [
-        nomCompleta || {
-          ...docNom,
-          tipo_factura: 'F1',
-          serie: 'F',
-          ticket_origen_id: orig.id,
-          ticket_origen_numero: orig.numero_completo
-        },
+        { ...docNom, cliente_email: emailContacto },
         ...prev.map((f) =>
           f.id === orig.id
-            ? { ...f, factura_asociada_id: docNom.id, factura_asociada_numero: docNom.numero_completo }
+            ? {
+                ...f,
+                estado_fiscal: 'CANJEADO_FACTURA',
+                factura_asociada_id: docNom.id,
+                factura_asociada_numero: docNom.numero_completo
+              }
             : f
         )
       ]);
