@@ -38,7 +38,9 @@ import {
   KeyRound,
   Palmtree,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  Database,
+  Mail
 } from 'lucide-react';
 import {
   BUCKET_EMPLEADO_DOCUMENTOS,
@@ -67,6 +69,63 @@ import {
 interface BackofficeProps {
   onBack?: () => void;
   initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'empleados' | 'configuracion' | 'gastos';
+}
+
+const LIMITE_SUPABASE_DB_MB = 500;
+const LIMITE_RESEND_MENSUAL = 3000;
+const SUPABASE_PANEL_USAGE_URL = 'https://supabase.com/dashboard/project/buwzeodmfhagcrvqjuim/reports/database';
+
+const TABLAS_CUOTA_LABELS: Array<{ key: string; label: string }> = [
+  { key: 'facturas_tickets', label: 'Facturas / Tickets' },
+  { key: 'comandas_cocina', label: 'Comandas Cocina' },
+  { key: 'tickets_barra', label: 'Tickets Barra' },
+  { key: 'reservas_mesas', label: 'Reservas Mesas' },
+  { key: 'fichajes', label: 'Fichajes' },
+  { key: 'movimientos_stock', label: 'Movimientos Stock' }
+];
+
+const obtenerEstiloCuota = (porcentaje: number) => {
+  if (porcentaje >= 85) {
+    return {
+      nivel: 'critico' as const,
+      etiqueta: 'Crítico (≥ 85%)',
+      barraClass: 'bg-rose-500',
+      textoClass: 'text-rose-400',
+      badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+      alertaClass: 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+    };
+  }
+  if (porcentaje >= 70) {
+    return {
+      nivel: 'aviso' as const,
+      etiqueta: 'Atención (70%-84%)',
+      barraClass: 'bg-amber-500',
+      textoClass: 'text-amber-400',
+      badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+      alertaClass: 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+    };
+  }
+  return {
+    nivel: 'ok' as const,
+    etiqueta: 'Óptimo (< 70%)',
+    barraClass: 'bg-emerald-500',
+    textoClass: 'text-emerald-400',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    alertaClass: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+  };
+};
+
+interface MetricasBdCuota {
+  db_bytes: number;
+  tablas: Record<string, number>;
+  medido_en?: string;
+}
+
+interface MetricasResendCuota {
+  enviadosHoy: number;
+  enviadosMes: number;
+  erroresMes: number;
+  medido_en?: string;
 }
 
 interface IngredienteEscandalloUI {
@@ -474,6 +533,15 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [registrandoCompra, setRegistrandoCompra] = useState<boolean>(false);
   const [guardandoEmpleado, setGuardandoEmpleado] = useState<boolean>(false);
   const [guardandoConfigFiscal, setGuardandoConfigFiscal] = useState<boolean>(false);
+  const [cargandoCuotas, setCargandoCuotas] = useState<boolean>(false);
+  const [errorCuotaBd, setErrorCuotaBd] = useState<string | null>(null);
+  const [errorCuotaResend, setErrorCuotaResend] = useState<string | null>(null);
+  const [metricasBdCuota, setMetricasBdCuota] = useState<MetricasBdCuota | null>(null);
+  const [metricasResendCuota, setMetricasResendCuota] = useState<MetricasResendCuota>({
+    enviadosHoy: 0,
+    enviadosMes: 0,
+    erroresMes: 0
+  });
   const [creandoCategoria, setCreandoCategoria] = useState<boolean>(false);
 
   const [empleados, setEmpleados] = useState<any[]>([]);
@@ -2631,6 +2699,64 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     }
   };
 
+  const cargarMetricasCuotas = async () => {
+    setCargandoCuotas(true);
+    setErrorCuotaBd(null);
+    setErrorCuotaResend(null);
+
+    try {
+      const ahora = new Date();
+      const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate()).toISOString();
+      const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1).toISOString();
+
+      const [bdRes, hoyRes, mesRes, erroresRes] = await Promise.all([
+        supabase.rpc('obtener_metricas_bd_cuota'),
+        supabase
+          .from('log_envios_email')
+          .select('id', { count: 'exact', head: true })
+          .eq('estado', 'enviado')
+          .gte('created_at', inicioHoy),
+        supabase
+          .from('log_envios_email')
+          .select('id', { count: 'exact', head: true })
+          .eq('estado', 'enviado')
+          .gte('created_at', inicioMes),
+        supabase
+          .from('log_envios_email')
+          .select('id', { count: 'exact', head: true })
+          .eq('estado', 'error')
+          .gte('created_at', inicioMes)
+      ]);
+
+      if (bdRes.error) {
+        setErrorCuotaBd(bdRes.error.message || 'No se pudo consultar la cuota de base de datos.');
+      } else if (bdRes.data) {
+        setMetricasBdCuota({
+          db_bytes: Number(bdRes.data.db_bytes || 0),
+          tablas: (bdRes.data.tablas || {}) as Record<string, number>,
+          medido_en: bdRes.data.medido_en
+        });
+      }
+
+      const primerErrorEmail = hoyRes.error || mesRes.error || erroresRes.error;
+      if (primerErrorEmail) {
+        setErrorCuotaResend(primerErrorEmail.message || 'No se pudo consultar el registro de envíos de email.');
+      } else {
+        setMetricasResendCuota({
+          enviadosHoy: hoyRes.count ?? 0,
+          enviadosMes: mesRes.count ?? 0,
+          erroresMes: erroresRes.count ?? 0,
+          medido_en: ahora.toISOString()
+        });
+      }
+    } catch (err: any) {
+      console.error('Error cargando métricas de cuotas:', err);
+      setErrorCuotaBd((prev) => prev || err?.message || 'Error al cargar métricas');
+    } finally {
+      setCargandoCuotas(false);
+    }
+  };
+
   useEffect(() => {
     if (adminVerificado && tabActiva === 'empleados') {
       cargarEmpleados();
@@ -2647,6 +2773,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       cargarProveedores();
     }
     if (adminVerificado && tabActiva === 'gastos') cargarMovimientosGenerales();
+    if (adminVerificado && tabActiva === 'configuracion') cargarMetricasCuotas();
   }, [tabActiva, adminVerificado, mesGastos, filtroFichajeEmpleado, filtroFichajeDesde, filtroFichajeHasta]);
 
   useEffect(() => {
@@ -7869,71 +7996,296 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
         {/* ================= PESTAÑA 6: CONFIGURACIÓN FISCAL ================= */}
         {tabActiva === 'configuracion' && (
-          <form
-            onSubmit={guardarConfiguracionFiscal}
-            className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 max-w-2xl space-y-4"
-          >
-            <h3 className="text-lg font-black text-white">⚙️ Datos Fiscales del Emisor (VeriFactu / Facturación)</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-[10px] font-black uppercase text-slate-400">Nombre Comercial</label>
-                <input
-                  type="text"
-                  value={configFiscal.nombre_comercial}
-                  onChange={(e) => setConfigFiscal({ ...configFiscal, nombre_comercial: e.target.value })}
-                  disabled={guardandoConfigFiscal}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
-                />
+          <div className="space-y-6">
+            <form
+              onSubmit={guardarConfiguracionFiscal}
+              className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 max-w-2xl space-y-4"
+            >
+              <h3 className="text-lg font-black text-white">⚙️ Datos Fiscales del Emisor (VeriFactu / Facturación)</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400">Nombre Comercial</label>
+                  <input
+                    type="text"
+                    value={configFiscal.nombre_comercial}
+                    onChange={(e) => setConfigFiscal({ ...configFiscal, nombre_comercial: e.target.value })}
+                    disabled={guardandoConfigFiscal}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400">Razón Social</label>
+                  <input
+                    type="text"
+                    value={configFiscal.razon_social}
+                    onChange={(e) => setConfigFiscal({ ...configFiscal, razon_social: e.target.value })}
+                    disabled={guardandoConfigFiscal}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400">NIF / CIF</label>
+                  <input
+                    type="text"
+                    value={configFiscal.nif_cif}
+                    onChange={(e) => setConfigFiscal({ ...configFiscal, nif_cif: e.target.value })}
+                    disabled={guardandoConfigFiscal}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-400">Teléfono</label>
+                  <input
+                    type="text"
+                    value={configFiscal.telefono}
+                    onChange={(e) => setConfigFiscal({ ...configFiscal, telefono: e.target.value })}
+                    disabled={guardandoConfigFiscal}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-[10px] font-black uppercase text-slate-400">Dirección Fiscal</label>
+                  <input
+                    type="text"
+                    value={configFiscal.direccion_fiscal}
+                    onChange={(e) => setConfigFiscal({ ...configFiscal, direccion_fiscal: e.target.value })}
+                    disabled={guardandoConfigFiscal}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="text-[10px] font-black uppercase text-slate-400">Razón Social</label>
-                <input
-                  type="text"
-                  value={configFiscal.razon_social}
-                  onChange={(e) => setConfigFiscal({ ...configFiscal, razon_social: e.target.value })}
-                  disabled={guardandoConfigFiscal}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
-                />
+              <button
+                type="submit"
+                disabled={guardandoConfigFiscal}
+                className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black px-6 py-3 rounded-xl text-xs uppercase"
+              >
+                {guardandoConfigFiscal ? 'Guardando...' : '💾 Guardar Configuración Fiscal'}
+              </button>
+            </form>
+
+            {/* Medidores de Cuotas Gratuitas: Supabase (500 MB) y Resend (3.000/mes) */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-black text-white">📊 Seguimiento de Cuotas Gratuitas (Infraestructura)</h3>
+                  <p className="text-xs text-slate-400">
+                    Control preventivo de almacenamiento en Supabase y envíos mensuales en Resend.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={cargarMetricasCuotas}
+                  disabled={cargandoCuotas}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${cargandoCuotas ? 'animate-spin' : ''}`} />
+                  {cargandoCuotas ? 'Actualizando...' : 'Actualizar cuotas'}
+                </button>
               </div>
-              <div>
-                <label className="text-[10px] font-black uppercase text-slate-400">NIF / CIF</label>
-                <input
-                  type="text"
-                  value={configFiscal.nif_cif}
-                  onChange={(e) => setConfigFiscal({ ...configFiscal, nif_cif: e.target.value })}
-                  disabled={guardandoConfigFiscal}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-black uppercase text-slate-400">Teléfono</label>
-                <input
-                  type="text"
-                  value={configFiscal.telefono}
-                  onChange={(e) => setConfigFiscal({ ...configFiscal, telefono: e.target.value })}
-                  disabled={guardandoConfigFiscal}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="text-[10px] font-black uppercase text-slate-400">Dirección Fiscal</label>
-                <input
-                  type="text"
-                  value={configFiscal.direccion_fiscal}
-                  onChange={(e) => setConfigFiscal({ ...configFiscal, direccion_fiscal: e.target.value })}
-                  disabled={guardandoConfigFiscal}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-bold text-white mt-1"
-                />
+
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                {/* Tarjeta 1: Base de Datos Supabase (500 MB) */}
+                {(() => {
+                  const mbUsados = metricasBdCuota ? metricasBdCuota.db_bytes / (1024 * 1024) : 0;
+                  const porcentajeBd = LIMITE_SUPABASE_DB_MB > 0 ? (mbUsados / LIMITE_SUPABASE_DB_MB) * 100 : 0;
+                  const estiloBd = obtenerEstiloCuota(porcentajeBd);
+
+                  return (
+                    <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
+                            <Database className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-black text-white">Base de Datos Supabase</h4>
+                            <p className="text-[11px] text-slate-400">Plan gratuito · Límite {LIMITE_SUPABASE_DB_MB} MB</p>
+                          </div>
+                        </div>
+                        <span className={`px-2.5 py-1 rounded-full border text-[11px] font-black ${estiloBd.badgeClass}`}>
+                          {estiloBd.etiqueta}
+                        </span>
+                      </div>
+
+                      {errorCuotaBd ? (
+                        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-200">
+                          <p className="font-bold">Pendiente de activar función RPC en Supabase</p>
+                          <p className="text-[11px] text-amber-300/90 mt-1">{errorCuotaBd}</p>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="space-y-2">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div>
+                                <span className={`text-2xl font-black ${estiloBd.textoClass}`}>
+                                  {mbUsados.toFixed(2)} MB
+                                </span>
+                                <span className="text-xs text-slate-400 ml-1.5">
+                                  / {LIMITE_SUPABASE_DB_MB} MB
+                                </span>
+                              </div>
+                              <span className={`text-sm font-black ${estiloBd.textoClass}`}>
+                                {porcentajeBd.toFixed(1)}%
+                              </span>
+                            </div>
+                            <div className="w-full h-3 rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+                              <div
+                                className={`h-full transition-all duration-500 ${estiloBd.barraClass}`}
+                                style={{ width: `${Math.min(100, Math.max(0, porcentajeBd))}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                              Desglose de registros por tabla
+                            </p>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {TABLAS_CUOTA_LABELS.map((t) => {
+                                const filas = metricasBdCuota?.tablas?.[t.key] ?? 0;
+                                return (
+                                  <div
+                                    key={t.key}
+                                    className="bg-slate-950/80 border border-slate-800/80 rounded-xl px-3 py-2"
+                                  >
+                                    <p className="text-[10px] text-slate-400 truncate" title={t.key}>
+                                      {t.label}
+                                    </p>
+                                    <p className="text-sm font-black text-white mt-0.5">
+                                      {filas.toLocaleString('es-ES')}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </>
+                      )}
+
+                      <div className="rounded-2xl bg-slate-950/80 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] text-slate-300">
+                          Revisa también el consumo de <strong className="text-white">Egress</strong> y{' '}
+                          <strong className="text-white">Realtime</strong> en el panel oficial.
+                        </p>
+                        <a
+                          href={SUPABASE_PANEL_USAGE_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-400 hover:text-indigo-300"
+                        >
+                          Panel Supabase
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Tarjeta 2: Envíos de Correo Resend (3.000/mes) */}
+                {(() => {
+                  const enviadosMes = metricasResendCuota.enviadosMes;
+                  const enviadosHoy = metricasResendCuota.enviadosHoy;
+                  const porcentajeResend = LIMITE_RESEND_MENSUAL > 0 ? (enviadosMes / LIMITE_RESEND_MENSUAL) * 100 : 0;
+                  const estiloResend = obtenerEstiloCuota(porcentajeResend);
+
+                  return (
+                    <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
+                            <Mail className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-black text-white">Envíos de Correo Resend</h4>
+                            <p className="text-[11px] text-slate-400">
+                              Cuota mensual · Límite {LIMITE_RESEND_MENSUAL.toLocaleString('es-ES')} correos/mes
+                            </p>
+                          </div>
+                        </div>
+                        <span className={`px-2.5 py-1 rounded-full border text-[11px] font-black ${estiloResend.badgeClass}`}>
+                          {estiloResend.etiqueta}
+                        </span>
+                      </div>
+
+                      {errorCuotaResend ? (
+                        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-200">
+                          <p className="font-bold">Pendiente de crear tabla log_envios_email en Supabase</p>
+                          <p className="text-[11px] text-amber-300/90 mt-1">{errorCuotaResend}</p>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="bg-slate-950/80 border border-slate-800/80 rounded-2xl p-3">
+                              <p className="text-[10px] font-black uppercase text-slate-400">Enviados hoy</p>
+                              <p className="text-xl font-black text-white mt-0.5">
+                                {enviadosHoy.toLocaleString('es-ES')}
+                              </p>
+                            </div>
+                            <div className="bg-slate-950/80 border border-slate-800/80 rounded-2xl p-3">
+                              <p className="text-[10px] font-black uppercase text-slate-400">Mes en curso</p>
+                              <p className={`text-xl font-black mt-0.5 ${estiloResend.textoClass}`}>
+                                {enviadosMes.toLocaleString('es-ES')}{' '}
+                                <span className="text-xs font-bold text-slate-400">
+                                  / {LIMITE_RESEND_MENSUAL.toLocaleString('es-ES')}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-slate-400 font-bold">Uso mensual acumulado</span>
+                              <span className={`font-black ${estiloResend.textoClass}`}>
+                                {porcentajeResend.toFixed(1)}%
+                              </span>
+                            </div>
+                            <div className="w-full h-3 rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+                              <div
+                                className={`h-full transition-all duration-500 ${estiloResend.barraClass}`}
+                                style={{ width: `${Math.min(100, Math.max(0, porcentajeResend))}%` }}
+                              />
+                            </div>
+                            {metricasResendCuota.erroresMes > 0 && (
+                              <p className="text-[11px] text-slate-400">
+                                Intentos fallidos este mes: <strong className="text-rose-300">{metricasResendCuota.erroresMes}</strong>
+                              </p>
+                            )}
+                          </div>
+
+                          {porcentajeResend >= 85 ? (
+                            <div className={`rounded-2xl border p-3 flex items-start gap-2.5 text-xs ${estiloResend.alertaClass}`}>
+                              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                              <div>
+                                <p className="font-black">Alerta crítica (≥ 85% de cuota mensual)</p>
+                                <p className="text-[11px] opacity-90 mt-0.5">
+                                  Estás cerca del límite gratuito de {LIMITE_RESEND_MENSUAL.toLocaleString('es-ES')} correos/mes. Considera ampliar el plan en Resend para evitar rechazos.
+                                </p>
+                              </div>
+                            </div>
+                          ) : porcentajeResend >= 70 ? (
+                            <div className={`rounded-2xl border p-3 flex items-start gap-2.5 text-xs ${estiloResend.alertaClass}`}>
+                              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                              <div>
+                                <p className="font-black">Aviso preventivo (≥ 70% de cuota mensual)</p>
+                                <p className="text-[11px] opacity-90 mt-0.5">
+                                  Has superado el 70% de los envíos mensuales gratuitos. Vigila el ritmo de envío de tickets por email.
+                                </p>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className={`rounded-2xl border p-3 flex items-center gap-2 text-xs ${estiloResend.alertaClass}`}>
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              <span>Consumo dentro del rango seguro (&lt; 70% de la cuota mensual).</span>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
-            <button
-              type="submit"
-              disabled={guardandoConfigFiscal}
-              className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black px-6 py-3 rounded-xl text-xs uppercase"
-            >
-              {guardandoConfigFiscal ? 'Guardando...' : '💾 Guardar Configuración Fiscal'}
-            </button>
-          </form>
+          </div>
         )}
 
         {/* ================= PESTAÑA 7: GUISOS BAJO DEMANDA / PREVENTA ================= */}

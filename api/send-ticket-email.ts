@@ -245,18 +245,68 @@ export default async function handler(req: any, res: any) {
     </html>
   `;
 
+  const destinatarioLimpio = String(email).trim();
+  const asuntoTicket = `Tu Ticket de Compra ${ticket.numero_completo || ''} · ${fiscal.nombre_comercial}`;
+
+  const registrarLogEmail = async (params: {
+    estado: 'enviado' | 'error';
+    proveedor_id?: string | null;
+    error_detalle?: string | null;
+  }) => {
+    try {
+      const { error: logError } = await supabase.from('log_envios_email').insert({
+        destinatario: destinatarioLimpio,
+        asunto_o_tipo: asuntoTicket,
+        estado: params.estado,
+        proveedor_id: params.proveedor_id || null,
+        error_detalle: params.error_detalle || null
+      });
+      if (logError) {
+        console.warn('No se pudo registrar log en log_envios_email:', logError.message);
+      }
+    } catch (logEx) {
+      console.warn('Excepción registrando log en log_envios_email:', logEx);
+    }
+  };
+
   try {
     const data = await resend.emails.send({
       from: remitente,
-      to: [email.trim()],
+      to: [destinatarioLimpio],
       replyTo,
-      subject: `Tu Ticket de Compra ${ticket.numero_completo || ''} · ${fiscal.nombre_comercial}`,
+      subject: asuntoTicket,
       html
+    });
+
+    if (data?.error) {
+      const detalleError =
+        typeof data.error === 'object' && 'message' in data.error
+          ? String((data.error as { message?: string }).message || 'Error devuelto por Resend')
+          : String(data.error);
+      await registrarLogEmail({
+        estado: 'error',
+        error_detalle: detalleError
+      });
+      return res.status(500).json({ error: detalleError });
+    }
+
+    const proveedorId =
+      data && typeof data === 'object' && 'data' in data && data.data && typeof data.data === 'object' && 'id' in data.data
+        ? String((data.data as { id?: string }).id || '')
+        : null;
+
+    await registrarLogEmail({
+      estado: 'enviado',
+      proveedor_id: proveedorId || null
     });
 
     return res.status(200).json({ success: true, message: 'Ticket enviado correctamente', data });
   } catch (error: any) {
     console.error('Error al enviar ticket con Resend:', error);
+    await registrarLogEmail({
+      estado: 'error',
+      error_detalle: error?.message || String(error)
+    });
     return res.status(500).json({ error: error.message || 'Error al enviar ticket con Resend' });
   }
 }
