@@ -606,6 +606,8 @@ export function construirCartaPublica(productosDB: ProductoCartaDB[]): ItemCarta
     const nombreDB = String(dbProd.nombre || '').trim();
     if (!nombreDB) continue;
     const nombreNorm = normalizar(nombreDB);
+    const catNorm = normalizar(String(dbProd.categoria || ''));
+    if (catNorm === 'libre' || nombreNorm.includes('articulo libre')) continue;
 
     const alergenosDB = Array.isArray(dbProd.alergenos) ? dbProd.alergenos : undefined;
     const trazasDB = Array.isArray(dbProd.trazas) ? dbProd.trazas : undefined;

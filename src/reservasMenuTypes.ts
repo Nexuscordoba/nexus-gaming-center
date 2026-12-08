@@ -249,6 +249,20 @@ export const esVariedadRefrescoInterna = (nombre?: string | null): boolean => {
   );
 };
 
+export const esProductoLibre = (nombre?: string | null, categoria?: string | null): boolean => {
+  const nom = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const cat = String(categoria || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return nom === 'articulo libre' || nom.includes('articulo libre') || cat === 'libre';
+};
+
 export const resolverMenuHoyDesdeFilas = (
   filas: Array<{
     dia_semana?: string | null;

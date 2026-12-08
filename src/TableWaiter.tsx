@@ -78,6 +78,7 @@ import {
   REFRESCOS_VARIEDADES_DEFAULT,
   esProductoMonster,
   esProductoRefresco,
+  esProductoLibre,
   esVariedadRefrescoInterna,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
@@ -255,6 +256,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
   const [variedadesRefresco, setVariedadesRefresco] = useState<SaborMonsterDef[]>(REFRESCOS_VARIEDADES_DEFAULT);
   const [modalVariedad, setModalVariedad] = useState<{ prod: Producto; tipo: 'monster' | 'refresco' } | null>(null);
+  const [modalLibre, setModalLibre] = useState<{
+    nombre: string;
+    precio: string;
+    destino: 'barra' | 'cocina';
+    cantidad: string;
+    nota: string;
+  } | null>(null);
   const [busquedaCodigoBarras, setBusquedaCodigoBarras] = useState('');
   const [busquedaNombre, setBusquedaNombre] = useState('');
   const [loadingCarta, setLoadingCarta] = useState(true);
@@ -1048,6 +1056,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         const nom = String(p.categoria || '').trim();
         if (nom && !listaCats.includes(nom)) listaCats.push(nom);
       });
+      if (!listaCats.some((c) => c.toLowerCase() === 'libre')) {
+        listaCats.push('Libre');
+      }
 
       if (listaCats.length > 0) {
         setCategoriasDisponibles(listaCats);
@@ -1812,6 +1823,17 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       return;
     }
 
+    if (esProductoLibre(prod.nombre, prod.categoria)) {
+      setModalLibre({
+        nombre: '',
+        precio: '',
+        destino: prod.destino === 'cocina' ? 'cocina' : 'barra',
+        cantidad: '1',
+        nota: ''
+      });
+      return;
+    }
+
     if (prod.es_combo && prod.opciones_combo && prod.opciones_combo.length > 0) {
       setComboActivo(prod);
       setPasoComboActual(0);
@@ -1857,6 +1879,40 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       ];
     });
     setModalVariedad(null);
+  };
+
+  const confirmarArticuloLibre = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalLibre) return;
+    const nombreLimpio = modalLibre.nombre.trim();
+    const precioNum = Number(String(modalLibre.precio).replace(',', '.'));
+    const cantNum = Math.max(1, parseInt(modalLibre.cantidad || '1', 10) || 1);
+    if (!nombreLimpio) {
+      mostrarAlerta('Introduce un nombre para el artículo libre.', 'aviso');
+      return;
+    }
+    if (!Number.isFinite(precioNum) || precioNum <= 0) {
+      mostrarAlerta('Introduce un precio válido mayor que 0 €.', 'aviso');
+      return;
+    }
+    const baseId = Date.now();
+    setCarritoActual((prev) => [
+      ...prev,
+      {
+        id: baseId,
+        idCarritoUnico: baseId + Math.random(),
+        nombre: nombreLimpio,
+        precio: Number(precioNum.toFixed(2)),
+        cantidad: cantNum,
+        categoria: 'Libre',
+        destino: modalLibre.destino,
+        porcentaje_iva: 10,
+        tipo_iva: 10,
+        controla_stock: false,
+        notaExtra: modalLibre.nota.trim() || undefined
+      }
+    ]);
+    setModalLibre(null);
   };
 
   const manejarEscaneoCodigoBarras = (e: React.FormEvent) => {
@@ -3637,6 +3693,118 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         </div>
       )}
 
+      {/* MODAL ARTÍCULO LIBRE (FUERA DE CARTA) */}
+      {modalLibre && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <form
+            onSubmit={confirmarArticuloLibre}
+            className="w-full max-w-md bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2 text-amber-400">
+                <PenLine className="h-5 w-5" />
+                <div>
+                  <h3 className="font-black text-white text-base">Artículo Libre (Fuera de Carta)</h3>
+                  <p className="text-[11px] text-slate-400">IVA 10% incluido · Sin control de stock</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setModalLibre(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Nombre del artículo *</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  placeholder="Ej: Dulces, Chuchería, Bolsa patatas..."
+                  value={modalLibre.nombre}
+                  onChange={(e) => setModalLibre({ ...modalLibre, nombre: e.target.value })}
+                  className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-2.5 text-sm text-white focus:border-amber-400 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">Precio (€ IVA incl.) *</label>
+                  <input
+                    type="number"
+                    required
+                    step="0.01"
+                    min="0.01"
+                    placeholder="Ej: 1.50"
+                    value={modalLibre.precio}
+                    onChange={(e) => setModalLibre({ ...modalLibre, precio: e.target.value })}
+                    className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:border-amber-400 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">Cantidad</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={modalLibre.cantidad}
+                    onChange={(e) => setModalLibre({ ...modalLibre, cantidad: e.target.value })}
+                    className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:border-amber-400 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Destino</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['barra', 'cocina'] as const).map((dest) => (
+                    <button
+                      key={dest}
+                      type="button"
+                      onClick={() => setModalLibre({ ...modalLibre, destino: dest })}
+                      className={`py-2 rounded-xl text-xs font-black uppercase border cursor-pointer transition-all ${
+                        modalLibre.destino === dest
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                          : 'bg-black/40 border-white/10 text-slate-400'
+                      }`}
+                    >
+                      {dest}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Nota opcional</label>
+                <input
+                  type="text"
+                  placeholder="Opcional..."
+                  value={modalLibre.nota}
+                  onChange={(e) => setModalLibre({ ...modalLibre, nota: e.target.value })}
+                  className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-2 text-xs text-white focus:border-amber-400 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setModalLibre(null)}
+                className="py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
+              >
+                Añadir a la Cuenta
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* MODAL SELECTOR DE SABOR MONSTER / VARIEDAD REFRESCO */}
       {modalVariedad && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
@@ -4630,7 +4798,26 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             {loadingCarta ? (
               <div className="text-center py-20 text-slate-500 text-sm">Cargando artículos...</div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-3">
+                {categoriaActiva.trim().toLowerCase() === 'libre' && !busquedaNombre.trim() && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setModalLibre({
+                        nombre: '',
+                        precio: '',
+                        destino: 'barra',
+                        cantidad: '1',
+                        nota: ''
+                      })
+                    }
+                    className="w-full p-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 flex items-center justify-center gap-2 font-black text-sm cursor-pointer transition-all"
+                  >
+                    <Plus className="h-5 w-5" />
+                    <span>Añadir Artículo Libre (Nombre y Precio al Momento)</span>
+                  </button>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {productosCarta
                   .filter((p) => {
                     if (busquedaNombre.trim()) {
@@ -4682,6 +4869,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                       </button>
                     </div>
                   ))}
+                </div>
               </div>
             )}
           </div>

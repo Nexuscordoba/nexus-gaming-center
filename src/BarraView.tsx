@@ -23,6 +23,7 @@ import {
   REFRESCOS_VARIEDADES_DEFAULT,
   esProductoMonster,
   esProductoRefresco,
+  esProductoLibre,
   esVariedadRefrescoInterna,
   type SaborMonsterDef
 } from './reservasMenuTypes';
@@ -41,7 +42,8 @@ import {
   Zap,
   Edit,
   RefreshCw,
-  ShoppingBag
+  ShoppingBag,
+  PenLine
 } from 'lucide-react';
 
 interface ProductoSimple {
@@ -98,6 +100,13 @@ export default function BarraView({
   const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
   const [variedadesRefresco, setVariedadesRefresco] = useState<SaborMonsterDef[]>(REFRESCOS_VARIEDADES_DEFAULT);
   const [modalVariedad, setModalVariedad] = useState<{ prod: ProductoSimple; tipo: 'monster' | 'refresco' } | null>(null);
+  const [modalLibre, setModalLibre] = useState<{
+    nombre: string;
+    precio: string;
+    destino: 'barra' | 'cocina';
+    cantidad: string;
+    nota: string;
+  } | null>(null);
 
   // Carga inicial y suscripción Realtime a Supabase
   const refrescarTickets = async () => {
@@ -174,6 +183,9 @@ export default function BarraView({
   // Categorías calculadas
   const categoriasDisponibles = useMemo(() => {
     const cats = Array.from(new Set(productos.map((p) => p.categoria || 'Varios'))).filter(Boolean);
+    if (!cats.some((c) => c.toLowerCase() === 'libre')) {
+      cats.push('Libre');
+    }
     return ['Todas', ...cats];
   }, [productos]);
 
@@ -204,6 +216,16 @@ export default function BarraView({
     }
     if (esProductoRefresco(p.nombre)) {
       setModalVariedad({ prod: p, tipo: 'refresco' });
+      return;
+    }
+    if (esProductoLibre(p.nombre, p.categoria)) {
+      setModalLibre({
+        nombre: '',
+        precio: '',
+        destino: p.destino === 'cocina' ? 'cocina' : 'barra',
+        cantidad: '1',
+        nota: ''
+      });
       return;
     }
     setItemsComanda((prev) => {
@@ -262,6 +284,36 @@ export default function BarraView({
       ];
     });
     setModalVariedad(null);
+  };
+
+  const confirmarArticuloLibre = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalLibre) return;
+    const nombreLimpio = modalLibre.nombre.trim();
+    const precioNum = Number(String(modalLibre.precio).replace(',', '.'));
+    const cantNum = Math.max(1, parseInt(modalLibre.cantidad || '1', 10) || 1);
+    if (!nombreLimpio) {
+      onAlerta?.('Introduce un nombre para el artículo libre.', 'aviso');
+      return;
+    }
+    if (!Number.isFinite(precioNum) || precioNum <= 0) {
+      onAlerta?.('Introduce un precio válido mayor que 0 €.', 'aviso');
+      return;
+    }
+    setItemsComanda((prev) => [
+      ...prev,
+      {
+        idCarritoUnico: Date.now() + Math.random(),
+        nombre: nombreLimpio,
+        precio: Number(precioNum.toFixed(2)),
+        cantidad: cantNum,
+        destino: modalLibre.destino,
+        tipo_iva: 10,
+        porcentaje_iva: 10,
+        notaExtra: modalLibre.nota.trim() || undefined
+      }
+    ]);
+    setModalLibre(null);
   };
 
   const modificarCantidad = (index: number, delta: number) => {
@@ -653,6 +705,24 @@ export default function BarraView({
             </div>
 
             {/* REJILLA DE PRODUCTOS */}
+            {categoriaActiva.toLowerCase() === 'libre' && (
+              <button
+                type="button"
+                onClick={() =>
+                  setModalLibre({
+                    nombre: '',
+                    precio: '',
+                    destino: 'barra',
+                    cantidad: '1',
+                    nota: ''
+                  })
+                }
+                className="w-full p-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 flex items-center justify-center gap-2 font-black text-xs cursor-pointer transition-all"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Añadir Artículo Libre (Nombre y Precio)</span>
+              </button>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 max-h-96 overflow-y-auto pr-1">
               {productosFiltrados.slice(0, 48).map((p) => (
                 <button
@@ -818,6 +888,106 @@ export default function BarraView({
           onConfirmarCobro={(metodo) => confirmarCobro(metodo)}
           onCerrar={() => setModalCobroTicket(null)}
         />
+      )}
+
+      {/* MODAL ARTÍCULO LIBRE EN BARRA */}
+      {modalLibre && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <form
+            onSubmit={confirmarArticuloLibre}
+            className="w-full max-w-md bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2 text-amber-400">
+                <PenLine className="h-5 w-5" />
+                <div>
+                  <h3 className="font-black text-white text-base">Artículo Libre (Barra)</h3>
+                  <p className="text-[11px] text-slate-400">IVA 10% incluido · Sin control de stock</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setModalLibre(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Nombre del artículo *</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  placeholder="Ej: Dulces, Chuchería..."
+                  value={modalLibre.nombre}
+                  onChange={(e) => setModalLibre({ ...modalLibre, nombre: e.target.value })}
+                  className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-2.5 text-sm text-white focus:border-amber-400 outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">Precio (€ IVA incl.) *</label>
+                  <input
+                    type="number"
+                    required
+                    step="0.01"
+                    min="0.01"
+                    placeholder="Ej: 1.50"
+                    value={modalLibre.precio}
+                    onChange={(e) => setModalLibre({ ...modalLibre, precio: e.target.value })}
+                    className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:border-amber-400 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">Cantidad</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={modalLibre.cantidad}
+                    onChange={(e) => setModalLibre({ ...modalLibre, cantidad: e.target.value })}
+                    className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:border-amber-400 outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Destino</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['barra', 'cocina'] as const).map((dest) => (
+                    <button
+                      key={dest}
+                      type="button"
+                      onClick={() => setModalLibre({ ...modalLibre, destino: dest })}
+                      className={`py-2 rounded-xl text-xs font-black uppercase border cursor-pointer transition-all ${
+                        modalLibre.destino === dest
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                          : 'bg-black/40 border-white/10 text-slate-400'
+                      }`}
+                    >
+                      {dest}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Nota opcional</label>
+                <input
+                  type="text"
+                  placeholder="Opcional..."
+                  value={modalLibre.nota}
+                  onChange={(e) => setModalLibre({ ...modalLibre, nota: e.target.value })}
+                  className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-2 text-xs text-white focus:border-amber-400 outline-none"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button type="button" onClick={() => setModalLibre(null)} className="py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer">
+                Cancelar
+              </button>
+              <button type="submit" className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase cursor-pointer">
+                Añadir a Barra
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* MODAL SELECTOR DE SABOR MONSTER / VARIEDAD REFRESCO EN BARRA */}

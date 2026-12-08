@@ -10,6 +10,7 @@ import {
   REFRESCOS_VARIEDADES_DEFAULT,
   esProductoMonster,
   esProductoRefresco,
+  esProductoLibre,
   esVariedadRefrescoInterna,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
@@ -330,7 +331,7 @@ export default function TableOrder() {
         });
 
         const productosNormalizados: Producto[] = data
-          .filter((p: any) => p.activo === true)
+          .filter((p: any) => p.activo === true && !esProductoLibre(p.nombre, p.categoria))
           .map((p: any) => {
             const artVinculado =
               (p.articulo_inventario_id && mapaPorId.get(String(p.articulo_inventario_id))) ||

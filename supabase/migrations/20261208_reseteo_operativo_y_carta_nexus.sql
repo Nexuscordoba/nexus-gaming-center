@@ -72,6 +72,7 @@ VALUES
   ('Pizzas', 4, true),
   ('Tapas y Raciones', 5, true),
   ('Bebidas', 6, true),
+  ('Libre', 7, true),
   ('Materia Prima (Interno)', 99, true);
 
 -- ----------------------------------------------------------------------------
@@ -149,7 +150,10 @@ VALUES
   ('Copa de anís', 'Bebidas', 'barra', '', 3.00, 0.60, 10, 10, 'uds', false, 0, 0, false, true, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
   ('Combinado con refresco', 'Bebidas', 'barra', '', 6.00, 1.40, 10, 10, 'uds', false, 0, 0, false, true, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
   ('Combinado con bebida energética', 'Bebidas', 'barra', '', 7.00, 1.80, 10, 10, 'uds', false, 0, 0, false, true, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
-  ('Chupitos', 'Bebidas', 'barra', '', 2.00, 0.40, 10, 10, 'uds', false, 0, 0, false, true, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true);
+  ('Chupitos', 'Bebidas', 'barra', '', 2.00, 0.40, 10, 10, 'uds', false, 0, 0, false, true, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
+
+  -- 7. LIBRE (VENTAS PUNTUALES FUERA DE CARTA)
+  ('Artículo Libre', 'Libre', 'barra', '', 0.00, 0.00, 10, 10, 'uds', false, 0, 0, false, true, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true);
 
 -- Insertar en productos_carta usando solo las columnas reales existentes en esa tabla
 DO $$
