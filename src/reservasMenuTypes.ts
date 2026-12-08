@@ -215,6 +215,40 @@ export const esProductoMonster = (nombre?: string | null): boolean => {
   return n === 'monster' || n.startsWith('monster ') || n.startsWith('monster(');
 };
 
+export const REFRESCOS_VARIEDADES_DEFAULT: SaborMonsterDef[] = [
+  { nombre: 'Coca-Cola Normal Lata 33cl' },
+  { nombre: 'Coca-Cola Zero Lata 33cl' },
+  { nombre: 'Nestea Lata 33cl' },
+  { nombre: 'Fanta Naranja Lata 33cl' },
+  { nombre: 'Fanta Limón Lata 33cl' },
+  { nombre: 'Tónica' }
+];
+
+export const esProductoRefresco = (nombre?: string | null): boolean => {
+  const n = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!n || n.includes('combinado')) return false;
+  return n === 'refrescos' || n === 'refresco' || n.startsWith('refrescos (') || n.startsWith('refresco (');
+};
+
+export const esVariedadRefrescoInterna = (nombre?: string | null): boolean => {
+  const n = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return (
+    n.includes('coca-cola') ||
+    n.includes('coca cola') ||
+    n.includes('fanta') ||
+    n.includes('nestea') ||
+    n.includes('tonica')
+  );
+};
+
 export const resolverMenuHoyDesdeFilas = (
   filas: Array<{
     dia_semana?: string | null;

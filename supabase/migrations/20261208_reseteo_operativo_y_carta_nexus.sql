@@ -230,9 +230,9 @@ VALUES
     ('Monster Original (Green)', 'Materia Prima (Interno)', 'barra', '', 2.50, 1.05, 21, 21, 'uds', true, 24, 6, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
 
     -- BEBICOR (Refrescos, Red Bull, Licores y Destilados)
-    ('Coca-Cola Normal Lata 33cl', 'Materia Prima (Interno)', 'barra', '', 0, 0.43, 21, 21, 'uds', true, 24, 6, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
-    ('Coca-Cola Zero Lata 33cl', 'Materia Prima (Interno)', 'barra', '', 0, 0.43, 21, 21, 'uds', true, 24, 6, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
-    ('Nestea Lata 33cl', 'Materia Prima (Interno)', 'barra', '', 0, 0.41, 21, 21, 'uds', true, 24, 6, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
+    ('Coca-Cola Normal Lata 33cl', 'Materia Prima (Interno)', 'barra', '', 2.00, 0.43, 10, 10, 'uds', true, 24, 6, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
+    ('Coca-Cola Zero Lata 33cl', 'Materia Prima (Interno)', 'barra', '', 2.00, 0.43, 10, 10, 'uds', true, 24, 6, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
+    ('Nestea Lata 33cl', 'Materia Prima (Interno)', 'barra', '', 2.00, 0.41, 10, 10, 'uds', true, 24, 6, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
     ('Red Bull 473ml', 'Materia Prima (Interno)', 'barra', '', 0, 1.31, 21, 21, 'uds', true, 12, 4, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
     ('Jägermeister 70cl (botellas)', 'Materia Prima (Interno)', 'barra', '', 0, 9.91, 21, 21, 'uds', true, 2, 1, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),
     ('Whisky Johnnie Walker Red 1L (botellas)', 'Materia Prima (Interno)', 'barra', '', 0, 12.31, 21, 21, 'uds', true, 2, 1, false, false, false, '[]'::jsonb, ARRAY[]::text[], ARRAY[]::text[], true),

@@ -77,7 +77,10 @@ import {
   type MenuReservadoItem,
   obtenerFechaHoyISO,
   MONSTER_SABORES_DEFAULT,
+  REFRESCOS_VARIEDADES_DEFAULT,
   esProductoMonster,
+  esProductoRefresco,
+  esVariedadRefrescoInterna,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
   type SaborMonsterDef
@@ -254,7 +257,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [categoriasDisponibles, setCategoriasDisponibles] = useState<string[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<string>('');
   const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
-  const [modalMonsterProd, setModalMonsterProd] = useState<Producto | null>(null);
+  const [variedadesRefresco, setVariedadesRefresco] = useState<SaborMonsterDef[]>(REFRESCOS_VARIEDADES_DEFAULT);
+  const [modalVariedad, setModalVariedad] = useState<{ prod: Producto; tipo: 'monster' | 'refresco' } | null>(null);
   const [busquedaCodigoBarras, setBusquedaCodigoBarras] = useState('');
   const [busquedaNombre, setBusquedaNombre] = useState('');
   const [loadingCarta, setLoadingCarta] = useState(true);
@@ -934,6 +938,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           stock_actual: Number(a.stock_actual ?? 0)
         }));
       setSaboresMonster(saboresDb.length > 0 ? saboresDb : MONSTER_SABORES_DEFAULT);
+
+      const refrescosDb = (maestroIva || [])
+        .filter((a: any) => a.activo !== false && a.vendible_tpv === false && esVariedadRefrescoInterna(a.nombre))
+        .map((a: any) => ({
+          id: a.id,
+          nombre: String(a.nombre).trim(),
+          stock_actual: Number(a.stock_actual ?? 0)
+        }));
+      setVariedadesRefresco(refrescosDb.length > 0 ? refrescosDb : REFRESCOS_VARIEDADES_DEFAULT);
 
       const menuHoy = resolverMenuHoyDesdeFilas(menuSemanalDb || []);
 
@@ -1794,7 +1807,12 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }
 
     if (esProductoMonster(prod.nombre)) {
-      setModalMonsterProd(prod);
+      setModalVariedad({ prod, tipo: 'monster' });
+      return;
+    }
+
+    if (esProductoRefresco(prod.nombre)) {
+      setModalVariedad({ prod, tipo: 'refresco' });
       return;
     }
 
@@ -1813,14 +1831,18 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }
   };
 
-  const confirmarSaborMonster = (sabor: SaborMonsterDef) => {
-    if (!modalMonsterProd) return;
-    if (typeof sabor.stock_actual === 'number' && sabor.stock_actual <= 0) {
-      mostrarAlerta(`Atención: "${sabor.nombre}" figura sin stock (${sabor.stock_actual}).`, 'aviso');
+  const confirmarVariedad = (variedad: SaborMonsterDef) => {
+    if (!modalVariedad) return;
+    const { prod, tipo } = modalVariedad;
+    if (typeof variedad.stock_actual === 'number' && variedad.stock_actual <= 0) {
+      mostrarAlerta(`Atención: "${variedad.nombre}" figura sin stock (${variedad.stock_actual}).`, 'aviso');
     }
-    const nombreConSabor = `Monster (${sabor.nombre.replace(/^Monster\s+/i, '')})`;
+    const nombreConVariedad =
+      tipo === 'monster'
+        ? `Monster (${variedad.nombre.replace(/^Monster\s+/i, '')})`
+        : `Refresco (${variedad.nombre})`;
     setCarritoActual((prev) => {
-      const existe = prev.find((p) => p.id === modalMonsterProd.id && p.saborMonster === sabor.nombre && !p.notaExtra);
+      const existe = prev.find((p) => p.id === prod.id && p.saborMonster === variedad.nombre && !p.notaExtra);
       if (existe) {
         return prev.map((p) =>
           p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p
@@ -1829,16 +1851,16 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       return [
         ...prev,
         {
-          ...modalMonsterProd,
-          nombre: nombreConSabor,
-          saborMonster: sabor.nombre,
-          saborArticuloId: sabor.id,
+          ...prod,
+          nombre: nombreConVariedad,
+          saborMonster: variedad.nombre,
+          saborArticuloId: variedad.id,
           cantidad: 1,
           idCarritoUnico: Date.now() + Math.random()
         }
       ];
     });
-    setModalMonsterProd(null);
+    setModalVariedad(null);
   };
 
   const manejarEscaneoCodigoBarras = (e: React.FormEvent) => {
@@ -3657,40 +3679,44 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         </div>
       )}
 
-      {/* MODAL SELECTOR DE SABOR MONSTER */}
-      {modalMonsterProd && (
+      {/* MODAL SELECTOR DE SABOR MONSTER / VARIEDAD REFRESCO */}
+      {modalVariedad && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
           <div className="w-full max-w-md bg-[#0d0f17] border border-emerald-500/40 rounded-3xl p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2 text-emerald-400">
                 <Zap className="h-5 w-5" />
                 <div>
-                  <h3 className="font-black text-white text-base">Seleccionar Sabor de Monster</h3>
-                  <p className="text-[11px] text-slate-400">{Number(modalMonsterProd.precio).toFixed(2)} € · Elige sabor disponible</p>
+                  <h3 className="font-black text-white text-base">
+                    {modalVariedad.tipo === 'monster' ? 'Seleccionar Sabor de Monster' : 'Seleccionar Variedad de Refresco'}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    {Number(modalVariedad.prod.precio).toFixed(2)} € · Elige variedad disponible
+                  </p>
                 </div>
               </div>
-              <button type="button" onClick={() => setModalMonsterProd(null)} className="text-slate-400 hover:text-white cursor-pointer">
+              <button type="button" onClick={() => setModalVariedad(null)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="grid grid-cols-1 gap-2 max-h-80 overflow-y-auto pr-1">
-              {saboresMonster.map((sabor) => {
-                const sinStock = typeof sabor.stock_actual === 'number' && sabor.stock_actual <= 0;
+              {(modalVariedad.tipo === 'monster' ? saboresMonster : variedadesRefresco).map((variedad) => {
+                const sinStock = typeof variedad.stock_actual === 'number' && variedad.stock_actual <= 0;
                 return (
                   <button
-                    key={sabor.nombre}
+                    key={variedad.nombre}
                     type="button"
-                    onClick={() => confirmarSaborMonster(sabor)}
+                    onClick={() => confirmarVariedad(variedad)}
                     className={`w-full text-left px-4 py-3 rounded-2xl border transition-all flex items-center justify-between cursor-pointer ${
                       sinStock
                         ? 'bg-rose-950/20 border-rose-500/30 text-slate-300 hover:border-rose-400'
                         : 'bg-black/50 border-white/15 hover:border-emerald-400 hover:bg-emerald-950/30 text-white'
                     }`}
                   >
-                    <span className="font-bold text-sm">{sabor.nombre}</span>
-                    {typeof sabor.stock_actual === 'number' && (
+                    <span className="font-bold text-sm">{variedad.nombre}</span>
+                    {typeof variedad.stock_actual === 'number' && (
                       <span className={`text-[11px] font-mono px-2 py-0.5 rounded-lg ${sinStock ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
-                        {sinStock ? 'Sin stock' : `${sabor.stock_actual} uds`}
+                        {sinStock ? 'Sin stock' : `${variedad.stock_actual} uds`}
                       </span>
                     )}
                   </button>

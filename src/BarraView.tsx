@@ -20,7 +20,10 @@ import {
 import CobroModal from './CobroModal';
 import {
   MONSTER_SABORES_DEFAULT,
+  REFRESCOS_VARIEDADES_DEFAULT,
   esProductoMonster,
+  esProductoRefresco,
+  esVariedadRefrescoInterna,
   type SaborMonsterDef
 } from './reservasMenuTypes';
 import {
@@ -91,9 +94,10 @@ export default function BarraView({
   // Estados de impresión / acción
   const [imprimiendoId, setImprimiendoId] = useState<string | null>(null);
 
-  // Selector de sabor Monster en Barra
+  // Selector de sabor Monster / variedad Refresco en Barra
   const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
-  const [modalMonsterProd, setModalMonsterProd] = useState<ProductoSimple | null>(null);
+  const [variedadesRefresco, setVariedadesRefresco] = useState<SaborMonsterDef[]>(REFRESCOS_VARIEDADES_DEFAULT);
+  const [modalVariedad, setModalVariedad] = useState<{ prod: ProductoSimple; tipo: 'monster' | 'refresco' } | null>(null);
 
   // Carga inicial y suscripción Realtime a Supabase
   const refrescarTickets = async () => {
@@ -114,16 +118,25 @@ export default function BarraView({
         .from('articulos_cafeteria')
         .select('id, nombre, stock_actual, vendible_tpv, activo')
         .eq('activo', true)
-        .eq('vendible_tpv', false)
-        .ilike('nombre', 'Monster %');
+        .eq('vendible_tpv', false);
       if (data && data.length > 0) {
-        setSaboresMonster(
-          data.map((a: any) => ({
+        const monsterDb = data
+          .filter((a: any) => String(a.nombre || '').toLowerCase().startsWith('monster '))
+          .map((a: any) => ({
             id: a.id,
             nombre: String(a.nombre).trim(),
             stock_actual: Number(a.stock_actual ?? 0)
-          }))
-        );
+          }));
+        if (monsterDb.length > 0) setSaboresMonster(monsterDb);
+
+        const refrescosDb = data
+          .filter((a: any) => esVariedadRefrescoInterna(a.nombre))
+          .map((a: any) => ({
+            id: a.id,
+            nombre: String(a.nombre).trim(),
+            stock_actual: Number(a.stock_actual ?? 0)
+          }));
+        if (refrescosDb.length > 0) setVariedadesRefresco(refrescosDb);
       }
     } catch {
       // fallback default
@@ -186,7 +199,11 @@ export default function BarraView({
   // Añadir producto al borrador
   const agregarProducto = (p: ProductoSimple) => {
     if (esProductoMonster(p.nombre)) {
-      setModalMonsterProd(p);
+      setModalVariedad({ prod: p, tipo: 'monster' });
+      return;
+    }
+    if (esProductoRefresco(p.nombre)) {
+      setModalVariedad({ prod: p, tipo: 'refresco' });
       return;
     }
     setItemsComanda((prev) => {
@@ -213,11 +230,15 @@ export default function BarraView({
     });
   };
 
-  const confirmarSaborMonster = (sabor: SaborMonsterDef) => {
-    if (!modalMonsterProd) return;
-    const nombreConSabor = `Monster (${sabor.nombre.replace(/^Monster\s+/i, '')})`;
+  const confirmarVariedad = (variedad: SaborMonsterDef) => {
+    if (!modalVariedad) return;
+    const { prod, tipo } = modalVariedad;
+    const nombreConVariedad =
+      tipo === 'monster'
+        ? `Monster (${variedad.nombre.replace(/^Monster\s+/i, '')})`
+        : `Refresco (${variedad.nombre})`;
     setItemsComanda((prev) => {
-      const index = prev.findIndex((it) => it.producto_id === modalMonsterProd.id && it.saborMonster === sabor.nombre);
+      const index = prev.findIndex((it) => it.producto_id === prod.id && it.saborMonster === variedad.nombre);
       if (index !== -1) {
         const copia = [...prev];
         copia[index] = { ...copia[index], cantidad: copia[index].cantidad + 1 };
@@ -227,20 +248,20 @@ export default function BarraView({
         ...prev,
         {
           idCarritoUnico: Date.now() + Math.random(),
-          producto_id: modalMonsterProd.id,
-          articulo_inventario_id: modalMonsterProd.articulo_inventario_id,
-          sabor_articulo_id: sabor.id,
-          saborMonster: sabor.nombre,
-          nombre: nombreConSabor,
-          precio: Number(modalMonsterProd.precio),
+          producto_id: prod.id,
+          articulo_inventario_id: prod.articulo_inventario_id,
+          sabor_articulo_id: variedad.id,
+          saborMonster: variedad.nombre,
+          nombre: nombreConVariedad,
+          precio: Number(prod.precio),
           cantidad: 1,
-          destino: modalMonsterProd.destino,
-          tipo_iva: modalMonsterProd.tipo_iva,
-          porcentaje_iva: modalMonsterProd.porcentaje_iva
+          destino: prod.destino,
+          tipo_iva: prod.tipo_iva,
+          porcentaje_iva: prod.porcentaje_iva
         }
       ];
     });
-    setModalMonsterProd(null);
+    setModalVariedad(null);
   };
 
   const modificarCantidad = (index: number, delta: number) => {
@@ -807,40 +828,44 @@ export default function BarraView({
         />
       )}
 
-      {/* MODAL SELECTOR DE SABOR MONSTER EN BARRA */}
-      {modalMonsterProd && (
+      {/* MODAL SELECTOR DE SABOR MONSTER / VARIEDAD REFRESCO EN BARRA */}
+      {modalVariedad && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
           <div className="w-full max-w-md bg-[#0d0f17] border border-emerald-500/40 rounded-3xl p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2 text-emerald-400">
                 <Zap className="h-5 w-5" />
                 <div>
-                  <h3 className="font-black text-white text-base">Sabor de Monster (Barra)</h3>
-                  <p className="text-[11px] text-slate-400">{Number(modalMonsterProd.precio).toFixed(2)} € · Elige sabor disponible</p>
+                  <h3 className="font-black text-white text-base">
+                    {modalVariedad.tipo === 'monster' ? 'Sabor de Monster (Barra)' : 'Variedad de Refresco (Barra)'}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    {Number(modalVariedad.prod.precio).toFixed(2)} € · Elige variedad disponible
+                  </p>
                 </div>
               </div>
-              <button type="button" onClick={() => setModalMonsterProd(null)} className="text-slate-400 hover:text-white cursor-pointer">
+              <button type="button" onClick={() => setModalVariedad(null)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="grid grid-cols-1 gap-2 max-h-80 overflow-y-auto pr-1">
-              {saboresMonster.map((sabor) => {
-                const sinStock = typeof sabor.stock_actual === 'number' && sabor.stock_actual <= 0;
+              {(modalVariedad.tipo === 'monster' ? saboresMonster : variedadesRefresco).map((variedad) => {
+                const sinStock = typeof variedad.stock_actual === 'number' && variedad.stock_actual <= 0;
                 return (
                   <button
-                    key={sabor.nombre}
+                    key={variedad.nombre}
                     type="button"
-                    onClick={() => confirmarSaborMonster(sabor)}
+                    onClick={() => confirmarVariedad(variedad)}
                     className={`w-full text-left px-4 py-3 rounded-2xl border transition-all flex items-center justify-between cursor-pointer ${
                       sinStock
                         ? 'bg-rose-950/20 border-rose-500/30 text-slate-300 hover:border-rose-400'
                         : 'bg-black/50 border-white/15 hover:border-emerald-400 hover:bg-emerald-950/30 text-white'
                     }`}
                   >
-                    <span className="font-bold text-sm">{sabor.nombre}</span>
-                    {typeof sabor.stock_actual === 'number' && (
+                    <span className="font-bold text-sm">{variedad.nombre}</span>
+                    {typeof variedad.stock_actual === 'number' && (
                       <span className={`text-[11px] font-mono px-2 py-0.5 rounded-lg ${sinStock ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
-                        {sinStock ? 'Sin stock' : `${sabor.stock_actual} uds`}
+                        {sinStock ? 'Sin stock' : `${variedad.stock_actual} uds`}
                       </span>
                     )}
                   </button>
