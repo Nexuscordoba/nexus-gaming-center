@@ -200,7 +200,7 @@ export default function CartaBarPublicView({
               </button>
 
               <a
-                href="/carta-cafe-bar-nexus.pdf"
+                href="/carta-cafe-bar-nexus.pdf?v=2"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="rounded-xl bg-[#121824]/90 backdrop-blur-md hover:bg-[#1a2233] border border-white/20 text-slate-100 px-5 py-3.5 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg shadow-black/25 hover:-translate-y-0.5"
