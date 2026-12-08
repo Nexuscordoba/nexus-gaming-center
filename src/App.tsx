@@ -1034,15 +1034,18 @@ export default function App() {
             <div className="flex flex-col justify-center md:items-end md:border-l md:border-white/10 md:pl-10">
               <span className="text-xs text-slate-400 mb-1.5">Contacto y reservas:</span>
               <a
-                href="mailto:nexuscordoba26@gmail.com"
+                href="mailto:cafeterianexus26@gmail.com"
                 className="text-base font-semibold text-cyan-400 hover:text-cyan-300 hover:underline transition-colors block mb-4"
               >
-                nexuscordoba26@gmail.com
+                cafeterianexus26@gmail.com
               </a>
-              <div className="flex items-center gap-2 text-xs text-slate-300 bg-white/[0.04] px-4 py-2.5 rounded-xl border border-white/10">
+              <a
+                href="tel:624262059"
+                className="flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-cyan-300 bg-white/[0.04] hover:bg-white/[0.08] px-4 py-2.5 rounded-xl border border-white/10 transition-colors"
+              >
                 <Phone className="h-4 w-4 text-cyan-400" />
-                <span>Atención directa en barra</span>
-              </div>
+                <span>624 262 059</span>
+              </a>
             </div>
           </div>
         </div>

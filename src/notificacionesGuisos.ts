@@ -81,8 +81,8 @@ const STORAGE_KEY_CONFIG_PAGO = 'nexus_guisos_config_pago_v3';
 export const CONFIGURACION_PAGO_DEFAULT: ConfiguracionPagoGuisos = {
   horas_limite_preventa: 4,
   horas_limite_directo: 1,
-  telefonoWhatsAppBar: '34624454242',
-  numeroBizum: '624 45 42 42',
+  telefonoWhatsAppBar: '34624262059',
+  numeroBizum: '624 262 059',
   enlacePago: 'https://www.nexusgamingcenter.es/#guisos',
   instruccionesPago: 'Indica en el concepto de Bizum: GUISO y tu Nombre'
 };

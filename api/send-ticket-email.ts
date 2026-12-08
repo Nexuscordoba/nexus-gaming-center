@@ -85,7 +85,7 @@ export default async function handler(req: any, res: any) {
   };
 
   const remitente = process.env.RESEND_FROM_EMAIL || `${fiscal.nombre_comercial} <recibos@nexusgamingcenter.es>`;
-  const replyTo = process.env.NEXUS_ALERT_EMAIL || 'nexuscordoba26@gmail.com';
+  const replyTo = process.env.NEXUS_ALERT_EMAIL || 'cafeterianexus26@gmail.com';
 
   const fechaFormateada = ticket.fecha_expedicion
     ? new Date(ticket.fecha_expedicion).toLocaleString('es-ES', {

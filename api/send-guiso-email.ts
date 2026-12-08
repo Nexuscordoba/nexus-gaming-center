@@ -45,13 +45,13 @@ export default async function handler(req: any, res: any) {
     raciones = 1,
     totalImporte = 0,
     zonaMesa = '',
-    numeroBizum = '624 45 42 42',
+    numeroBizum = '624 262 059',
     enlacePago = 'https://www.nexusgamingcenter.es/#guisos',
     instruccionesPago = '',
     fechaCorteHumana = '',
     horaLimiteHumana = '',
     enlaceGestion = '',
-    telefonoWhatsAppBar = '34624454242',
+    telefonoWhatsAppBar = '34624262059',
     platosAlternativos = []
   } = req.body || {};
 
@@ -78,7 +78,7 @@ export default async function handler(req: any, res: any) {
     enviosCancelacionProcesados.add(claveIdempotencia);
   }
 
-  const emailEmpresa = process.env.NEXUS_ALERT_EMAIL || 'nexuscordoba26@gmail.com';
+  const emailEmpresa = process.env.NEXUS_ALERT_EMAIL || 'cafeterianexus26@gmail.com';
   // Remitente verificado en Resend para máxima reputación y entregabilidad a bandeja de entrada
   const remitente =
     process.env.RESEND_FROM_EMAIL || 'Nexus Centro <reservas@nexusgamingcenter.es>';
@@ -87,7 +87,7 @@ export default async function handler(req: any, res: any) {
     modalidad === 'takeaway' ? 'Para llevar / Takeaway' : 'En el local (Sala/Terraza)';
   const fechaTexto = fechaHumana || fecha || 'próximamente';
   const importeFormateado = Number(totalImporte || 0).toFixed(2);
-  const waNumeroLimpio = String(telefonoWhatsAppBar || '').replace(/\D+/g, '') || '34624454242';
+  const waNumeroLimpio = String(telefonoWhatsAppBar || '').replace(/\D+/g, '') || '34624262059';
 
   let asunto = '';
   let htmlContent = '';
@@ -533,12 +533,12 @@ export default async function handler(req: any, res: any) {
           </div>
 
           <p style="font-size: 13px; color: #94a3b8; line-height: 1.6; margin: 16px 0;">
-            Si ha sido un error o deseas volver a realizar tu pedido, ponte en contacto con nosotros directamente por WhatsApp (<a href="https://wa.me/${waNumeroLimpio}" style="color: #25d366; text-decoration: none; font-weight: bold;">624 45 42 42</a>) o visita de nuevo nuestra web:
+            Si ha sido un error o deseas volver a realizar tu pedido, ponte en contacto con nosotros directamente por WhatsApp (<a href="https://wa.me/${waNumeroLimpio}" style="color: #25d366; text-decoration: none; font-weight: bold;">624 262 059</a>) o visita de nuevo nuestra web:
           </p>
 
           <div style="text-align: center; margin: 24px 0;">
             <a href="https://wa.me/${waNumeroLimpio}" style="display: inline-block; background-color: #25d366; color: #ffffff; font-weight: 900; font-size: 13px; padding: 12px 22px; border-radius: 12px; text-decoration: none; margin-right: 10px; margin-bottom: 8px;">
-              Contactar por WhatsApp (624 45 42 42)
+              Contactar por WhatsApp (624 262 059)
             </a>
             <a href="https://www.nexusgamingcenter.es/#guisos" style="display: inline-block; background-color: #f59e0b; color: #020617; font-weight: 900; font-size: 13px; padding: 12px 22px; border-radius: 12px; text-decoration: none; margin-bottom: 8px;">
               Volver a la Web de Guisos

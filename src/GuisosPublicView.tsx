@@ -2619,7 +2619,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                       guisoActual,
                       guisoActual.estado === 'confirmado'
                     )
-                  : `https://wa.me/${configPago?.telefonoWhatsAppBar || '34624454242'}`;
+                  : `https://wa.me/${configPago?.telefonoWhatsAppBar || '34624262059'}`;
 
                 const esCancelada = reservaSeleccionada.estado_pago === 'cancelado';
                 const esExpirada = reservaSeleccionada.estado_pago === 'expirado';
@@ -2727,7 +2727,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                             <p>
                               💳 <strong>Bizum:</strong>{' '}
                               <span className="text-amber-300 font-mono font-bold">
-                                {configPago?.numeroBizum || '624 45 42 42'}
+                                {configPago?.numeroBizum || '624 262 059'}
                               </span>
                             </p>
                             <p className="text-[11px] text-slate-400">

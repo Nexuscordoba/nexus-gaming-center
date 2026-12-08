@@ -41,7 +41,7 @@ export default async function handler(req: any, res: any) {
     observaciones
   } = req.body;
 
-  const emailEmpresa = process.env.NEXUS_ALERT_EMAIL || 'nexuscordoba26@gmail.com';
+  const emailEmpresa = process.env.NEXUS_ALERT_EMAIL || 'cafeterianexus26@gmail.com';
   const remitente = process.env.RESEND_FROM_EMAIL || 'Nexus Escape Lab <reservas@nexusgamingcenter.es>';
 
   try {

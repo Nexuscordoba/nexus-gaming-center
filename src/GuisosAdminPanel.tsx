@@ -2201,7 +2201,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                       type="text"
                       value={tempTelefonoWA}
                       onChange={(e) => setTempTelefonoWA(e.target.value)}
-                      placeholder="Ej: 34624454242 o 624 45 42 42"
+                      placeholder="Ej: 34624262059 o 624 262 059"
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono focus:border-emerald-400 outline-none"
                     />
                     <span className="text-[10px] text-slate-500 mt-0.5 block">
@@ -2217,7 +2217,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                       type="text"
                       value={tempBizum}
                       onChange={(e) => setTempBizum(e.target.value)}
-                      placeholder="Ej: 624 45 42 42"
+                      placeholder="Ej: 624 262 059"
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-bold font-mono focus:border-emerald-400 outline-none"
                     />
                     <span className="text-[10px] text-slate-500 mt-0.5 block">
