@@ -10,8 +10,6 @@ import { consultarUltimoFichajeHoy, determinarFichajeObligatorio } from './perso
 import CobroModal, { type DatosFiscalesCliente } from './CobroModal';
 import {
   cargarTicketsBarraAbiertos,
-  cobrarTicketBarra,
-  imprimirComandaTicketBarra,
   type TicketBarra
 } from './barraService';
 import {
@@ -243,7 +241,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [configFiscal, setConfigFiscal] = useState<ConfiguracionFiscal | null>(null);
   const [mesaSeleccionada, setMesaSeleccionada] = useState<string>('1');
   const [ticketsBarraAbiertos, setTicketsBarraAbiertos] = useState<TicketBarra[]>([]);
-  const [ticketCobroRapido, setTicketCobroRapido] = useState<TicketBarra | null>(null);
   const [modalCobroMesa, setModalCobroMesa] = useState<{
     mesaNombre: string;
     subtitulo?: string;
@@ -252,7 +249,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     esExpressConCarrito?: boolean;
     modoFacturaInicial?: boolean;
   } | null>(null);
-  const [procesandoCobroRapido, setProcesandoCobroRapido] = useState(false);
   const [productosCarta, setProductosCarta] = useState<Producto[]>([]);
   const [categoriasDisponibles, setCategoriasDisponibles] = useState<string[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<string>('');
@@ -2925,44 +2921,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }
   };
 
-  const cobrarTicketBarraDirecto = async (
-    ticket: TicketBarra,
-    metodo: 'efectivo' | 'tarjeta' | 'bizum'
-  ) => {
-    setProcesandoCobroRapido(true);
-    try {
-      const res = await cobrarTicketBarra({
-        ticket,
-        metodo,
-        camareroNombre: camareroActivo?.nombre || 'Barra',
-        configFiscal,
-        cajaHoyId: cajaHoy?.id
-      });
-      if (res.ok) {
-        mostrarAlerta(`¡Ticket ${ticket.numero_ticket} cobrado (${ticket.total.toFixed(2)} €)!`, 'exito');
-        setTicketCobroRapido(null);
-        await Promise.all([cargarTicketsBarra(), cargarCaja()]);
-      } else {
-        mostrarAlerta(`Error al cobrar ticket: ${res.error || 'Desconocido'}`, 'error');
-      }
-    } catch (err) {
-      console.error(err);
-      mostrarAlerta('Error al cobrar ticket de barra', 'error');
-    } finally {
-      setProcesandoCobroRapido(false);
-    }
-  };
-
-  const imprimirTicketBarraDirecto = (ticket: TicketBarra) => {
-    try {
-      imprimirComandaTicketBarra(ticket, configFiscal, camareroActivo?.nombre || 'Barra');
-      mostrarAlerta(`Imprimiendo ticket de barra ${ticket.numero_ticket}...`, 'exito');
-    } catch (err) {
-      console.error(err);
-      mostrarAlerta('Error al imprimir ticket de barra', 'error');
-    }
-  };
-
   const abrirModalAperturaCaja = () => {
     setRemanenteAperturaInput('50.00');
     setShowModalApertura(true);
@@ -3775,21 +3733,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             await ejecutarCobroMesaModal(metodo, datosFiscales);
           }}
           onCerrar={() => setModalCobroMesa(null)}
-        />
-      )}
-
-      {/* MODAL COBRO UNIFICADO TICKET DE BARRA */}
-      {ticketCobroRapido && (
-        <CobroModal
-          identificador={`TICKET ${ticketCobroRapido.numero_ticket}`}
-          subtitulo={ticketCobroRapido.cliente_alias || 'Ticket de Barra'}
-          total={Number(ticketCobroRapido.total)}
-          procesando={procesandoCobroRapido}
-          onConfirmarCobro={async (metodo) => {
-            await cobrarTicketBarraDirecto(ticketCobroRapido, metodo);
-            setTicketCobroRapido(null);
-          }}
-          onCerrar={() => setTicketCobroRapido(null)}
         />
       )}
 
@@ -5174,98 +5117,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 >
                   <FileText className="h-4 w-4" />
                   <span>📄 Facturar</span>
-                </button>
-              </div>
-            </div>
-
-            {/* PANEL LATERAL DE CUENTAS DE BARRA ABIERTAS */}
-            <div className="p-4 rounded-3xl bg-[#0d0f17] border border-amber-500/30 space-y-3 shadow-xl">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Beer className="h-4 w-4 text-amber-400" />
-                  <span className="text-xs font-black uppercase tracking-wider text-amber-400">
-                    Cuentas de Barra Abiertas
-                  </span>
-                </div>
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-black border border-amber-500/30">
-                  {ticketsBarraAbiertos.length} activas
-                </span>
-              </div>
-
-              {ticketsBarraAbiertos.length === 0 ? (
-                <div className="text-center py-4 bg-black/40 rounded-2xl border border-white/5 space-y-1">
-                  <p className="text-xs text-slate-400 font-bold">No hay cuentas de barra pendientes</p>
-                  <p className="text-[10px] text-slate-500">Los cobros de barra no ocupan ni bloquean mesas</p>
-                  <button
-                    type="button"
-                    onClick={() => setVistaSeccion('barra')}
-                    className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs border border-amber-500/40 transition-all cursor-pointer"
-                  >
-                    <Plus className="h-3 w-3" />
-                    <span>Abrir Ticket de Barra</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                  {ticketsBarraAbiertos.map((t) => (
-                    <div
-                      key={t.id}
-                      className="p-2.5 rounded-2xl bg-black/50 border border-white/10 hover:border-amber-500/40 space-y-2 transition-all"
-                    >
-                      <div className="flex items-start justify-between gap-1">
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-black text-xs">
-                              {t.numero_ticket}
-                            </span>
-                            <span className="font-bold text-white text-xs truncate max-w-[120px]">
-                              {t.cliente_alias || 'Barra'}
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-400 block mt-0.5">
-                            {t.items?.length || 0} prod. · {new Date(t.created_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                        <span className="text-sm font-black text-amber-400">
-                          {Number(t.total).toFixed(2)} €
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-white/5">
-                        <button
-                          type="button"
-                          onClick={() => imprimirTicketBarraDirecto(t)}
-                          className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-[11px] font-bold transition-all cursor-pointer"
-                          title="Imprimir comanda térmica con Raw Print"
-                        >
-                          <Printer className="h-3 w-3" />
-                          <span>Imprimir</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTicketCobroRapido(t);
-                          }}
-                          className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black transition-all cursor-pointer shadow-sm"
-                          title="Cobrar y cerrar ticket de barra"
-                        >
-                          <CreditCard className="h-3 w-3" />
-                          <span>Cobrar</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setVistaSeccion('barra')}
-                  className="w-full py-2.5 px-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <Beer className="h-3.5 w-3.5" />
-                  <span>Ver Gestión Completa de Barra</span>
                 </button>
               </div>
             </div>

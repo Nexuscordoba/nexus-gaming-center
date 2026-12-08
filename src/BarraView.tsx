@@ -477,14 +477,6 @@ export default function BarraView({
           </button>
           <button
             type="button"
-            onClick={limpiarBorrador}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow-[0_0_20px_rgba(245,158,11,0.35)] cursor-pointer transition-all"
-          >
-            <Plus className="h-4 w-4 stroke-[3]" />
-            <span>🍺 Nuevo Ticket de Barra</span>
-          </button>
-          <button
-            type="button"
             onClick={refrescarTickets}
             disabled={cargandoTickets}
             title="Refrescar cuentas de barra"
