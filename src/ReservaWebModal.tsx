@@ -291,12 +291,15 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
 
   const agregarMenuALista = () => {
     if (!menuDelDiaParaFecha) return;
-    if (tipoMenuDraft === 'Menú del Día' && !primeroDraft && !segundoDraft) return;
+    if (!primeroDraft && !segundoDraft) return;
 
     const nuevo: MenuReservadoItem = {
       tipo: tipoMenuDraft,
       primero: primeroDraft || undefined,
-      segundo: segundoDraft || undefined,
+      segundo:
+        tipoMenuDraft === 'Medio Menú' && primeroDraft
+          ? undefined
+          : segundoDraft || undefined,
       postre: postreDraft || undefined,
       cantidad: 1
     };
@@ -856,7 +859,12 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
                           <button
                             key={t}
                             type="button"
-                            onClick={() => setTipoMenuDraft(t)}
+                            onClick={() => {
+                              setTipoMenuDraft(t);
+                              if (t === 'Medio Menú' && primeroDraft && segundoDraft) {
+                                setSegundoDraft('');
+                              }
+                            }}
                             className={`py-2 px-3 rounded-xl text-xs font-black border cursor-pointer ${
                               tipoMenuDraft === t
                                 ? 'bg-amber-500/20 border-amber-400 text-amber-300'
@@ -868,38 +876,110 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
                         ))}
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">
-                            1º Plato
-                          </label>
-                          <select
-                            value={primeroDraft}
-                            onChange={(e) => setPrimeroDraft(e.target.value)}
-                            className="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white"
-                          >
-                            <option value="">(Sin 1º / No aplica)</option>
-                            {menuDelDiaParaFecha.primeros.map((p, i) => (
-                              <option key={i} value={p}>{p}</option>
-                            ))}
-                          </select>
+                      {tipoMenuDraft === 'Medio Menú' && (
+                        <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-[11px] text-amber-200 flex items-center justify-between gap-2">
+                          <span>
+                            En <strong>Medio Menú</strong> solo se elige <strong>1 plato principal</strong> (1º o 2º) + postre o café.
+                          </span>
+                          {(primeroDraft || segundoDraft) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPrimeroDraft('');
+                                setSegundoDraft('');
+                              }}
+                              className="shrink-0 px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-bold cursor-pointer"
+                            >
+                              Cambiar plato
+                            </button>
+                          )}
                         </div>
+                      )}
 
-                        <div>
-                          <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">
-                            2º Plato
-                          </label>
-                          <select
-                            value={segundoDraft}
-                            onChange={(e) => setSegundoDraft(e.target.value)}
-                            className="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white"
-                          >
-                            <option value="">(Sin 2º / No aplica)</option>
-                            {menuDelDiaParaFecha.segundos.map((s, i) => (
-                              <option key={i} value={s}>{s}</option>
-                            ))}
-                          </select>
-                        </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {(() => {
+                          const primeroBloqueado = tipoMenuDraft === 'Medio Menú' && Boolean(segundoDraft);
+                          const segundoBloqueado = tipoMenuDraft === 'Medio Menú' && Boolean(primeroDraft);
+                          return (
+                            <>
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="text-[10px] font-black uppercase text-slate-400">
+                                    1º Plato
+                                  </label>
+                                  {tipoMenuDraft === 'Medio Menú' && primeroDraft && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPrimeroDraft('')}
+                                      className="text-[10px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+                                    >
+                                      Limpiar
+                                    </button>
+                                  )}
+                                </div>
+                                <select
+                                  value={primeroDraft}
+                                  disabled={primeroBloqueado}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setPrimeroDraft(val);
+                                    if (tipoMenuDraft === 'Medio Menú' && val) {
+                                      setSegundoDraft('');
+                                    }
+                                  }}
+                                  className={`w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white ${
+                                    primeroBloqueado ? 'opacity-45 cursor-not-allowed' : ''
+                                  }`}
+                                >
+                                  <option value="">
+                                    {primeroBloqueado ? '(Bloqueado por elegir 2º plato)' : '(Sin 1º / No aplica)'}
+                                  </option>
+                                  {menuDelDiaParaFecha.primeros.map((p, i) => (
+                                    <option key={i} value={p}>{p}</option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="text-[10px] font-black uppercase text-slate-400">
+                                    2º Plato
+                                  </label>
+                                  {tipoMenuDraft === 'Medio Menú' && segundoDraft && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSegundoDraft('')}
+                                      className="text-[10px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+                                    >
+                                      Limpiar
+                                    </button>
+                                  )}
+                                </div>
+                                <select
+                                  value={segundoDraft}
+                                  disabled={segundoBloqueado}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSegundoDraft(val);
+                                    if (tipoMenuDraft === 'Medio Menú' && val) {
+                                      setPrimeroDraft('');
+                                    }
+                                  }}
+                                  className={`w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white ${
+                                    segundoBloqueado ? 'opacity-45 cursor-not-allowed' : ''
+                                  }`}
+                                >
+                                  <option value="">
+                                    {segundoBloqueado ? '(Bloqueado por elegir 1º plato)' : '(Sin 2º / No aplica)'}
+                                  </option>
+                                  {menuDelDiaParaFecha.segundos.map((s, i) => (
+                                    <option key={i} value={s}>{s}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            </>
+                          );
+                        })()}
 
                         <div>
                           <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">
