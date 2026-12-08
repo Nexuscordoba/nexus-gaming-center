@@ -2,9 +2,16 @@ import { useState, useEffect } from 'react';
 import { supabase } from './supabase';
 import { redondearMoneda } from './fiscalService';
 import { descontarStockConCAS } from './concurrencyHelpers';
-import { Plus, Minus, Send, MapPin, ReceiptText, CheckCircle2, ShoppingCart, X, Lock, Mail, Receipt, Info } from 'lucide-react';
+import { Plus, Minus, Send, MapPin, ReceiptText, CheckCircle2, ShoppingCart, X, Lock, Mail, Receipt, Info, PenLine, Zap } from 'lucide-react';
 import { AVISO_LEGAL_CARTA, cumpleFiltroAlergenos, normalizarListaAlergenos } from './alergenos';
 import { AlergenosBadges, FiltroAlergenosBar, TablaAlergenosModal } from './AlergenosUI';
+import {
+  MONSTER_SABORES_DEFAULT,
+  esProductoMonster,
+  resolverMenuHoyDesdeFilas,
+  construirOpcionesComboDesdeMenu,
+  type SaborMonsterDef
+} from './reservasMenuTypes';
 
 interface OpcionCombo {
   nombre: string;
@@ -31,6 +38,10 @@ interface Producto {
   tipo_iva?: number;
   alergenos?: string[];
   trazas?: string[];
+  notaExtra?: string;
+  saborMonster?: string;
+  saborArticuloId?: string | number;
+  idCarritoUnico?: number;
 }
 
 type EstadoLineaPedido = 'recibido' | 'preparando' | 'servido';
@@ -46,6 +57,10 @@ interface ItemPedido {
   tipo_iva?: number;
   alergenos?: string[];
   trazas?: string[];
+  notaExtra?: string;
+  saborMonster?: string;
+  saborArticuloId?: string | number;
+  idCarritoUnico?: number;
 }
 
 export default function TableOrder() {
@@ -53,12 +68,15 @@ export default function TableOrder() {
   const [esTerraza, setEsTerraza] = useState<boolean>(false);
   const [mesaNombre, setMesaNombre] = useState<string>('Mesa 1');
   const [productosCarta, setProductosCarta] = useState<Producto[]>([]);
-  const [categoriasDisponibles, setCategoriasDisponibles] = useState<string[]>(['Cafetería', 'Cocina / Tapas', 'Menús y Combos']);
-  const [categoriaActiva, setCategoriaActiva] = useState<string>('Cafetería');
+  const [categoriasDisponibles, setCategoriasDisponibles] = useState<string[]>([]);
+  const [categoriaActiva, setCategoriaActiva] = useState<string>('');
   const [loadingCarta, setLoadingCarta] = useState(true);
   const [cocinaAbierta, setCocinaAbierta] = useState(true);
+  const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
+  const [modalMonsterProd, setModalMonsterProd] = useState<Producto | null>(null);
+  const [modalNotaItem, setModalNotaItem] = useState<{ idCarritoUnico: number; nombre: string; notaActual: string } | null>(null);
   
-  const [carritoActual, setCarritoActual] = useState<Array<Producto & { cantidad: number }>>([]);
+  const [carritoActual, setCarritoActual] = useState<Array<Producto & { cantidad: number; idCarritoUnico: number }>>([]);
   const [cuentaMesa, setCuentaMesa] = useState<ItemPedido[]>([]);
   
   // Estados para Combos / Menús
@@ -200,6 +218,27 @@ export default function TableOrder() {
           cargarProductosCarta();
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'articulos_cafeteria' },
+        () => {
+          cargarProductosCarta();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'categorias_cafeteria' },
+        () => {
+          cargarProductosCarta();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'menu_diario_semanal' },
+        () => {
+          cargarProductosCarta();
+        }
+      )
       .subscribe();
 
     return () => {
@@ -232,7 +271,7 @@ export default function TableOrder() {
   const cargarProductosCarta = async () => {
     setLoadingCarta(true);
     try {
-      const [{ data, error }, { data: articulosInv }] = await Promise.all([
+      const [{ data, error }, { data: articulosInv }, { data: catsDb }, { data: menuSemanalDb }] = await Promise.all([
         supabase
           .from('productos_carta')
           .select('*')
@@ -240,13 +279,34 @@ export default function TableOrder() {
           .order('id', { ascending: true }),
         supabase
           .from('articulos_cafeteria')
-          .select('id, nombre, destino, tipo_iva, porcentaje_iva, alergenos, trazas, es_combo, opciones_combo')
+          .select('id, nombre, destino, tipo_iva, porcentaje_iva, alergenos, trazas, es_combo, opciones_combo, vendible_tpv, stock_actual, activo'),
+        supabase
+          .from('categorias_cafeteria')
+          .select('nombre, orden')
+          .eq('activo', true)
+          .neq('nombre', 'Materia Prima (Interno)')
+          .order('orden', { ascending: true }),
+        supabase
+          .from('menu_diario_semanal')
+          .select('dia_semana, orden, primeros, segundos, postres, activo')
+          .order('orden', { ascending: true })
       ]);
 
       if (error) {
         console.error('Error al cargar productos de la carta:', error);
         return;
       }
+
+      const saboresDb = (articulosInv || [])
+        .filter((a: any) => a.activo !== false && a.vendible_tpv === false && String(a.nombre || '').toLowerCase().startsWith('monster '))
+        .map((a: any) => ({
+          id: a.id,
+          nombre: String(a.nombre).trim(),
+          stock_actual: Number(a.stock_actual ?? 0)
+        }));
+      setSaboresMonster(saboresDb.length > 0 ? saboresDb : MONSTER_SABORES_DEFAULT);
+
+      const menuHoy = resolverMenuHoyDesdeFilas(menuSemanalDb || []);
 
       if (data && data.length > 0) {
         const mapaPorId = new Map<string, any>();
@@ -257,14 +317,7 @@ export default function TableOrder() {
         });
 
         const productosNormalizados: Producto[] = data
-          .filter((p: any) => {
-            if (p.activo !== true) return false;
-            const catNorm = String(p.categoria || '').toLowerCase();
-            if (catNorm.includes('tapa') || catNorm.includes('racion') || catNorm.includes('ración')) {
-              return false;
-            }
-            return true;
-          })
+          .filter((p: any) => p.activo === true)
           .map((p: any) => {
             const artVinculado =
               (p.articulo_inventario_id && mapaPorId.get(String(p.articulo_inventario_id))) ||
@@ -280,18 +333,31 @@ export default function TableOrder() {
             const trazasProd = normalizarListaAlergenos(
               Array.isArray(p.trazas) && p.trazas.length > 0 ? p.trazas : artVinculado?.trazas
             );
-            const opcionesComboFinal =
+
+            const nombreNorm = String(p.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+            const esMedio = nombreNorm.includes('medio menu');
+            const esMenuDia = !esMedio && (nombreNorm.includes('menu del dia') || nombreNorm === 'menu');
+
+            let opcionesComboFinal =
               Array.isArray(p.opciones_combo) && p.opciones_combo.length > 0
                 ? p.opciones_combo
                 : Array.isArray(artVinculado?.opciones_combo)
                 ? artVinculado.opciones_combo
                 : [];
+
+            if ((esMenuDia || esMedio) && menuHoy) {
+              const dinamicas = construirOpcionesComboDesdeMenu(menuHoy, esMedio);
+              if (dinamicas.length > 0) {
+                opcionesComboFinal = dinamicas;
+              }
+            }
+
             return {
               ...p,
               destino: destRaw === 'cocina' ? 'cocina' : 'barra',
               porcentaje_iva: ivaFinal,
               tipo_iva: ivaFinal,
-              es_combo: Boolean(p.es_combo || artVinculado?.es_combo),
+              es_combo: Boolean(p.es_combo || artVinculado?.es_combo || ((esMenuDia || esMedio) && opcionesComboFinal.length > 0)),
               opciones_combo: opcionesComboFinal,
               alergenos: alergenosProd,
               trazas: trazasProd
@@ -299,18 +365,23 @@ export default function TableOrder() {
           });
 
         setProductosCarta(productosNormalizados);
-        const ordenPreferido = ['menú del día', 'menu del dia', 'desayunos', 'bocadillos', 'bebidas'];
-        const prioridadCat = (cat: string) => {
-          const lower = cat.toLowerCase();
-          const idx = ordenPreferido.findIndex((p) => lower.includes(p));
-          return idx === -1 ? 99 : idx;
-        };
+        const ordenDb = new Map<string, number>();
+        (catsDb || []).forEach((c: any, idx: number) => {
+          ordenDb.set(String(c.nombre || '').trim().toLowerCase(), Number(c.orden ?? idx + 1));
+        });
+
         const catsUnicas = (Array.from(new Set(productosNormalizados.map((p) => p.categoria || 'Cafetería'))) as string[])
-          .sort((a, b) => prioridadCat(a) - prioridadCat(b));
+          .sort((a, b) => {
+            const ordA = ordenDb.get(a.trim().toLowerCase()) ?? 999;
+            const ordB = ordenDb.get(b.trim().toLowerCase()) ?? 999;
+            return ordA - ordB;
+          });
         if (catsUnicas.length > 0) {
           setCategoriasDisponibles(catsUnicas);
           setCategoriaActiva(prev => catsUnicas.includes(prev) ? prev : catsUnicas[0]);
         }
+      } else {
+        setProductosCarta([]);
       }
     } catch (err) {
       console.error('Excepción al cargar productos de la carta:', err);
@@ -459,31 +530,60 @@ export default function TableOrder() {
   };
 
   const clickAgregarAlCarrito = (prod: Producto) => {
+    if (esProductoMonster(prod.nombre)) {
+      setModalMonsterProd(prod);
+      return;
+    }
     if (prod.es_combo && prod.opciones_combo && prod.opciones_combo.length > 0) {
       setComboActivo(prod);
       setPasoComboActual(0);
       setSeleccionesCombo({});
     } else {
       setCarritoActual(prev => {
-        const existe = prev.find(p => p.id === prod.id);
+        const existe = prev.find(p => p.id === prod.id && !p.notaExtra && !p.saborMonster);
         if (existe) {
-          return prev.map(p => p.id === prod.id ? { ...p, cantidad: p.cantidad + 1 } : p);
+          return prev.map(p => p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p);
         }
-        return [...prev, { ...prod, cantidad: 1 }];
+        return [...prev, { ...prod, cantidad: 1, idCarritoUnico: Date.now() + Math.random() }];
       });
       setMensaje(null);
     }
+  };
+
+  const confirmarSaborMonster = (sabor: SaborMonsterDef) => {
+    if (!modalMonsterProd) return;
+    const nombreConSabor = `Monster (${sabor.nombre.replace(/^Monster\s+/i, '')})`;
+    setCarritoActual(prev => {
+      const existe = prev.find(p => p.id === modalMonsterProd.id && p.saborMonster === sabor.nombre && !p.notaExtra);
+      if (existe) {
+        return prev.map(p => p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p);
+      }
+      return [
+        ...prev,
+        {
+          ...modalMonsterProd,
+          nombre: nombreConSabor,
+          saborMonster: sabor.nombre,
+          saborArticuloId: sabor.id,
+          cantidad: 1,
+          idCarritoUnico: Date.now() + Math.random()
+        }
+      ];
+    });
+    setModalMonsterProd(null);
+    setMensaje(null);
   };
 
   const confirmarCombo = (seleccionesFinales: Record<number, OpcionCombo>) => {
     if (!comboActivo) return;
     
     const baseId = Date.now();
-    const itemsNuevos: Array<Producto & { cantidad: number }> = [];
+    const itemsNuevos: Array<Producto & { cantidad: number; idCarritoUnico: number }> = [];
 
     itemsNuevos.push({ 
       ...comboActivo, 
-      id: baseId, 
+      id: baseId,
+      idCarritoUnico: baseId,
       cantidad: 1 
     });
 
@@ -493,6 +593,7 @@ export default function TableOrder() {
       if (seleccion) {
         itemsNuevos.push({
           id: baseId + idx + 1,
+          idCarritoUnico: baseId + idx + 1,
           nombre: ` ├─ ${seleccion.nombre}`,
           precio: 0,
           categoria: comboActivo.categoria,
@@ -511,9 +612,9 @@ export default function TableOrder() {
     setMensaje(`¡${comboActivo.nombre} añadido al pedido!`);
   };
 
-  const cambiarCantidadCarrito = (id: number, delta: number) => {
+  const cambiarCantidadCarrito = (idCarritoUnico: number, delta: number) => {
     setCarritoActual((prev) => {
-      const idx = prev.findIndex((p) => p.id === id);
+      const idx = prev.findIndex((p) => p.idCarritoUnico === idCarritoUnico);
       if (idx === -1) return prev;
 
       const item = prev[idx];
@@ -524,7 +625,7 @@ export default function TableOrder() {
       }
 
       // Si se elimina un combo padre, eliminamos también sus sub-líneas "├─" asociadas
-      const resultado: Array<Producto & { cantidad: number }> = [];
+      const resultado: Array<Producto & { cantidad: number; idCarritoUnico: number }> = [];
       let saltandoHijosCombo = false;
       for (let i = 0; i < prev.length; i++) {
         if (i === idx) {
@@ -545,27 +646,31 @@ export default function TableOrder() {
   };
 
   const obtenerCantidadEnCarrito = (prod: Producto): number => {
-    if (prod.es_combo) {
+    if (prod.es_combo || esProductoMonster(prod.nombre)) {
       return carritoActual
-        .filter((p) => !p.nombre.includes('├─') && p.nombre === prod.nombre)
+        .filter((p) => !p.nombre.includes('├─') && (p.id === prod.id || p.nombre === prod.nombre))
         .reduce((acc, p) => acc + p.cantidad, 0);
     }
-    const item = carritoActual.find((p) => p.id === prod.id);
-    return item ? item.cantidad : 0;
+    return carritoActual
+      .filter((p) => p.id === prod.id)
+      .reduce((acc, p) => acc + p.cantidad, 0);
   };
 
   const restarProductoDesdeCarta = (prod: Producto) => {
-    if (prod.es_combo) {
-      const padresCombo = carritoActual.filter(
-        (p) => !p.nombre.includes('├─') && p.nombre === prod.nombre
+    if (prod.es_combo || esProductoMonster(prod.nombre)) {
+      const padres = carritoActual.filter(
+        (p) => !p.nombre.includes('├─') && (p.id === prod.id || p.nombre === prod.nombre)
       );
-      const ultimoPadre = padresCombo[padresCombo.length - 1];
-      if (ultimoPadre) {
-        cambiarCantidadCarrito(ultimoPadre.id, -1);
+      const ultimo = padres[padres.length - 1];
+      if (ultimo) {
+        cambiarCantidadCarrito(ultimo.idCarritoUnico, -1);
       }
       return;
     }
-    cambiarCantidadCarrito(prod.id, -1);
+    const coincidencia = carritoActual.find((p) => p.id === prod.id);
+    if (coincidencia) {
+      cambiarCantidadCarrito(coincidencia.idCarritoUnico, -1);
+    }
   };
 
   const totalCarritoActual = redondearMoneda(
@@ -591,7 +696,12 @@ export default function TableOrder() {
           cat.includes('hamburguesa') ||
           cat.includes('racion') ||
           cat.includes('ración') ||
-          cat.includes('plato'))
+          cat.includes('plato') ||
+          cat.includes('pizza') ||
+          cat.includes('tostada') ||
+          cat.includes('desayuno') ||
+          cat.includes('menu') ||
+          cat.includes('menú'))
       ) {
         return true;
       }
@@ -614,15 +724,17 @@ export default function TableOrder() {
       return {
         producto_id: i.id,
         articulo_inventario_id: i.articulo_inventario_id || undefined,
+        sabor_articulo_id: i.saborArticuloId || undefined,
         nombre: i.nombre,
         precio: Number(i.precio),
         cantidad: i.cantidad,
-        variante: '',
+        variante: i.saborMonster || '',
         categoria: i.categoria || (destinoForzado === 'cocina' ? 'Cocina' : 'General'),
         destino: destinoForzado,
         porcentaje_iva: ivaProd,
         tipo_iva: ivaProd,
-        comentarios: 'Pedido desde QR mesa',
+        notas: i.notaExtra || '',
+        comentarios: i.notaExtra ? `Pedido desde QR mesa | NOTA: ${i.notaExtra}` : 'Pedido desde QR mesa',
         es_menu: (i.categoria || '').toLowerCase().includes('menu')
       };
     };
@@ -667,11 +779,14 @@ export default function TableOrder() {
       // Descontar stock de forma atómica (CAS) para pedidos QR sin bloquear la respuesta al cliente
       await Promise.all(
         carritoActual.map(async (item) => {
-          if (item.id) {
+          if (item.id && !item.nombre.includes('├─')) {
             await descontarStockConCAS({ tabla: 'productos_carta', id: item.id, cantidad: item.cantidad, permitirNegativo: false });
           }
           if (item.articulo_inventario_id) {
             await descontarStockConCAS({ tabla: 'articulos_cafeteria', id: item.articulo_inventario_id, cantidad: item.cantidad, permitirNegativo: false });
+          }
+          if (item.saborArticuloId) {
+            await descontarStockConCAS({ tabla: 'articulos_cafeteria', id: item.saborArticuloId, cantidad: item.cantidad, permitirNegativo: false });
           }
         })
       );
@@ -1126,29 +1241,51 @@ export default function TableOrder() {
               <span className="font-mono">{totalCarritoActual.toFixed(2)} €</span>
             </div>
 
-            <div className="max-h-36 overflow-y-auto space-y-2 pr-1">
+            <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
               {carritoActual.map((item) => (
                 <div 
-                  key={item.id} 
-                  className={`flex items-center justify-between text-xs bg-cyan-950/20 p-2.5 rounded-xl border border-cyan-500/20 ${
+                  key={item.idCarritoUnico} 
+                  className={`flex flex-col gap-1.5 text-xs bg-cyan-950/20 p-2.5 rounded-xl border border-cyan-500/20 ${
                     item.nombre.includes('├─') ? 'pl-6' : ''
                   }`}
                 >
-                  <span className="font-bold text-white truncate max-w-[140px]">{item.nombre}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-cyan-400 font-bold">
-                      {item.nombre.includes('├─') ? '' : `${redondearMoneda(Number(item.precio) * item.cantidad).toFixed(2)} €`}
-                    </span>
-                    <div className="flex items-center gap-1 bg-white/5 px-1.5 py-0.5 rounded-lg">
-                      <button onClick={() => cambiarCantidadCarrito(item.id, -1)} className="text-slate-400 hover:text-white cursor-pointer">
-                        <Minus className="h-3 w-3" />
-                      </button>
-                      <span className="font-mono font-bold text-white w-3 text-center">{item.cantidad}</span>
-                      <button onClick={() => cambiarCantidadCarrito(item.id, 1)} className="text-slate-400 hover:text-white cursor-pointer">
-                        <Plus className="h-3 w-3" />
-                      </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-white truncate max-w-[160px] sm:max-w-[260px]">{item.nombre}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-cyan-400 font-bold">
+                        {item.nombre.includes('├─') ? '' : `${redondearMoneda(Number(item.precio) * item.cantidad).toFixed(2)} €`}
+                      </span>
+                      {!item.nombre.includes('├─') && (
+                        <button
+                          type="button"
+                          onClick={() => setModalNotaItem({ idCarritoUnico: item.idCarritoUnico, nombre: item.nombre, notaActual: item.notaExtra || '' })}
+                          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                            item.notaExtra
+                              ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                              : 'bg-white/5 border-white/10 text-slate-300 hover:border-cyan-400/50 hover:text-cyan-200'
+                          }`}
+                          title="Añadir nota para cocina o barra"
+                        >
+                          <PenLine className="h-3 w-3" />
+                          <span>{item.notaExtra ? 'Editar nota' : 'Nota'}</span>
+                        </button>
+                      )}
+                      <div className="flex items-center gap-1 bg-white/5 px-1.5 py-0.5 rounded-lg">
+                        <button onClick={() => cambiarCantidadCarrito(item.idCarritoUnico, -1)} className="text-slate-400 hover:text-white cursor-pointer">
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="font-mono font-bold text-white w-4 text-center">{item.cantidad}</span>
+                        <button onClick={() => cambiarCantidadCarrito(item.idCarritoUnico, 1)} className="text-slate-400 hover:text-white cursor-pointer">
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
+                  {item.notaExtra && (
+                    <div className="text-[11px] text-amber-200 bg-amber-950/50 px-2.5 py-1 rounded-lg border border-amber-500/30 font-semibold">
+                      📝 Nota: {item.notaExtra}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -1169,6 +1306,124 @@ export default function TableOrder() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* MODAL SELECTOR DE SABOR MONSTER */}
+      {modalMonsterProd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <div className="w-full max-w-md bg-[#0d0f17] border border-emerald-500/40 rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2 text-emerald-400">
+                <Zap className="h-5 w-5" />
+                <div>
+                  <h3 className="font-black text-white text-base">Elige tu sabor de Monster</h3>
+                  <p className="text-[11px] text-slate-400">{Number(modalMonsterProd.precio).toFixed(2)} € · Selecciona el sabor disponible</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setModalMonsterProd(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 max-h-80 overflow-y-auto pr-1">
+              {saboresMonster.map((sabor) => {
+                const sinStock = typeof sabor.stock_actual === 'number' && sabor.stock_actual <= 0;
+                return (
+                  <button
+                    key={sabor.nombre}
+                    type="button"
+                    disabled={sinStock}
+                    onClick={() => confirmarSaborMonster(sabor)}
+                    className={`w-full text-left px-4 py-3 rounded-2xl border transition-all flex items-center justify-between ${
+                      sinStock
+                        ? 'bg-white/5 border-white/5 text-slate-500 opacity-50 cursor-not-allowed'
+                        : 'bg-black/50 border-white/15 hover:border-emerald-400 hover:bg-emerald-950/30 text-white cursor-pointer'
+                    }`}
+                  >
+                    <span className="font-bold text-sm">{sabor.nombre}</span>
+                    {typeof sabor.stock_actual === 'number' && (
+                      <span className={`text-[11px] font-mono px-2 py-0.5 rounded-lg ${sinStock ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                        {sinStock ? 'Agotado' : `${sabor.stock_actual} uds`}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL NOTA PARA COCINA / BARRA */}
+      {modalNotaItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setCarritoActual((prev) =>
+                prev.map((p) =>
+                  p.idCarritoUnico === modalNotaItem.idCarritoUnico
+                    ? { ...p, notaExtra: modalNotaItem.notaActual.trim() }
+                    : p
+                )
+              );
+              setModalNotaItem(null);
+            }}
+            className="w-full max-w-md bg-[#0d0f17] border border-cyan-500/40 rounded-3xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2 text-cyan-400">
+                <PenLine className="h-5 w-5" />
+                <h3 className="font-black text-white text-base">Nota o Modificación</h3>
+              </div>
+              <button type="button" onClick={() => setModalNotaItem(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <p className="text-xs text-slate-300">
+                Artículo: <strong className="text-white">{modalNotaItem.nombre}</strong>
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {['Sin cebolla', 'Bien hecho', 'Poco picante', 'Sin gluten', 'Sin tomate', 'Sin queso', 'Con lechuga y tomate'].map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    onClick={() =>
+                      setModalNotaItem((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              notaActual: prev.notaActual.trim()
+                                ? `${prev.notaActual.trim()}, ${sug.toLowerCase()}`
+                                : sug
+                            }
+                          : null
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-cyan-500/20 border border-white/10 hover:border-cyan-400/50 text-[11px] font-semibold text-slate-200 cursor-pointer transition-colors"
+                  >
+                    + {sug}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                autoFocus
+                placeholder="Ej: Sin cebolla, bien hecho, alergia..."
+                value={modalNotaItem.notaActual}
+                onChange={(e) => setModalNotaItem({ ...modalNotaItem, notaActual: e.target.value })}
+                className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-3 text-sm text-white focus:border-cyan-400 outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button type="button" onClick={() => setModalNotaItem(null)} className="py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer">
+                Cancelar
+              </button>
+              <button type="submit" className="py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs uppercase cursor-pointer">
+                Guardar Nota
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

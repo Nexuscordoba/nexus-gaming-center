@@ -7,12 +7,14 @@ import {
   type ConfiguracionFiscal,
   type LineaTicketFiscal
 } from './fiscalService';
-import { actualizarCajaDiariaAtomica } from './concurrencyHelpers';
+import { actualizarCajaDiariaAtomica, descontarStockConCAS } from './concurrencyHelpers';
 
 export interface TicketBarraItem {
   idCarritoUnico?: number;
   producto_id?: number;
   articulo_inventario_id?: string;
+  sabor_articulo_id?: string | number;
+  saborMonster?: string;
   nombre: string;
   precio: number;
   cantidad: number;
@@ -483,6 +485,40 @@ export async function cobrarTicketBarra(params: {
       .eq('pagado', false);
   } catch (errCom) {
     console.warn('Aviso marcando comanda cocina de barra pagada:', errCom);
+  }
+
+  // 4b. Descontar stock de productos, inventario y sabor Monster (si aplica)
+  try {
+    await Promise.all(
+      (ticket.items || []).map(async (it) => {
+        if (it.producto_id) {
+          await descontarStockConCAS({
+            tabla: 'productos_carta',
+            id: it.producto_id,
+            cantidad: it.cantidad,
+            permitirNegativo: false
+          });
+        }
+        if (it.articulo_inventario_id) {
+          await descontarStockConCAS({
+            tabla: 'articulos_cafeteria',
+            id: it.articulo_inventario_id,
+            cantidad: it.cantidad,
+            permitirNegativo: false
+          });
+        }
+        if (it.sabor_articulo_id) {
+          await descontarStockConCAS({
+            tabla: 'articulos_cafeteria',
+            id: it.sabor_articulo_id,
+            cantidad: it.cantidad,
+            permitirNegativo: false
+          });
+        }
+      })
+    );
+  } catch (errStock) {
+    console.warn('Aviso descontando stock en ticket de barra:', errStock);
   }
 
   // 5. Imprimir ticket fiscal definitivo con Raw Print

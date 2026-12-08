@@ -157,15 +157,13 @@ export const construirOpcionesComboDesdeMenu = (
         opciones: principales.map((nombre) => ({ nombre, destino: 'cocina' }))
       });
     }
-    if (postres.length > 0) {
-      pasos.push({
-        titulo: 'Postre o Café',
-        opciones: [
-          ...postres.map((nombre): OpcionCombo => ({ nombre, destino: 'cocina' })),
-          { nombre: 'Café / Infusión', destino: 'barra' }
-        ]
-      });
-    }
+    pasos.push({
+      titulo: 'Postre o Café',
+      opciones: [
+        ...postres.map((nombre): OpcionCombo => ({ nombre, destino: 'cocina' })),
+        { nombre: 'Café / Infusión', destino: 'barra' }
+      ]
+    });
     return pasos;
   }
 
@@ -182,11 +180,66 @@ export const construirOpcionesComboDesdeMenu = (
       opciones: segundos.map((nombre) => ({ nombre, destino: 'cocina' }))
     });
   }
-  if (postres.length > 0) {
-    pasos.push({
-      titulo: 'Postre',
-      opciones: postres.map((nombre) => ({ nombre, destino: 'cocina' }))
-    });
-  }
+  pasos.push({
+    titulo: 'Postre o Café',
+    opciones: [
+      ...postres.map((nombre): OpcionCombo => ({ nombre, destino: 'cocina' })),
+      { nombre: 'Café / Infusión', destino: 'barra' }
+    ]
+  });
   return pasos;
+};
+
+export interface SaborMonsterDef {
+  id?: string | number;
+  nombre: string;
+  stock_actual?: number;
+}
+
+export const MONSTER_SABORES_DEFAULT: SaborMonsterDef[] = [
+  { nombre: 'Monster Original (Green)' },
+  { nombre: 'Monster Zero Sugar (Abs. Zero)' },
+  { nombre: 'Monster Ultra White' },
+  { nombre: 'Monster Mango Loco' },
+  { nombre: 'Monster Ultra Fiesta Mango' },
+  { nombre: 'Monster Ultra Paradise' },
+  { nombre: 'Monster Ultra Vice Guava' },
+  { nombre: 'Monster Ultra Strawberry' },
+  { nombre: 'Monster Ripper' },
+  { nombre: 'Monster Zero Oscar Piastri' },
+  { nombre: 'Monster Lando Norris' }
+];
+
+export const esProductoMonster = (nombre?: string | null): boolean => {
+  const n = String(nombre || '').trim().toLowerCase();
+  return n === 'monster' || n.startsWith('monster ') || n.startsWith('monster(');
+};
+
+export const resolverMenuHoyDesdeFilas = (
+  filas: Array<{
+    dia_semana?: string | null;
+    orden?: number | null;
+    primeros?: unknown;
+    segundos?: unknown;
+    postres?: unknown;
+    activo?: boolean | null;
+  }>
+): { primeros: string[]; segundos: string[]; postres: string[] } | null => {
+  if (!Array.isArray(filas) || filas.length === 0) return null;
+  const hoyNombre = obtenerDiaSemanaDesdeFecha(obtenerFechaHoyISO()).toLowerCase();
+  const activas = filas.filter((f) => f.activo !== false);
+  const elegida =
+    activas.find((f) => String(f.dia_semana || '').trim().toLowerCase() === hoyNombre) ||
+    activas.find((f) => {
+      const p = normalizarListaPlatos(f.primeros);
+      const s = normalizarListaPlatos(f.segundos);
+      return p.length > 0 || s.length > 0;
+    }) ||
+    activas[0];
+  if (!elegida) return null;
+  const primeros = normalizarListaPlatos(elegida.primeros);
+  const segundos = normalizarListaPlatos(elegida.segundos);
+  const postres = normalizarListaPlatos(elegida.postres);
+  if (primeros.length === 0 && segundos.length === 0 && postres.length === 0) return null;
+  return { primeros, segundos, postres };
 };

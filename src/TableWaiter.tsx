@@ -69,12 +69,18 @@ import {
   Clock,
   Wifi,
   WifiOff,
-  Package
+  Package,
+  Zap
 } from 'lucide-react';
 import {
   type ReservaMesa,
   type MenuReservadoItem,
-  obtenerFechaHoyISO
+  obtenerFechaHoyISO,
+  MONSTER_SABORES_DEFAULT,
+  esProductoMonster,
+  resolverMenuHoyDesdeFilas,
+  construirOpcionesComboDesdeMenu,
+  type SaborMonsterDef
 } from './reservasMenuTypes';
 
 interface OpcionCombo {
@@ -104,12 +110,15 @@ interface Producto {
   tipo_iva?: number;
   porcentaje_iva?: number;
   articulo_inventario_id?: string;
-  notaExtra?: string; 
+  notaExtra?: string;
+  saborMonster?: string;
+  saborArticuloId?: string | number;
 }
 
 interface ItemPedido {
   producto_id?: number;
   articulo_inventario_id?: string;
+  sabor_articulo_id?: string | number;
   nombre: string;
   precio: number;
   cantidad: number;
@@ -242,8 +251,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   } | null>(null);
   const [procesandoCobroRapido, setProcesandoCobroRapido] = useState(false);
   const [productosCarta, setProductosCarta] = useState<Producto[]>([]);
-  const [categoriasDisponibles, setCategoriasDisponibles] = useState<string[]>(['Cafetería', 'Tapas', 'Menús/Combos', 'Bebidas']);
-  const [categoriaActiva, setCategoriaActiva] = useState<string>('Cafetería');
+  const [categoriasDisponibles, setCategoriasDisponibles] = useState<string[]>([]);
+  const [categoriaActiva, setCategoriaActiva] = useState<string>('');
+  const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
+  const [modalMonsterProd, setModalMonsterProd] = useState<Producto | null>(null);
   const [busquedaCodigoBarras, setBusquedaCodigoBarras] = useState('');
   const [busquedaNombre, setBusquedaNombre] = useState('');
   const [loadingCarta, setLoadingCarta] = useState(true);
@@ -676,6 +687,12 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'articulos_cafeteria' }, () => {
         cargarProductosCarta();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categorias_cafeteria' }, () => {
+        cargarProductosCarta();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_diario_semanal' }, () => {
+        cargarProductosCarta();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'configuracion_local' }, () => {
         cargarConfiguracion();
       })
@@ -884,20 +901,44 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const cargarProductosCarta = async () => {
     setLoadingCarta(true);
     try {
-      const { data, error } = await supabase
-        .from('productos_carta')
-        .select('*')
-        .eq('activo', true)
-        .order('id', { ascending: true });
+      const [{ data, error }, { data: maestroIva }, { data: cats }, { data: menuSemanalDb }] = await Promise.all([
+        supabase
+          .from('productos_carta')
+          .select('*')
+          .eq('activo', true)
+          .order('id', { ascending: true }),
+        supabase
+          .from('articulos_cafeteria')
+          .select('id, nombre, porcentaje_iva, tipo_iva, destino, categoria, es_combo, opciones_combo, vendible_tpv, stock_actual, activo'),
+        supabase
+          .from('categorias_cafeteria')
+          .select('nombre, orden')
+          .eq('activo', true)
+          .neq('nombre', 'Materia Prima (Interno)')
+          .order('orden', { ascending: true }),
+        supabase
+          .from('menu_diario_semanal')
+          .select('dia_semana, orden, primeros, segundos, postres, activo')
+          .order('orden', { ascending: true })
+      ]);
 
       if (error) {
         console.error('Error al cargar productos_carta:', error);
       }
 
+      const saboresDb = (maestroIva || [])
+        .filter((a: any) => a.activo !== false && a.vendible_tpv === false && String(a.nombre || '').toLowerCase().startsWith('monster '))
+        .map((a: any) => ({
+          id: a.id,
+          nombre: String(a.nombre).trim(),
+          stock_actual: Number(a.stock_actual ?? 0)
+        }));
+      setSaboresMonster(saboresDb.length > 0 ? saboresDb : MONSTER_SABORES_DEFAULT);
+
+      const menuHoy = resolverMenuHoyDesdeFilas(menuSemanalDb || []);
+
+      let enriquecidos: Producto[] = [];
       if (data) {
-        const { data: maestroIva } = await supabase
-          .from('articulos_cafeteria')
-          .select('id, nombre, porcentaje_iva, tipo_iva, destino, categoria, es_combo, opciones_combo');
         const mapaIvaPorId = new Map<string, number>();
         const mapaIvaPorNombre = new Map<string, number>();
         const mapaDestinoPorId = new Map<string, 'cocina' | 'barra'>();
@@ -925,7 +966,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             }
           });
         }
-        const enriquecidos = (data as Producto[]).map((p) => {
+        enriquecidos = (data as Producto[]).map((p) => {
           const ivaDirecto = p.porcentaje_iva ?? p.tipo_iva;
           const ivaMaestro =
             (p.articulo_inventario_id && mapaIvaPorId.get(String(p.articulo_inventario_id))) ||
@@ -945,7 +986,12 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             catLower.includes('hamburguesa') ||
             catLower.includes('racion') ||
             catLower.includes('ración') ||
-            catLower.includes('plato');
+            catLower.includes('plato') ||
+            catLower.includes('pizza') ||
+            catLower.includes('tostada') ||
+            catLower.includes('desayuno') ||
+            catLower.includes('menu') ||
+            catLower.includes('menú');
           const destinoFinal: 'cocina' | 'barra' =
             destDirecto === 'cocina' || destMaestro === 'cocina' || (!destDirecto && esCatCocina)
               ? 'cocina'
@@ -954,32 +1000,49 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           const comboMaestro =
             (p.articulo_inventario_id && mapaComboPorId.get(String(p.articulo_inventario_id))) ||
             mapaComboPorNombre.get(String(p.nombre || '').trim().toLowerCase());
-          const opcionesComboFinal =
+          let opcionesComboFinal =
             Array.isArray(p.opciones_combo) && p.opciones_combo.length > 0
               ? p.opciones_combo
               : comboMaestro?.opciones_combo || [];
+
+          const nombreNorm = String(p.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+          const esMedio = nombreNorm.includes('medio menu');
+          const esMenuDia = !esMedio && (nombreNorm.includes('menu del dia') || nombreNorm === 'menu');
+
+          if ((esMenuDia || esMedio) && menuHoy) {
+            const dinamicas = construirOpcionesComboDesdeMenu(menuHoy, esMedio);
+            if (dinamicas.length > 0) {
+              opcionesComboFinal = dinamicas;
+            }
+          }
 
           return {
             ...p,
             destino: destinoFinal,
             porcentaje_iva: ivaFinal,
             tipo_iva: ivaFinal,
-            es_combo: Boolean(p.es_combo || comboMaestro?.es_combo),
+            es_combo: Boolean(p.es_combo || comboMaestro?.es_combo || ((esMenuDia || esMedio) && opcionesComboFinal.length > 0)),
             opciones_combo: opcionesComboFinal
           };
         });
         setProductosCarta(enriquecidos);
       }
 
-      const { data: cats } = await supabase
-        .from('categorias_cafeteria')
-        .select('nombre')
-        .eq('activo', true)
-        .neq('nombre', 'Materia Prima (Interno)')
-        .order('orden', { ascending: true });
-
+      const listaCats: string[] = [];
       if (cats && cats.length > 0) {
-        setCategoriasDisponibles(cats.map((c) => c.nombre));
+        cats.forEach((c: any) => {
+          const nom = String(c.nombre || '').trim();
+          if (nom && !listaCats.includes(nom)) listaCats.push(nom);
+        });
+      }
+      enriquecidos.forEach((p) => {
+        const nom = String(p.categoria || '').trim();
+        if (nom && !listaCats.includes(nom)) listaCats.push(nom);
+      });
+
+      if (listaCats.length > 0) {
+        setCategoriasDisponibles(listaCats);
+        setCategoriaActiva((prev) => (listaCats.includes(prev) ? prev : listaCats[0]));
       }
     } catch (err) {
       console.error('Excepción en cargarProductosCarta:', err);
@@ -1730,19 +1793,52 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       mostrarAlerta(`Atención: "${prod.nombre}" figura con stock agotado (${prod.stock_actual}).`, 'aviso');
     }
 
+    if (esProductoMonster(prod.nombre)) {
+      setModalMonsterProd(prod);
+      return;
+    }
+
     if (prod.es_combo && prod.opciones_combo && prod.opciones_combo.length > 0) {
       setComboActivo(prod);
       setPasoComboActual(0);
       setSeleccionesCombo({});
     } else {
       setCarritoActual((prev) => {
-        const existe = prev.find((p) => p.id === prod.id && !p.notaExtra);
+        const existe = prev.find((p) => p.id === prod.id && !p.notaExtra && !p.saborMonster);
         if (existe) {
-          return prev.map((p) => (p.id === prod.id && !p.notaExtra ? { ...p, cantidad: p.cantidad + 1 } : p));
+          return prev.map((p) => (p.id === prod.id && !p.notaExtra && !p.saborMonster ? { ...p, cantidad: p.cantidad + 1 } : p));
         }
         return [...prev, { ...prod, cantidad: 1, idCarritoUnico: Date.now() + Math.random() }];
       });
     }
+  };
+
+  const confirmarSaborMonster = (sabor: SaborMonsterDef) => {
+    if (!modalMonsterProd) return;
+    if (typeof sabor.stock_actual === 'number' && sabor.stock_actual <= 0) {
+      mostrarAlerta(`Atención: "${sabor.nombre}" figura sin stock (${sabor.stock_actual}).`, 'aviso');
+    }
+    const nombreConSabor = `Monster (${sabor.nombre.replace(/^Monster\s+/i, '')})`;
+    setCarritoActual((prev) => {
+      const existe = prev.find((p) => p.id === modalMonsterProd.id && p.saborMonster === sabor.nombre && !p.notaExtra);
+      if (existe) {
+        return prev.map((p) =>
+          p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p
+        );
+      }
+      return [
+        ...prev,
+        {
+          ...modalMonsterProd,
+          nombre: nombreConSabor,
+          saborMonster: sabor.nombre,
+          saborArticuloId: sabor.id,
+          cantidad: 1,
+          idCarritoUnico: Date.now() + Math.random()
+        }
+      ];
+    });
+    setModalMonsterProd(null);
   };
 
   const manejarEscaneoCodigoBarras = (e: React.FormEvent) => {
@@ -1870,6 +1966,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         items: itemsCocina.map((i) => ({
           producto_id: i.id,
           articulo_inventario_id: i.articulo_inventario_id || null,
+          sabor_articulo_id: i.saborArticuloId || null,
           nombre: i.nombre,
           precio: Number(i.precio),
           cantidad: i.cantidad,
@@ -1877,6 +1974,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           tipo_iva: Number(i.porcentaje_iva ?? i.tipo_iva ?? 10) === 21 ? 21 : 10,
           categoria: i.categoria || 'General',
           destino: esDestinoCocina(i) ? 'cocina' : 'barra',
+          notas: i.notaExtra || '',
           comentarios: `Anotado por ${camareroActivo.nombre}` + (i.notaExtra ? ` | NOTA: ${i.notaExtra}` : ''),
           es_menu: (i.categoria || '').toLowerCase().includes('menu')
         }))
@@ -1894,6 +1992,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         items: itemsBarra.map((i) => ({
           producto_id: i.id,
           articulo_inventario_id: i.articulo_inventario_id || null,
+          sabor_articulo_id: i.saborArticuloId || null,
           nombre: i.nombre,
           precio: Number(i.precio),
           cantidad: i.cantidad,
@@ -1904,6 +2003,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           listo: !enviarBarraAKds,
           entregado: !enviarBarraAKds,
           estado_cocina: enviarBarraAKds ? 'pendiente' : 'servido',
+          notas: i.notaExtra || '',
           comentarios: `Anotado por ${camareroActivo.nombre}` + (i.notaExtra ? ` | NOTA: ${i.notaExtra}` : '')
         }))
       });
@@ -2149,6 +2249,16 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           await descontarStockConCAS({
             tabla: 'articulos_cafeteria',
             id: articuloMaestroDB.id,
+            cantidad: cantidadVendida,
+            permitirNegativo: false
+          });
+        }
+
+        const saborArtId = (item as any).sabor_articulo_id || (item as any).saborArticuloId;
+        if (saborArtId) {
+          await descontarStockConCAS({
+            tabla: 'articulos_cafeteria',
+            id: saborArtId,
             cantidad: cantidadVendida,
             permitirNegativo: false
           });
@@ -2474,6 +2584,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           items: itemsCocina.map((i) => ({
             producto_id: i.id,
             articulo_inventario_id: i.articulo_inventario_id || null,
+            sabor_articulo_id: i.saborArticuloId || null,
             nombre: i.nombre,
             precio: Number(i.precio),
             cantidad: i.cantidad,
@@ -2481,6 +2592,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             tipo_iva: Number(i.porcentaje_iva ?? i.tipo_iva ?? 10) === 21 ? 21 : 10,
             categoria: i.categoria || 'General',
             destino: 'cocina',
+            notas: i.notaExtra || '',
             comentarios:
               `Anotado por ${camareroActivo.nombre}` + (i.notaExtra ? ` | NOTA: ${i.notaExtra}` : ''),
             es_menu: (i.categoria || '').toLowerCase().includes('menu')
@@ -2499,6 +2611,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           items: itemsBarra.map((i) => ({
             producto_id: i.id,
             articulo_inventario_id: i.articulo_inventario_id || null,
+            sabor_articulo_id: i.saborArticuloId || null,
             nombre: i.nombre,
             precio: Number(i.precio),
             cantidad: i.cantidad,
@@ -2506,6 +2619,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             tipo_iva: Number(i.porcentaje_iva ?? i.tipo_iva ?? 10) === 21 ? 21 : 10,
             categoria: i.categoria || 'General',
             destino: esDestinoCocina(i) ? 'cocina' : 'barra',
+            notas: i.notaExtra || '',
             comentarios:
               `Anotado por ${camareroActivo.nombre}` + (i.notaExtra ? ` | NOTA: ${i.notaExtra}` : '')
           }))
@@ -3501,12 +3615,35 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
               </div>
               <button type="button" onClick={() => setModalNotaItem(null)} className="text-slate-400 hover:text-white cursor-pointer"><X className="h-5 w-5" /></button>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-3">
               <label className="text-xs font-bold text-slate-300">Nota para: <strong className="text-white">{modalNotaItem.nombre}</strong></label>
+              <div className="flex flex-wrap gap-1.5">
+                {['Sin cebolla', 'Bien hecho', 'Poco picante', 'Sin gluten', 'Sin tomate', 'Sin queso', 'Con lechuga y tomate'].map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    onClick={() =>
+                      setModalNotaItem((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              notaActual: prev.notaActual.trim()
+                                ? `${prev.notaActual.trim()}, ${sug.toLowerCase()}`
+                                : sug
+                            }
+                          : null
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-cyan-500/20 border border-white/10 hover:border-cyan-400/50 text-[11px] font-semibold text-slate-200 cursor-pointer transition-colors"
+                  >
+                    + {sug}
+                  </button>
+                ))}
+              </div>
               <input
                 type="text"
                 autoFocus
-                placeholder="Ej: Sin hielo, muy hecho, descafeinado..."
+                placeholder="Ej: Sin cebolla, bien hecho, sin gluten..."
                 value={modalNotaItem.notaActual}
                 onChange={(e) => setModalNotaItem({ ...modalNotaItem, notaActual: e.target.value })}
                 className="w-full bg-black/60 border border-white/20 rounded-xl px-4 py-3 text-white focus:border-cyan-400"
@@ -3517,6 +3654,50 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
               <button type="submit" className="py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs uppercase cursor-pointer">Guardar Nota</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* MODAL SELECTOR DE SABOR MONSTER */}
+      {modalMonsterProd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <div className="w-full max-w-md bg-[#0d0f17] border border-emerald-500/40 rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2 text-emerald-400">
+                <Zap className="h-5 w-5" />
+                <div>
+                  <h3 className="font-black text-white text-base">Seleccionar Sabor de Monster</h3>
+                  <p className="text-[11px] text-slate-400">{Number(modalMonsterProd.precio).toFixed(2)} € · Elige sabor disponible</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setModalMonsterProd(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 max-h-80 overflow-y-auto pr-1">
+              {saboresMonster.map((sabor) => {
+                const sinStock = typeof sabor.stock_actual === 'number' && sabor.stock_actual <= 0;
+                return (
+                  <button
+                    key={sabor.nombre}
+                    type="button"
+                    onClick={() => confirmarSaborMonster(sabor)}
+                    className={`w-full text-left px-4 py-3 rounded-2xl border transition-all flex items-center justify-between cursor-pointer ${
+                      sinStock
+                        ? 'bg-rose-950/20 border-rose-500/30 text-slate-300 hover:border-rose-400'
+                        : 'bg-black/50 border-white/15 hover:border-emerald-400 hover:bg-emerald-950/30 text-white'
+                    }`}
+                  >
+                    <span className="font-bold text-sm">{sabor.nombre}</span>
+                    {typeof sabor.stock_actual === 'number' && (
+                      <span className={`text-[11px] font-mono px-2 py-0.5 rounded-lg ${sinStock ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                        {sinStock ? 'Sin stock' : `${sabor.stock_actual} uds`}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

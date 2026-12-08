@@ -19,6 +19,11 @@ import {
 } from './fiscalService';
 import CobroModal from './CobroModal';
 import {
+  MONSTER_SABORES_DEFAULT,
+  esProductoMonster,
+  type SaborMonsterDef
+} from './reservasMenuTypes';
+import {
   Beer,
   Plus,
   Minus,
@@ -86,6 +91,10 @@ export default function BarraView({
   // Estados de impresión / acción
   const [imprimiendoId, setImprimiendoId] = useState<string | null>(null);
 
+  // Selector de sabor Monster en Barra
+  const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
+  const [modalMonsterProd, setModalMonsterProd] = useState<ProductoSimple | null>(null);
+
   // Carga inicial y suscripción Realtime a Supabase
   const refrescarTickets = async () => {
     setCargandoTickets(true);
@@ -99,10 +108,33 @@ export default function BarraView({
     }
   };
 
+  const cargarSaboresMonster = async () => {
+    try {
+      const { data } = await supabase
+        .from('articulos_cafeteria')
+        .select('id, nombre, stock_actual, vendible_tpv, activo')
+        .eq('activo', true)
+        .eq('vendible_tpv', false)
+        .ilike('nombre', 'Monster %');
+      if (data && data.length > 0) {
+        setSaboresMonster(
+          data.map((a: any) => ({
+            id: a.id,
+            nombre: String(a.nombre).trim(),
+            stock_actual: Number(a.stock_actual ?? 0)
+          }))
+        );
+      }
+    } catch {
+      // fallback default
+    }
+  };
+
   useEffect(() => {
     refrescarTickets();
+    cargarSaboresMonster();
 
-    // Suscripción Realtime a cambios en la tabla tickets_barra
+    // Suscripción Realtime a cambios en la tabla tickets_barra y articulos_cafeteria
     const canal = supabase
       .channel('realtime_tickets_barra')
       .on(
@@ -110,6 +142,13 @@ export default function BarraView({
         { event: '*', schema: 'public', table: 'tickets_barra' },
         () => {
           refrescarTickets();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'articulos_cafeteria' },
+        () => {
+          cargarSaboresMonster();
         }
       )
       .subscribe();
@@ -146,8 +185,12 @@ export default function BarraView({
 
   // Añadir producto al borrador
   const agregarProducto = (p: ProductoSimple) => {
+    if (esProductoMonster(p.nombre)) {
+      setModalMonsterProd(p);
+      return;
+    }
     setItemsComanda((prev) => {
-      const index = prev.findIndex((it) => it.producto_id === p.id);
+      const index = prev.findIndex((it) => it.producto_id === p.id && !it.saborMonster);
       if (index !== -1) {
         const copia = [...prev];
         copia[index] = { ...copia[index], cantidad: copia[index].cantidad + 1 };
@@ -168,6 +211,36 @@ export default function BarraView({
         }
       ];
     });
+  };
+
+  const confirmarSaborMonster = (sabor: SaborMonsterDef) => {
+    if (!modalMonsterProd) return;
+    const nombreConSabor = `Monster (${sabor.nombre.replace(/^Monster\s+/i, '')})`;
+    setItemsComanda((prev) => {
+      const index = prev.findIndex((it) => it.producto_id === modalMonsterProd.id && it.saborMonster === sabor.nombre);
+      if (index !== -1) {
+        const copia = [...prev];
+        copia[index] = { ...copia[index], cantidad: copia[index].cantidad + 1 };
+        return copia;
+      }
+      return [
+        ...prev,
+        {
+          idCarritoUnico: Date.now() + Math.random(),
+          producto_id: modalMonsterProd.id,
+          articulo_inventario_id: modalMonsterProd.articulo_inventario_id,
+          sabor_articulo_id: sabor.id,
+          saborMonster: sabor.nombre,
+          nombre: nombreConSabor,
+          precio: Number(modalMonsterProd.precio),
+          cantidad: 1,
+          destino: modalMonsterProd.destino,
+          tipo_iva: modalMonsterProd.tipo_iva,
+          porcentaje_iva: modalMonsterProd.porcentaje_iva
+        }
+      ];
+    });
+    setModalMonsterProd(null);
   };
 
   const modificarCantidad = (index: number, delta: number) => {
@@ -732,6 +805,50 @@ export default function BarraView({
           onConfirmarCobro={(metodo) => confirmarCobro(metodo)}
           onCerrar={() => setModalCobroTicket(null)}
         />
+      )}
+
+      {/* MODAL SELECTOR DE SABOR MONSTER EN BARRA */}
+      {modalMonsterProd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <div className="w-full max-w-md bg-[#0d0f17] border border-emerald-500/40 rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2 text-emerald-400">
+                <Zap className="h-5 w-5" />
+                <div>
+                  <h3 className="font-black text-white text-base">Sabor de Monster (Barra)</h3>
+                  <p className="text-[11px] text-slate-400">{Number(modalMonsterProd.precio).toFixed(2)} € · Elige sabor disponible</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setModalMonsterProd(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 max-h-80 overflow-y-auto pr-1">
+              {saboresMonster.map((sabor) => {
+                const sinStock = typeof sabor.stock_actual === 'number' && sabor.stock_actual <= 0;
+                return (
+                  <button
+                    key={sabor.nombre}
+                    type="button"
+                    onClick={() => confirmarSaborMonster(sabor)}
+                    className={`w-full text-left px-4 py-3 rounded-2xl border transition-all flex items-center justify-between cursor-pointer ${
+                      sinStock
+                        ? 'bg-rose-950/20 border-rose-500/30 text-slate-300 hover:border-rose-400'
+                        : 'bg-black/50 border-white/15 hover:border-emerald-400 hover:bg-emerald-950/30 text-white'
+                    }`}
+                  >
+                    <span className="font-bold text-sm">{sabor.nombre}</span>
+                    {typeof sabor.stock_actual === 'number' && (
+                      <span className={`text-[11px] font-mono px-2 py-0.5 rounded-lg ${sinStock ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                        {sinStock ? 'Sin stock' : `${sabor.stock_actual} uds`}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

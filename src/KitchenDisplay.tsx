@@ -31,6 +31,8 @@ interface ItemComanda {
   nombre: string;
   cantidad: number;
   comentarios?: string;
+  notas?: string;
+  notaExtra?: string;
   es_menu?: boolean;
   listo?: boolean;
   entregado?: boolean;
@@ -221,7 +223,13 @@ export default function KitchenDisplay() {
         catItem.includes('hamburguesa') ||
         catItem.includes('racion') ||
         catItem.includes('ración') ||
-        catItem.includes('plato'))
+        catItem.includes('plato') ||
+        catItem.includes('pizza') ||
+        catItem.includes('tostada') ||
+        catItem.includes('desayuno') ||
+        catItem.includes('menu') ||
+        catItem.includes('menú') ||
+        catItem.includes('guiso'))
     ) {
       return true;
     }
@@ -965,24 +973,62 @@ export default function KitchenDisplay() {
 
                                   {hijos.length > 0 && (
                                     <div className="pl-3 border-l-2 border-amber-500/40 space-y-1 mt-1">
-                                      {hijos.map(({ item: hijo, idx: hIdx }) => (
-                                        <span
-                                          key={`${platoUid}_hijo_${hIdx}`}
-                                          className={`block text-xs font-bold ${
-                                            estaListo ? 'text-emerald-300/75' : 'text-amber-200'
-                                          }`}
-                                        >
-                                          {hijo.nombre}
-                                        </span>
-                                      ))}
+                                      {hijos.map(({ item: hijo, idx: hIdx }) => {
+                                        const notaHijoRaw = String(hijo.notas || hijo.notaExtra || '').trim();
+                                        const matchNotaHijo = String(hijo.comentarios || '').match(/NOTA:\s*(.+)$/i);
+                                        const notaHijo = notaHijoRaw || (matchNotaHijo ? matchNotaHijo[1].trim() : '');
+                                        return (
+                                          <div key={`${platoUid}_hijo_${hIdx}`} className="space-y-0.5">
+                                            <span
+                                              className={`block text-xs font-bold ${
+                                                estaListo ? 'text-emerald-300/75' : 'text-amber-200'
+                                              }`}
+                                            >
+                                              {hijo.nombre}
+                                            </span>
+                                            {notaHijo && (
+                                              <span className="inline-flex items-center gap-1 text-[11px] font-black text-rose-100 bg-rose-500/25 border border-rose-400/60 px-2 py-0.5 rounded-lg">
+                                                <Flame className="h-3 w-3 shrink-0 text-rose-300" /> NOTA: {notaHijo}
+                                              </span>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
                                     </div>
                                   )}
 
-                                  {padre.comentarios && (
-                                    <p className="text-xs text-rose-300 font-semibold italic flex items-center gap-1 pt-0.5">
-                                      <Flame className="h-3.5 w-3.5 shrink-0 text-rose-400" /> {padre.comentarios}
-                                    </p>
-                                  )}
+                                  {(() => {
+                                    const comentariosRaw = String(padre.comentarios || '').trim();
+                                    const notaDirecta = String(padre.notas || padre.notaExtra || '').trim();
+                                    const matchNota = comentariosRaw.match(/NOTA:\s*(.+)$/i);
+                                    const notaDestacada = notaDirecta || (matchNota ? matchNota[1].trim() : '');
+                                    const metaComentario = matchNota
+                                      ? comentariosRaw.replace(/\|?\s*NOTA:\s*.+$/i, '').trim()
+                                      : notaDirecta
+                                      ? comentariosRaw
+                                      : comentariosRaw;
+
+                                    return (
+                                      <>
+                                        {notaDestacada && (
+                                          <div className="mt-1.5 px-3 py-2 rounded-xl bg-rose-500/25 border-2 border-rose-400/80 text-rose-100 text-xs sm:text-sm font-black flex items-center gap-2 shadow-sm">
+                                            <Flame className="h-4 w-4 shrink-0 text-rose-300" />
+                                            <span className="break-words">NOTA: {notaDestacada}</span>
+                                          </div>
+                                        )}
+                                        {!notaDestacada && metaComentario && !metaComentario.startsWith('Anotado por') && metaComentario !== 'Pedido desde QR mesa' && (
+                                          <p className="text-xs text-rose-200 font-bold bg-rose-500/15 border border-rose-400/40 rounded-lg px-2.5 py-1 flex items-center gap-1.5 mt-1">
+                                            <Flame className="h-3.5 w-3.5 shrink-0 text-rose-400" /> {metaComentario}
+                                          </p>
+                                        )}
+                                        {(notaDestacada || metaComentario === 'Pedido desde QR mesa' || metaComentario.startsWith('Anotado por')) && metaComentario && (
+                                          <p className="text-[11px] text-slate-400 font-medium pt-0.5">
+                                            {metaComentario}
+                                          </p>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
                                 </div>
                               </div>
 
