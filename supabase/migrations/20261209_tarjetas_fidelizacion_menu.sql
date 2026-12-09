@@ -174,7 +174,7 @@ BEGIN
 
   PERFORM setval(
     'public.seq_tarjetas_fidelizacion_codigo',
-    GREATEST(v_max_num, 0),
+    GREATEST(v_max_num, 1),
     v_max_num > 0
   );
 
