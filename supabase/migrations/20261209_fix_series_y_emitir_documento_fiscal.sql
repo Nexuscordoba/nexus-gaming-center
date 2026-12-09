@@ -279,11 +279,13 @@ BEGIN
   v_cadena_hash := v_numero_completo || v_fecha_iso || to_char(v_total_obj, 'FM999999990.00') || v_hash_anterior;
   v_hash_actual := encode(digest(convert_to(v_cadena_hash, 'UTF8'), 'sha256'), 'hex');
 
-  -- 5. Insertar documento fiscal completo (solo columnas reales de facturas_tickets)
+  -- 5. Insertar documento fiscal completo (exclusivamente columnas reales de facturas_tickets)
   INSERT INTO public.facturas_tickets (
+    id,
     serie,
-    tipo_documento,
+    numero,
     numero_completo,
+    tipo_documento,
     fecha_expedicion,
     mesa,
     vendedor_nombre,
@@ -294,10 +296,6 @@ BEGIN
     descuento_general_porcentaje,
     descuento_total_importe,
     autorizado_por,
-    base_imponible_10,
-    iva_10,
-    base_imponible_21,
-    iva_21,
     base_imponible,
     cuota_iva,
     tipo_iva_aplicado,
@@ -313,23 +311,21 @@ BEGIN
     cliente_nif,
     cliente_direccion
   ) VALUES (
+    gen_random_uuid(),
     v_serie,
-    v_tipo_documento,
+    v_siguiente_num,
     v_numero_completo,
+    v_tipo_documento,
     v_fecha_expedicion,
     p_mesa,
-    p_vendedor,
-    lower(COALESCE(p_metodo_pago, 'efectivo')),
+    COALESCE(NULLIF(trim(p_vendedor), ''), 'TPV'),
+    lower(COALESCE(NULLIF(trim(p_metodo_pago), ''), 'efectivo')),
     round(COALESCE(p_importe_efectivo, 0)::numeric, 2),
     round(COALESCE(p_importe_tarjeta, 0)::numeric, 2),
     round(COALESCE(p_subtotal_bruto, 0)::numeric, 2),
     COALESCE(p_descuento_general_porc, 0),
     round(COALESCE(p_descuento_total_imp, 0)::numeric, 2),
     p_autorizado_por,
-    v_base_10,
-    v_iva_10,
-    v_base_21,
-    v_iva_21,
     v_base_total,
     v_cuota_total,
     COALESCE(p_tipo_iva, 10),
