@@ -7,7 +7,12 @@ import {
   type ConfiguracionFiscal,
   type LineaTicketFiscal
 } from './fiscalService';
-import { actualizarCajaDiariaAtomica, descontarStockConCAS } from './concurrencyHelpers';
+import {
+  actualizarCajaDiariaAtomica,
+  descontarStockConCAS,
+  esErrorDeRed,
+  formatearErrorSupabase
+} from './concurrencyHelpers';
 
 export interface TicketBarraItem {
   idCarritoUnico?: number;
@@ -445,12 +450,20 @@ export async function cobrarTicketBarra(params: {
         p_lineas: lineas
       });
 
-      if (!rpcErr && rpcData) {
+      if (rpcErr) {
+        console.error('❌ Error RPC emitir_documento_fiscal en Barra:', rpcErr);
+        if (!esErrorDeRed(rpcErr)) {
+          return { ok: false, error: `Error fiscal en Supabase: ${formatearErrorSupabase(rpcErr)}` };
+        }
+      } else if (rpcData) {
         docEmitido = rpcData;
         numeroLegal = rpcData.numero_completo || numeroLegal;
       }
-    } catch (errRpc) {
-      console.warn('RPC emitir_documento_fiscal no disponible o falló:', errRpc);
+    } catch (errRpc: any) {
+      console.error('❌ Excepción llamando a emitir_documento_fiscal en Barra:', errRpc);
+      if (!esErrorDeRed(errRpc)) {
+        return { ok: false, error: `Error fiscal en Supabase: ${formatearErrorSupabase(errRpc)}` };
+      }
     }
   }
 

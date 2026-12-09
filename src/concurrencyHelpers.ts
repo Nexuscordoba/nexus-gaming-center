@@ -128,3 +128,36 @@ export async function obtenerUltimoHashVeriFactu(): Promise<string> {
     return '';
   }
 }
+
+/**
+ * Formatea un error de Supabase / PostgreSQL / JS para mostrar el detalle real en pantalla y consola.
+ */
+export function formatearErrorSupabase(err: any): string {
+  if (!err) return 'Error desconocido';
+  if (typeof err === 'string') return err;
+  const code = err.code ? `[${err.code}] ` : '';
+  const msg = err.message || err.error_description || err.details || 'Error de base de datos';
+  const hint = err.hint ? ` (${err.hint})` : '';
+  return `${code}${msg}${hint}`.trim();
+}
+
+/**
+ * Determina si un error corresponde a falta de conectividad/red (offline real)
+ * frente a un error de base de datos, validación o RPC en Supabase.
+ */
+export function esErrorDeRed(err: any): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  if (!err) return false;
+  // Códigos de PostgreSQL / PostgREST indican respuesta real del servidor
+  if (err.code && typeof err.code === 'string') return false;
+  const msg = String(err.message || err).toLowerCase();
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('network request failed') ||
+    msg.includes('load failed') ||
+    msg.includes('err_internet_disconnected') ||
+    msg.includes('sin conexión') ||
+    msg.includes('offline')
+  );
+}

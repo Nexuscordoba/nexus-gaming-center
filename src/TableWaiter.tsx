@@ -23,7 +23,12 @@ import {
   type LineaTicketFiscal,
   type UnidadMedida
 } from './fiscalService';
-import { descontarStockConCAS, actualizarCajaDiariaAtomica } from './concurrencyHelpers';
+import {
+  descontarStockConCAS,
+  actualizarCajaDiariaAtomica,
+  esErrorDeRed,
+  formatearErrorSupabase
+} from './concurrencyHelpers';
 import {
   Utensils,
   Plus,
@@ -1710,8 +1715,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         lineas: desglose.lineasCalculadas
       });
       setModalCobroParcial(null);
-      mostrarAlerta('📦 Pedido guardado en cola local offline', 'aviso');
-      console.warn('Cobro parcial almacenado en cola offline:', err);
+      if (!navigator.onLine || esErrorDeRed(err)) {
+        mostrarAlerta('📦 Sin conexión: pedido guardado en cola local offline', 'aviso');
+        console.warn('Cobro parcial almacenado en cola offline:', err);
+      } else {
+        const detalle = formatearErrorSupabase(err);
+        console.error('❌ Error Supabase en cobro parcial (emitir_documento_fiscal):', err);
+        mostrarAlerta(`❌ Error Supabase: ${detalle}. Guardado en cola offline para sincronizar.`, 'error');
+      }
     }
   };
 
@@ -2185,8 +2196,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
       setCarritoActual([]);
       setEnviarBarraAKds(true);
-      mostrarAlerta('📦 Pedido guardado en cola local offline', 'aviso');
-      console.warn('Comanda almacenada en cola local offline:', err);
+      if (!navigator.onLine || esErrorDeRed(err)) {
+        mostrarAlerta('📦 Sin conexión: comanda guardada en cola local offline', 'aviso');
+        console.warn('Comanda almacenada en cola local offline:', err);
+      } else {
+        const detalle = formatearErrorSupabase(err);
+        console.error('❌ Error Supabase enviando comanda:', err);
+        mostrarAlerta(`❌ Error Supabase: ${detalle}. Comanda guardada en cola offline para sincronizar.`, 'error');
+      }
     } finally {
       setEnviando(false);
     }
@@ -2571,8 +2588,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         return copia;
       });
 
-      mostrarAlerta('📦 Pedido guardado en cola local offline', 'aviso');
-      console.warn('Venta almacenada en cola offline:', err);
+      if (!navigator.onLine || esErrorDeRed(err)) {
+        mostrarAlerta('📦 Sin conexión: pedido guardado en cola local offline', 'aviso');
+        console.warn('Venta almacenada en cola offline:', err);
+      } else {
+        const detalle = formatearErrorSupabase(err);
+        console.error('❌ Error Supabase en cobro (emitir_documento_fiscal):', err);
+        mostrarAlerta(`❌ Error Supabase: ${detalle}. Guardado en cola offline para sincronizar.`, 'error');
+      }
     } finally {
       setCobrandoMesa(null);
     }
@@ -4290,13 +4313,28 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                   <span>{isOnline ? 'En línea' : '🔴 Sin conexión · Modo Offline activo'}</span>
                 </div>
                 {colaOfflineCount > 0 && (
-                  <div
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-black"
-                    title="Pedidos pendientes en cola local offline"
-                  >
-                    <Package className="h-3.5 w-3.5" />
-                    <span>📦 {colaOfflineCount} en cola offline</span>
-                  </div>
+                  isOnline ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        mostrarAlerta('🔄 Sincronizando cola offline con Supabase...', 'aviso');
+                        window.dispatchEvent(new CustomEvent('forzar-sincronizacion-offline'));
+                      }}
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/60 text-amber-200 text-[11px] font-black cursor-pointer transition-all"
+                      title="Pulsa para sincronizar ahora los pedidos pendientes con Supabase"
+                    >
+                      <Package className="h-3.5 w-3.5" />
+                      <span>🔄 Sincronizar {colaOfflineCount} en cola</span>
+                    </button>
+                  ) : (
+                    <div
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-black"
+                      title="Pedidos pendientes en cola local offline"
+                    >
+                      <Package className="h-3.5 w-3.5" />
+                      <span>📦 {colaOfflineCount} en cola offline</span>
+                    </div>
+                  )
                 )}
               </div>
               <p className="text-xs text-slate-400 flex items-center gap-1">

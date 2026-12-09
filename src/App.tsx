@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { obtenerFactorConversion, redondearMoneda, type UnidadMedida } from './fiscalService';
+import { formatearErrorSupabase } from './concurrencyHelpers';
 import StaffPortal from './StaffPortal';
 import EscapeRooms from './EscapeRooms';
 import LoyverseDashboard from './LoyverseDashboard';
@@ -49,6 +50,7 @@ export default function App() {
   // Estado para controlar el submenú de Cafetería en el Dock
   const [showCafeteriaMenu, setShowCafeteriaMenu] = useState(false);
   const [toastOfflineSync, setToastOfflineSync] = useState<string | null>(null);
+  const [toastOfflineError, setToastOfflineError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -274,6 +276,7 @@ export default function App() {
       sincronizando = true;
       const pendientesRestantes = [...cola];
       let sincronizadosExito = 0;
+      let ultimoErrorSync: string | null = null;
 
       try {
         for (const pedido of cola) {
@@ -395,9 +398,20 @@ export default function App() {
             window.dispatchEvent(new CustomEvent('pedidos-offline-actualizados'));
 
             sincronizadosExito++;
-          } catch (errPedido) {
-            console.error('Error sincronizando un pedido offline con Supabase:', errPedido);
+          } catch (errPedido: any) {
+            console.error('❌ Error sincronizando un pedido offline con Supabase:', errPedido);
+            ultimoErrorSync = formatearErrorSupabase(errPedido);
           }
+        }
+
+        if (ultimoErrorSync) {
+          setToastOfflineError(`❌ Error sincronizando cola offline: ${ultimoErrorSync}`);
+          if (toastTimeoutId) clearTimeout(toastTimeoutId);
+          toastTimeoutId = setTimeout(() => {
+            setToastOfflineError(null);
+          }, 8000);
+        } else {
+          setToastOfflineError(null);
         }
 
         if (sincronizadosExito > 0) {
@@ -432,6 +446,7 @@ export default function App() {
     window.addEventListener('offline', handleOffline);
     window.addEventListener('pedidos-offline-actualizados', actualizarContadorCola);
     window.addEventListener('storage', actualizarContadorCola);
+    window.addEventListener('forzar-sincronizacion-offline', sincronizarPedidosOffline);
 
     if (navigator.onLine) {
       sincronizarPedidosOffline();
@@ -442,6 +457,7 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('pedidos-offline-actualizados', actualizarContadorCola);
       window.removeEventListener('storage', actualizarContadorCola);
+      window.removeEventListener('forzar-sincronizacion-offline', sincronizarPedidosOffline);
       if (toastTimeoutId) clearTimeout(toastTimeoutId);
     };
   }, []);
@@ -652,6 +668,12 @@ export default function App() {
             <span>{toastOfflineSync}</span>
           </div>
         )}
+        {toastOfflineError && (
+          <div className="fixed top-16 right-4 z-[9999] max-w-md rounded-2xl border border-rose-500/60 bg-rose-950/95 px-4 py-3 text-xs font-bold text-rose-200 shadow-2xl flex items-center gap-2.5 backdrop-blur-md">
+            <X className="h-5 w-5 text-rose-400 shrink-0 cursor-pointer" onClick={() => setToastOfflineError(null)} />
+            <span>{toastOfflineError}</span>
+          </div>
+        )}
         <TableWaiter onBack={() => setSubdomainRoute('main')} />
       </>
     );
@@ -671,10 +693,26 @@ export default function App() {
           )}
         </div>
       )}
+      {isOnline && colaOfflinePendientes > 0 && (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('forzar-sincronizacion-offline'))}
+          className="fixed top-3 left-4 z-[9998] px-3.5 py-2 rounded-2xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/60 text-amber-200 text-xs font-black shadow-2xl flex items-center gap-2 backdrop-blur-md cursor-pointer transition-all"
+          title="Sincronizar pedidos pendientes en cola local offline con Supabase"
+        >
+          <span>🔄 Sincronizar {colaOfflinePendientes} pedido(s) en cola</span>
+        </button>
+      )}
       {toastOfflineSync && (
         <div className="fixed top-4 right-4 z-[9999] max-w-md rounded-2xl border border-emerald-500/50 bg-emerald-950/95 px-4 py-3 text-xs font-bold text-emerald-300 shadow-2xl flex items-center gap-2.5 backdrop-blur-md">
           <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
           <span>{toastOfflineSync}</span>
+        </div>
+      )}
+      {toastOfflineError && (
+        <div className="fixed top-16 right-4 z-[9999] max-w-md rounded-2xl border border-rose-500/60 bg-rose-950/95 px-4 py-3 text-xs font-bold text-rose-200 shadow-2xl flex items-center gap-2.5 backdrop-blur-md">
+          <X className="h-5 w-5 text-rose-400 shrink-0 cursor-pointer" onClick={() => setToastOfflineError(null)} />
+          <span>{toastOfflineError}</span>
         </div>
       )}
       {/* MENÚ FLOTANTE DOCK REORGANIZADO */}
