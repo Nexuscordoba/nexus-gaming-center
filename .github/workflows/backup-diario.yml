@@ -1,0 +1,44 @@
+name: Backup Diario Supabase (Café Bar Nexus)
+
+on:
+  schedule:
+    # Todos los días a las 03:00 UTC (04:00 / 05:00 hora peninsular española)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-supabase:
+    name: Exportar copia de seguridad JSON
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Ejecutar script de backup Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_OUTPUT_DIR: ./backups
+          BACKUP_RETENTION_DAYS: '0'
+        run: node scripts/backup-supabase.mjs
+
+      - name: Guardar copia como artefacto (retención 30 días)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-backup-${{ github.run_number }}
+          path: backups/backup-nexus-*.json
+          retention-days: 30
+          if-no-files-found: error

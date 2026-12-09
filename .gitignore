@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Copias de seguridad locales (contienen datos sensibles)
+backups/
+backup-nexus-*.json

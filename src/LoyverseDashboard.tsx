@@ -7,6 +7,7 @@ import GuisosAdminPanel from './GuisosAdminPanel';
 import MesasReservasPanel from './MesasReservasPanel';
 import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
 import FidelidadBackofficePanel from './FidelidadBackofficePanel';
+import BackupBackofficePanel from './BackupBackofficePanel';
 import { guardarPinSesionStaff } from './fidelidadService';
 import { SelectorAlergenosChips } from './AlergenosUI';
 import { normalizarListaAlergenos } from './alergenos';
@@ -4397,7 +4398,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               { id: 'mesas', label: '🪑 Mesas' },
               { id: 'fidelidad', label: '🎁 Fidelidad' },
               { id: 'empleados', label: '👥 Empleados' },
-              { id: 'configuracion', label: '⚙️ Fiscal' }
+              { id: 'configuracion', label: '⚙️ Fiscal y Backup' }
             ].map((item) => (
               <button
                 key={item.id}
@@ -8595,6 +8596,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 })()}
               </div>
             </div>
+            {/* Copias de Seguridad Manuales (JSON) */}
+            <BackupBackofficePanel notificar={notificar} />
           </div>
         )}
 
