@@ -16,7 +16,7 @@ import {
 
 export interface TicketBarraItem {
   idCarritoUnico?: number;
-  producto_id?: number;
+  producto_id?: number | string;
   articulo_inventario_id?: string;
   sabor_articulo_id?: string | number;
   saborMonster?: string;

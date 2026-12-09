@@ -47,7 +47,7 @@ import {
 } from 'lucide-react';
 
 interface ProductoSimple {
-  id: number;
+  id: number | string;
   nombre: string;
   precio: number;
   categoria: string;

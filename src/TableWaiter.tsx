@@ -101,7 +101,7 @@ interface PasoCombo {
 }
 
 interface Producto {
-  id: number;
+  id: number | string;
   nombre: string;
   precio: number;
   categoria: string;
@@ -178,7 +178,7 @@ const calcularPrecioBaseTostada = (
 };
 
 interface ItemPedido {
-  producto_id?: number;
+  producto_id?: number | string;
   articulo_inventario_id?: string;
   sabor_articulo_id?: string | number;
   nombre: string;
@@ -985,7 +985,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           .order('id', { ascending: true }),
         supabase
           .from('articulos_cafeteria')
-          .select('id, nombre, porcentaje_iva, tipo_iva, destino, categoria, es_combo, opciones_combo, vendible_tpv, stock_actual, activo'),
+          .select('id, nombre, precio_venta, porcentaje_iva, tipo_iva, destino, categoria, es_combo, opciones_combo, vendible_tpv, stock_actual, controla_stock, unidad_medida, codigo_barras, activo'),
         supabase
           .from('categorias_cafeteria')
           .select('nombre, orden')
@@ -1023,169 +1023,185 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       const menuHoy = resolverMenuHoyDesdeFilas(menuSemanalDb || []);
 
       let enriquecidos: Producto[] = [];
-      if (data) {
-        const bebidasCatalogo: OpcionCombo[] = (data as Producto[])
-          .filter((b) => {
-            if ((b as any).activo === false) return false;
-            const catB = String(b.categoria || '').trim().toLowerCase();
-            return catB.includes('bebida');
-          })
-          .map((b) => ({
-            nombre: String(b.nombre || '').trim(),
-            destino: 'barra' as const
-          }))
-          .filter((b) => Boolean(b.nombre));
+      const preciosTostadaDetectados: PreciosTostadaMap = { ...PRECIOS_TOSTADA_DEFAULT };
+      const bebidasCatalogo: OpcionCombo[] = [];
+      const bebidasVistas = new Set<string>();
 
-        const preciosTostadaDetectados: PreciosTostadaMap = { ...PRECIOS_TOSTADA_DEFAULT };
+      const registrarBebida = (nombreRaw: string, catRaw?: string, activoFlag?: boolean) => {
+        if (activoFlag === false) return;
+        const nom = String(nombreRaw || '').trim();
+        const catB = String(catRaw || '').trim().toLowerCase();
+        if (!nom || !catB.includes('bebida')) return;
+        const key = nom.toLowerCase();
+        if (bebidasVistas.has(key)) return;
+        bebidasVistas.add(key);
+        bebidasCatalogo.push({ nombre: nom, destino: 'barra' });
+      };
 
-        const mapaIvaPorId = new Map<string, number>();
-        const mapaIvaPorNombre = new Map<string, number>();
-        const mapaDestinoPorId = new Map<string, 'cocina' | 'barra'>();
-        const mapaDestinoPorNombre = new Map<string, 'cocina' | 'barra'>();
-        const mapaComboPorId = new Map<string, { es_combo: boolean; opciones_combo: PasoCombo[] }>();
-        const mapaComboPorNombre = new Map<string, { es_combo: boolean; opciones_combo: PasoCombo[] }>();
-        if (maestroIva) {
-          maestroIva.forEach((m: any) => {
-            const ivaVal = Number(m.porcentaje_iva ?? m.tipo_iva ?? 10) === 21 ? 21 : 10;
-            const destM = String(m.destino || '').trim().toLowerCase() === 'cocina' ? 'cocina' : 'barra';
-            const comboObj = {
-              es_combo: Boolean(m.es_combo),
-              opciones_combo: Array.isArray(m.opciones_combo) ? m.opciones_combo : []
-            };
-            if (m.id) {
-              mapaIvaPorId.set(String(m.id), ivaVal);
-              mapaDestinoPorId.set(String(m.id), destM);
-              mapaComboPorId.set(String(m.id), comboObj);
-            }
-            if (m.nombre) {
-              const keyNom = String(m.nombre).trim().toLowerCase();
-              mapaIvaPorNombre.set(keyNom, ivaVal);
-              mapaDestinoPorNombre.set(keyNom, destM);
-              mapaComboPorNombre.set(keyNom, comboObj);
-            }
-          });
+      (data || []).forEach((b: any) => registrarBebida(b.nombre, b.categoria, b.activo));
+      (maestroIva || []).forEach((a: any) => {
+        if (a.vendible_tpv !== false) registrarBebida(a.nombre, a.categoria, a.activo);
+      });
+
+      const mapaMaestroPorId = new Map<string, any>();
+      const mapaMaestroPorNombre = new Map<string, any>();
+      (maestroIva || []).forEach((m: any) => {
+        if (m.id) mapaMaestroPorId.set(String(m.id), m);
+        if (m.nombre) mapaMaestroPorNombre.set(String(m.nombre).trim().toLowerCase(), m);
+      });
+
+      const construirProductoEnriquecido = (p: any, esDesdeMaestro = false): Producto => {
+        const maestro = esDesdeMaestro
+          ? p
+          : (p.articulo_inventario_id && mapaMaestroPorId.get(String(p.articulo_inventario_id))) ||
+            mapaMaestroPorNombre.get(String(p.nombre || '').trim().toLowerCase());
+
+        const ivaFinal = Number(maestro?.porcentaje_iva ?? maestro?.tipo_iva ?? p.porcentaje_iva ?? p.tipo_iva ?? 10) === 21 ? 21 : 10;
+        const destRaw = String(maestro?.destino ?? p.destino ?? '').trim().toLowerCase();
+        const catFinal = String(maestro?.categoria ?? p.categoria ?? 'General').trim() || 'General';
+        const catLower = catFinal.toLowerCase();
+        const esCatCocina =
+          catLower.includes('cocina') ||
+          catLower.includes('tapa') ||
+          catLower.includes('comida') ||
+          catLower.includes('bocadillo') ||
+          catLower.includes('hamburguesa') ||
+          catLower.includes('racion') ||
+          catLower.includes('ración') ||
+          catLower.includes('plato') ||
+          catLower.includes('pizza') ||
+          catLower.includes('tostada') ||
+          catLower.includes('desayuno') ||
+          catLower.includes('menu') ||
+          catLower.includes('menú');
+        const destinoFinal: 'cocina' | 'barra' =
+          destRaw === 'cocina' || (!destRaw && esCatCocina) ? 'cocina' : 'barra';
+
+        let opcionesComboFinal: PasoCombo[] =
+          Array.isArray(p.opciones_combo) && p.opciones_combo.length > 0
+            ? p.opciones_combo
+            : Array.isArray(maestro?.opciones_combo)
+            ? maestro.opciones_combo
+            : [];
+
+        const nombreNorm = String(p.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const esMedio = nombreNorm.includes('medio menu');
+        const esMenuDia = !esMedio && (nombreNorm.includes('menu del dia') || nombreNorm === 'menu');
+
+        if ((esMenuDia || esMedio) && menuHoy) {
+          const dinamicas = construirOpcionesComboDesdeMenu(menuHoy, esMedio, bebidasCatalogo);
+          if (dinamicas.length > 0) {
+            opcionesComboFinal = dinamicas;
+          }
+        } else if (
+          (esMenuDia || esMedio) &&
+          opcionesComboFinal.length > 0 &&
+          !opcionesComboFinal.some((paso) => String(paso.titulo || '').toLowerCase().includes('bebida')) &&
+          bebidasCatalogo.length > 0
+        ) {
+          const pasoBebida: PasoCombo = { titulo: 'Bebida', opciones: bebidasCatalogo };
+          const idxPostre = opcionesComboFinal.findIndex((paso) =>
+            String(paso.titulo || '').toLowerCase().includes('postre')
+          );
+          if (idxPostre >= 0) {
+            opcionesComboFinal = [
+              ...opcionesComboFinal.slice(0, idxPostre),
+              pasoBebida,
+              ...opcionesComboFinal.slice(idxPostre)
+            ];
+          } else {
+            opcionesComboFinal = [...opcionesComboFinal, pasoBebida];
+          }
         }
-        enriquecidos = (data as Producto[]).map((p) => {
-          const ivaDirecto = p.porcentaje_iva ?? p.tipo_iva;
-          const ivaMaestro =
-            (p.articulo_inventario_id && mapaIvaPorId.get(String(p.articulo_inventario_id))) ||
-            mapaIvaPorNombre.get(String(p.nombre || '').trim().toLowerCase());
-          const ivaFinal = Number(ivaDirecto ?? ivaMaestro ?? 10) === 21 ? 21 : 10;
 
-          const destDirecto = String(p.destino || '').trim().toLowerCase();
-          const destMaestro =
-            (p.articulo_inventario_id && mapaDestinoPorId.get(String(p.articulo_inventario_id))) ||
-            mapaDestinoPorNombre.get(String(p.nombre || '').trim().toLowerCase());
-          const catLower = String(p.categoria || '').trim().toLowerCase();
-          const esCatCocina =
-            catLower.includes('cocina') ||
-            catLower.includes('tapa') ||
-            catLower.includes('comida') ||
-            catLower.includes('bocadillo') ||
-            catLower.includes('hamburguesa') ||
-            catLower.includes('racion') ||
-            catLower.includes('ración') ||
-            catLower.includes('plato') ||
-            catLower.includes('pizza') ||
-            catLower.includes('tostada') ||
-            catLower.includes('desayuno') ||
-            catLower.includes('menu') ||
-            catLower.includes('menú');
-          const destinoFinal: 'cocina' | 'barra' =
-            destDirecto === 'cocina' || destMaestro === 'cocina' || (!destDirecto && esCatCocina)
-              ? 'cocina'
-              : 'barra';
+        const precioFinal = esDesdeMaestro
+          ? Number(p.precio_venta ?? 0)
+          : maestro?.precio_venta !== undefined && maestro?.precio_venta !== null
+          ? Number(maestro.precio_venta)
+          : Number(p.precio ?? 0);
 
-          const comboMaestro =
-            (p.articulo_inventario_id && mapaComboPorId.get(String(p.articulo_inventario_id))) ||
-            mapaComboPorNombre.get(String(p.nombre || '').trim().toLowerCase());
-          let opcionesComboFinal =
-            Array.isArray(p.opciones_combo) && p.opciones_combo.length > 0
-              ? p.opciones_combo
-              : comboMaestro?.opciones_combo || [];
-
-          const nombreNorm = String(p.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-          const esMedio = nombreNorm.includes('medio menu');
-          const esMenuDia = !esMedio && (nombreNorm.includes('menu del dia') || nombreNorm === 'menu');
-
-          if ((esMenuDia || esMedio) && menuHoy) {
-            const dinamicas = construirOpcionesComboDesdeMenu(menuHoy, esMedio, bebidasCatalogo);
-            if (dinamicas.length > 0) {
-              opcionesComboFinal = dinamicas;
-            }
-          } else if (
-            (esMenuDia || esMedio) &&
-            opcionesComboFinal.length > 0 &&
-            !opcionesComboFinal.some((paso) => String(paso.titulo || '').toLowerCase().includes('bebida')) &&
-            bebidasCatalogo.length > 0
-          ) {
-            const pasoBebida: PasoCombo = { titulo: 'Bebida', opciones: bebidasCatalogo };
-            const idxPostre = opcionesComboFinal.findIndex((paso) =>
-              String(paso.titulo || '').toLowerCase().includes('postre')
-            );
-            if (idxPostre >= 0) {
-              opcionesComboFinal = [
-                ...opcionesComboFinal.slice(0, idxPostre),
-                pasoBebida,
-                ...opcionesComboFinal.slice(idxPostre)
-              ];
-            } else {
-              opcionesComboFinal = [...opcionesComboFinal, pasoBebida];
-            }
+        if (esProductoTostada(p.nombre) && precioFinal > 0) {
+          if (nombreNorm.includes('bacon')) {
+            if (nombreNorm.includes('entera')) preciosTostadaDetectados.baconEntera = precioFinal;
+            else if (nombreNorm.includes('media')) preciosTostadaDetectados.baconMedia = precioFinal;
+          } else if (nombreNorm.includes('jamon')) {
+            if (nombreNorm.includes('entera')) preciosTostadaDetectados.jamonEntera = precioFinal;
+            else if (nombreNorm.includes('media')) preciosTostadaDetectados.jamonMedia = precioFinal;
+          } else {
+            if (nombreNorm.includes('entera')) preciosTostadaDetectados.basicaEntera = precioFinal;
+            else if (nombreNorm.includes('media')) preciosTostadaDetectados.basicaMedia = precioFinal;
           }
-
-          if (esProductoTostada(p.nombre)) {
-            const pNorm = nombreNorm;
-            const precioNum = Number(p.precio || 0);
-            if (precioNum > 0) {
-              if (pNorm.includes('bacon')) {
-                if (pNorm.includes('entera')) preciosTostadaDetectados.baconEntera = precioNum;
-                else if (pNorm.includes('media')) preciosTostadaDetectados.baconMedia = precioNum;
-              } else if (pNorm.includes('jamon')) {
-                if (pNorm.includes('entera')) preciosTostadaDetectados.jamonEntera = precioNum;
-                else if (pNorm.includes('media')) preciosTostadaDetectados.jamonMedia = precioNum;
-              } else {
-                if (pNorm.includes('entera')) preciosTostadaDetectados.basicaEntera = precioNum;
-                else if (pNorm.includes('media')) preciosTostadaDetectados.basicaMedia = precioNum;
-              }
-            }
-          }
-
-          return {
-            ...p,
-            destino: destinoFinal,
-            porcentaje_iva: ivaFinal,
-            tipo_iva: ivaFinal,
-            es_combo: Boolean(p.es_combo || comboMaestro?.es_combo || ((esMenuDia || esMedio) && opcionesComboFinal.length > 0)),
-            opciones_combo: opcionesComboFinal
-          };
-        });
-        setPreciosTostadaCarta(preciosTostadaDetectados);
-
-        // Unificar las variantes de Tostada en un único producto "Tostada" en Desayunos y Cafés
-        let tostadaUnificadaAgregada = false;
-        const productosUnificados: Producto[] = [];
-        for (const prod of enriquecidos) {
-          if (esProductoTostada(prod.nombre)) {
-            if (!tostadaUnificadaAgregada) {
-              tostadaUnificadaAgregada = true;
-              productosUnificados.push({
-                ...prod,
-                nombre: 'Tostada',
-                precio: preciosTostadaDetectados.basicaMedia,
-                categoria: prod.categoria || 'Desayunos y Cafés',
-                destino: 'cocina',
-                porcentaje_iva: 10,
-                tipo_iva: 10
-              });
-            }
-            continue;
-          }
-          productosUnificados.push(prod);
         }
-        enriquecidos = productosUnificados;
-        setProductosCarta(enriquecidos);
+
+        return {
+          ...p,
+          id: p.id,
+          articulo_inventario_id: esDesdeMaestro ? String(p.id) : p.articulo_inventario_id,
+          precio: precioFinal,
+          categoria: catFinal,
+          destino: destinoFinal,
+          porcentaje_iva: ivaFinal,
+          tipo_iva: ivaFinal,
+          es_combo: Boolean(p.es_combo || maestro?.es_combo || ((esMenuDia || esMedio) && opcionesComboFinal.length > 0)),
+          opciones_combo: opcionesComboFinal
+        };
+      };
+
+      const idsMaestroIncluidos = new Set<string>();
+      const nombresIncluidos = new Set<string>();
+
+      (data || []).forEach((p: any) => {
+        const maestro =
+          (p.articulo_inventario_id && mapaMaestroPorId.get(String(p.articulo_inventario_id))) ||
+          mapaMaestroPorNombre.get(String(p.nombre || '').trim().toLowerCase());
+        if (maestro && (maestro.activo === false || maestro.vendible_tpv === false)) {
+          return;
+        }
+        const prod = construirProductoEnriquecido(p, false);
+        enriquecidos.push(prod);
+        if (prod.articulo_inventario_id) idsMaestroIncluidos.add(String(prod.articulo_inventario_id));
+        if (prod.nombre) nombresIncluidos.add(String(prod.nombre).trim().toLowerCase());
+      });
+
+      // Incorporar artículos dados de alta directamente en articulos_cafeteria (vendible_tpv = true y activo = true)
+      (maestroIva || []).forEach((a: any) => {
+        if (a.activo === false || a.vendible_tpv !== true) return;
+        const idStr = String(a.id || '');
+        const nomKey = String(a.nombre || '').trim().toLowerCase();
+        if ((idStr && idsMaestroIncluidos.has(idStr)) || (nomKey && nombresIncluidos.has(nomKey))) {
+          return;
+        }
+        const prod = construirProductoEnriquecido(a, true);
+        enriquecidos.push(prod);
+        if (idStr) idsMaestroIncluidos.add(idStr);
+        if (nomKey) nombresIncluidos.add(nomKey);
+      });
+
+      setPreciosTostadaCarta(preciosTostadaDetectados);
+
+      // Unificar las variantes de Tostada en un único producto "Tostada" en Desayunos y Cafés
+      let tostadaUnificadaAgregada = false;
+      const productosUnificados: Producto[] = [];
+      for (const prod of enriquecidos) {
+        if (esProductoTostada(prod.nombre)) {
+          if (!tostadaUnificadaAgregada) {
+            tostadaUnificadaAgregada = true;
+            productosUnificados.push({
+              ...prod,
+              nombre: 'Tostada',
+              precio: preciosTostadaDetectados.basicaMedia,
+              categoria: prod.categoria || 'Desayunos y Cafés',
+              destino: 'cocina',
+              porcentaje_iva: 10,
+              tipo_iva: 10
+            });
+          }
+          continue;
+        }
+        productosUnificados.push(prod);
       }
+      enriquecidos = productosUnificados;
+      setProductosCarta(enriquecidos);
 
       const listaCats: string[] = [];
       if (cats && cats.length > 0) {
@@ -1545,9 +1561,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       await Promise.all([
         cargarMesasAbiertas(),
         cargarCaja(),
+        cargarProductosCarta(),
         new Promise((resolve) => setTimeout(resolve, 350))
       ]);
-      mostrarAlerta('Mesas y comandas sincronizadas con éxito.', 'exito');
+      mostrarAlerta('Mesas, comandas y carta sincronizadas con éxito.', 'exito');
     } catch (err: any) {
       mostrarAlerta('Error al refrescar mesas: ' + (err.message || 'Error de red'), 'error');
     } finally {
@@ -2410,8 +2427,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
   const descontarStockPedidoOffline = async (
     itemsCarrito: Array<{
-      id?: number;
-      producto_id?: number;
+      id?: number | string;
+      producto_id?: number | string;
       articulo_id?: string;
       articulo_inventario_id?: string;
       nombre: string;
@@ -5146,15 +5163,27 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             </div>
 
             <div className="flex flex-col gap-3">
-              <div className="relative w-full">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  placeholder="Buscar producto por nombre (Ignora la categoría)..."
-                  value={busquedaNombre}
-                  onChange={(e) => setBusquedaNombre(e.target.value)}
-                  className="w-full bg-black/60 border border-white/15 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white outline-none focus:border-amber-400"
-                />
+              <div className="flex items-center gap-2 w-full">
+                <div className="relative flex-1">
+                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    placeholder="Buscar producto por nombre (Ignora la categoría)..."
+                    value={busquedaNombre}
+                    onChange={(e) => setBusquedaNombre(e.target.value)}
+                    className="w-full bg-black/60 border border-white/15 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => cargarProductosCarta()}
+                  disabled={loadingCarta}
+                  title="Actualizar catálogo de artículos desde Supabase sin perder mesas ni comanda"
+                  className="px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingCarta ? 'animate-spin' : ''}`} />
+                  <span>Carta</span>
+                </button>
               </div>
               <div className="flex gap-2 flex-wrap w-full">
                 {categoriasDisponibles.map((cat) => (
