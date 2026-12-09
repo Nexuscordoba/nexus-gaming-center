@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabase';
 import ReservaWebModal from './ReservaWebModal';
+import MenuDelDiaModal from './MenuDelDiaModal';
 import {
   FAMILIAS_OFICIALES,
   construirCartaPublica,
@@ -47,6 +48,7 @@ export default function CartaBarPublicView({
   const [incluirTrazasEnFiltro, setIncluirTrazasEnFiltro] = useState(false);
   const [modalAlergenosAbierto, setModalAlergenosAbierto] = useState(abrirAlergenosInicial);
   const [modalReservaAbierto, setModalReservaAbierto] = useState(false);
+  const [modalMenuDiaAbierto, setModalMenuDiaAbierto] = useState(false);
   const [familiaActiva, setFamiliaActiva] = useState<'TODAS' | FamiliaCartaId>('TODAS');
 
   useEffect(() => {
@@ -89,6 +91,22 @@ export default function CartaBarPublicView({
   }, []);
 
   const cartaCompleta = useMemo(() => construirCartaPublica(productosDB), [productosDB]);
+
+  const menuDiaInfo = useMemo(
+    () =>
+      cartaCompleta.find(
+        (it) => it.id === 'of-menu-dia' || it.nombre.trim().toLowerCase() === 'menú del día'
+      ) || null,
+    [cartaCompleta]
+  );
+
+  const medioMenuInfo = useMemo(
+    () =>
+      cartaCompleta.find(
+        (it) => it.id === 'of-medio-menu' || it.nombre.trim().toLowerCase() === 'medio menú'
+      ) || null,
+    [cartaCompleta]
+  );
 
   const itemsVisibles = useMemo(() => {
     return cartaCompleta.filter((item) =>
@@ -160,8 +178,8 @@ export default function CartaBarPublicView({
         </div>
 
         <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-7">
-            <div>
+          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-7">
+            <div className="lg:max-w-md xl:max-w-lg">
               <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#181410]/85 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-amber-200 mb-4 shadow-[0_0_20px_rgba(245,158,11,0.18)]">
                 <Clock className="w-3.5 h-3.5 text-amber-400" />
                 <span>Lunes a Viernes de 7:00 a 17:00 · Polígono Chinales 45</span>
@@ -179,11 +197,11 @@ export default function CartaBarPublicView({
             </div>
 
             {/* ACCESOS DIRECTOS VISIBLES SIN SCROLL EN MÓVIL (QR) */}
-            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 shrink-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:justify-end gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setModalReservaAbierto(true)}
-                className="rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 px-6 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(16,185,129,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 px-5 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(16,185,129,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <CalendarDays className="h-4 w-4 shrink-0" />
                 <span>Reservar Mesa / Menú del Día</span>
@@ -191,8 +209,17 @@ export default function CartaBarPublicView({
 
               <button
                 type="button"
+                onClick={() => setModalMenuDiaAbierto(true)}
+                className="rounded-xl bg-[#121824]/90 backdrop-blur-md hover:bg-[#1a2233] border border-amber-400/45 hover:border-amber-300/80 text-amber-200 hover:text-amber-100 px-5 py-3.5 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-black/25 hover:-translate-y-0.5"
+              >
+                <Soup className="h-4 w-4 text-amber-400 shrink-0" />
+                <span>Menú del Día</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={onIrAGuisos}
-                className="rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-6 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(245,158,11,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-5 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(245,158,11,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <ChefHat className="h-4 w-4 shrink-0" />
                 <span>Platos del Día y Guisos</span>
@@ -429,6 +456,14 @@ export default function CartaBarPublicView({
       <ReservaWebModal
         abierto={modalReservaAbierto}
         onCerrar={() => setModalReservaAbierto(false)}
+      />
+
+      <MenuDelDiaModal
+        abierto={modalMenuDiaAbierto}
+        onCerrar={() => setModalMenuDiaAbierto(false)}
+        onReservar={() => setModalReservaAbierto(true)}
+        menuDiaInfo={menuDiaInfo}
+        medioMenuInfo={medioMenuInfo}
       />
     </main>
   );
