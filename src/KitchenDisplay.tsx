@@ -95,7 +95,7 @@ export default function KitchenDisplay() {
   const timeoutsCompletadasRef = useRef<Record<string, number>>({});
   const [guisosProgramados, setGuisosProgramados] = useState<GuisoProgramado[]>([]);
   const [reservasGuisos, setReservasGuisos] = useState<ReservaGuiso[]>([]);
-  const [, setMesasLocal] = useState<MesaLocal[]>([]);
+  const [, setMesasLocal] = useState<Pick<MesaLocal, 'id' | 'numero' | 'zona'>[]>([]);
 
   const comandasPreviasIdsRef = useRef<Set<string>>(new Set());
   const audioInicializadoRef = useRef<boolean>(false);
@@ -238,37 +238,80 @@ export default function KitchenDisplay() {
 
   const cargarComandas = useCallback(async () => {
     try {
-      const hoyISO = new Date().toISOString().split('T')[0];
+      const ahora = new Date();
+      const inicioHoyISO = new Date(
+        ahora.getFullYear(),
+        ahora.getMonth(),
+        ahora.getDate(),
+        0,
+        0,
+        0,
+        0
+      ).toISOString();
+      const hoyISO = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(
+        ahora.getDate()
+      ).padStart(2, '0')}`;
 
-      const [resComandas, resGuisos, resReservas, resMesas] = await Promise.all([
+      const [resComandas, resGuisos, resMesas] = await Promise.all([
         supabase
           .from('comandas_cocina')
-          .select('*')
+          .select('id, ticket_number, mesa, created_at, items, estado, tipo_destino')
           .neq('tipo_destino', 'cuenta')
           .in('estado', ['pendiente', 'listo'])
+          .gte('created_at', inicioHoyISO)
           .order('created_at', { ascending: true }),
-        supabase.from('guisos_programados').select('*').order('fecha', { ascending: true }),
-        supabase.from('reservas_guisos').select('*'),
-        supabase.from('mesas_local').select('*')
+        supabase
+          .from('guisos_programados')
+          .select('id, fecha, nombre_plato, min_raciones, estado')
+          .gte('fecha', hoyISO)
+          .order('fecha', { ascending: true }),
+        supabase
+          .from('mesas_local')
+          .select('id, numero, zona')
+          .eq('activa', true)
       ]);
 
+      const guisosData = (!resGuisos.error && resGuisos.data ? resGuisos.data : []) as GuisoProgramado[];
       if (!resGuisos.error && resGuisos.data) {
-        setGuisosProgramados(resGuisos.data as GuisoProgramado[]);
+        setGuisosProgramados(guisosData);
       }
-      if (!resReservas.error && resReservas.data) {
-        setReservasGuisos(resReservas.data as ReservaGuiso[]);
+
+      const guisoIdsActivos = guisosData.map((g) => g.id);
+      let reservasData: ReservaGuiso[] = [];
+
+      if (guisoIdsActivos.length > 0) {
+        const resReservas = await supabase
+          .from('reservas_guisos')
+          .select(
+            'id, guiso_id, nombre_cliente, telefono, raciones, modalidad, estado_pago, hora_servicio, zona_preferida, mesa_id'
+          )
+          .in('guiso_id', guisoIdsActivos)
+          .neq('estado_pago', 'expirado')
+          .neq('estado_pago', 'cancelado');
+
+        if (!resReservas.error && resReservas.data) {
+          reservasData = resReservas.data as ReservaGuiso[];
+          setReservasGuisos(reservasData);
+        }
+      } else {
+        setReservasGuisos([]);
       }
+
+      const mesasData = (!resMesas.error && resMesas.data ? resMesas.data : []) as Pick<
+        MesaLocal,
+        'id' | 'numero' | 'zona'
+      >[];
       if (!resMesas.error && resMesas.data) {
-        setMesasLocal(resMesas.data as MesaLocal[]);
+        setMesasLocal(mesasData);
       }
 
       const comandasDB = (!resComandas.error && resComandas.data ? resComandas.data : []) as Comanda[];
 
       // Construir tarjetas virtuales para las reservas de guisos confirmados de HOY
-      const guisosHoy = (resGuisos.data as GuisoProgramado[] || []).filter(
+      const guisosHoy = guisosData.filter(
         (g) => g.fecha === hoyISO && g.estado === 'confirmado'
       );
-      const reservasHoy = (resReservas.data as ReservaGuiso[] || []).filter(
+      const reservasHoy = reservasData.filter(
         (r) =>
           guisosHoy.some((g) => g.id === r.guiso_id) &&
           r.estado_pago !== 'expirado' &&
@@ -276,8 +319,8 @@ export default function KitchenDisplay() {
       );
 
       const comandasGuisosHoy: Comanda[] = [];
-      const mapaMesas = new Map<string, MesaLocal>();
-      (resMesas.data as MesaLocal[] || []).forEach((m) => mapaMesas.set(m.id, m));
+      const mapaMesas = new Map<string, Pick<MesaLocal, 'id' | 'numero' | 'zona'>>();
+      mesasData.forEach((m) => mapaMesas.set(m.id, m));
 
       reservasHoy.forEach((res) => {
         // Si ya existe una comanda en comandas_cocina vinculada, evitar duplicar
@@ -377,40 +420,54 @@ export default function KitchenDisplay() {
   useEffect(() => {
     cargarComandas();
 
+    let debounceTimer: number | null = null;
+    const programarRecargaRealtime = () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        cargarComandas();
+      }, 250);
+    };
+
     const channel = supabase
       .channel('realtime-cocina-kds-sync')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'comandas_cocina' },
-        () => {
-          cargarComandas();
-        }
+        programarRecargaRealtime
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'reservas_guisos' },
-        () => {
-          cargarComandas();
-        }
+        { event: '*', schema: 'public', table: 'mesas_local' },
+        programarRecargaRealtime
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'guisos_programados' },
-        () => {
-          cargarComandas();
-        }
+        programarRecargaRealtime
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'reservas_guisos' },
+        programarRecargaRealtime
       )
       .subscribe();
 
+    // Refresco de seguridad espaciado (60s) para WebView / Mi TV si se pierde la conexión Realtime
     const interval = setInterval(() => {
       cargarComandas();
-    }, 5000);
+    }, 60000);
 
     const clockInterval = setInterval(() => {
       setAhoraMs(Date.now());
     }, 10000);
 
     return () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
       supabase.removeChannel(channel);
       clearInterval(interval);
       clearInterval(clockInterval);

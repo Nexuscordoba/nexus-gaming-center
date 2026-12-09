@@ -6,6 +6,8 @@ import MesasReservasPanel from './MesasReservasPanel';
 import BarraView from './BarraView';
 import QuickClockInModal from './QuickClockInModal';
 import FichajeObligatorioModal from './FichajeObligatorioModal';
+import FidelidadScannerModal from './FidelidadScannerModal';
+import { guardarPinSesionStaff } from './fidelidadService';
 import { consultarUltimoFichajeHoy, determinarFichajeObligatorio } from './personalUtils';
 import CobroModal, { type DatosFiscalesCliente } from './CobroModal';
 import {
@@ -73,7 +75,8 @@ import {
   Wifi,
   WifiOff,
   Package,
-  Zap
+  Zap,
+  QrCode
 } from 'lucide-react';
 import {
   type ReservaMesa,
@@ -298,6 +301,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [pinInput, setPinInput] = useState('');
   const [loginError, setLoginError] = useState(false);
   const [mostrarBackoffice, setMostrarBackoffice] = useState(false);
+  const [mostrarEscanerFidelidad, setMostrarEscanerFidelidad] = useState(false);
+  const [staffPinFidelidad, setStaffPinFidelidad] = useState<string>('');
 
   const [configFiscal, setConfigFiscal] = useState<ConfiguracionFiscal | null>(null);
   const [mesaSeleccionada, setMesaSeleccionada] = useState<string>('1');
@@ -705,6 +710,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           tolerancia_minutos: data.tolerancia_minutos ?? null
         };
         setCamareroActivo(usuario);
+        setStaffPinFidelidad(pinInput);
+        guardarPinSesionStaff(pinInput);
         setPinInput('');
         sessionStorage.setItem('nexus_camarero_sesion', JSON.stringify(usuario));
 
@@ -4762,6 +4769,16 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
           <button
             type="button"
+            onClick={() => setMostrarEscanerFidelidad(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg transition-all cursor-pointer"
+            title="Escanear tarjeta QR de fidelización de Menú del Día"
+          >
+            <QrCode className="h-4 w-4" />
+            <span>Escanear Tarjeta Menú</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setMostrarFichajeRapido(true)}
             className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-bold shadow-md transition-all cursor-pointer"
             title="Fichaje Rápido de Jornada (Entrada, Pausa, Salida)"
@@ -6186,6 +6203,12 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         isOpen={mostrarFichajeRapido}
         onClose={() => setMostrarFichajeRapido(false)}
         pantallaOrigen="camarero"
+      />
+
+      <FidelidadScannerModal
+        open={mostrarEscanerFidelidad}
+        onClose={() => setMostrarEscanerFidelidad(false)}
+        staffPin={staffPinFidelidad || undefined}
       />
     </div>
   );

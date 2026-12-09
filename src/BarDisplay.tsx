@@ -11,8 +11,10 @@ import {
   Layers,
   Lock,
   X,
-  Check
+  Check,
+  QrCode
 } from 'lucide-react';
+import FidelidadScannerModal from './FidelidadScannerModal';
 import {
   type GuisoProgramado,
   type ReservaGuiso,
@@ -73,6 +75,7 @@ interface MesaAgrupada {
 }
 
 export default function BarDisplay() {
+  const [mostrarEscanerFidelidad, setMostrarEscanerFidelidad] = useState(false);
   const [comandasOriginales, setComandasOriginales] = useState<Comanda[]>([]);
   const [mesasAgrupadas, setMesasAgrupadas] = useState<MesaAgrupada[]>([]);
   const [loading, setLoading] = useState(true);
@@ -919,7 +922,16 @@ export default function BarDisplay() {
           </button>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setMostrarEscanerFidelidad(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg transition-all cursor-pointer"
+          >
+            <QrCode className="h-4 w-4" />
+            <span>Escanear Tarjeta Menú</span>
+          </button>
+
           <span className="text-xs font-mono text-cyan-400 bg-cyan-950/40 px-3.5 py-1.5 rounded-xl border border-cyan-500/20 hidden sm:inline">
             {mesasAgrupadas.length} Mesa(s) activas
           </span>
@@ -1363,6 +1375,11 @@ export default function BarDisplay() {
       <footer className="mt-8 border-t border-white/5 pt-4 text-center text-xs text-slate-500">
         NEXUS KDS · Módulo de Cafetería & Barra Consolidado
       </footer>
+
+      <FidelidadScannerModal
+        open={mostrarEscanerFidelidad}
+        onClose={() => setMostrarEscanerFidelidad(false)}
+      />
     </div>
   );
 }

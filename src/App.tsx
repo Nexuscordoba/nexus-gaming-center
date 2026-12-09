@@ -34,12 +34,14 @@ import TableOrder from './TableOrder';
 import TableWaiter from './TableWaiter';
 import GuisosPublicView from './GuisosPublicView';
 import CartaBarPublicView from './CartaBarPublicView';
+import FidelidadPublicView from './FidelidadPublicView';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<'home' | 'bar' | 'guisos'>('home');
   const [abrirAlergenosEnBar, setAbrirAlergenosEnBar] = useState(false);
-  const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter'>('main');
-  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
+  const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
+  const [fidelidadToken, setFidelidadToken] = useState<string>('');
+  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
 
   const [adminDesbloqueado, setAdminDesbloqueado] = useState(false);
@@ -465,7 +467,22 @@ export default function App() {
   useEffect(() => {
     const handleRouting = () => {
       const hostname = window.location.hostname.toLowerCase();
-      const hash = window.location.hash.toLowerCase();
+      const pathname = window.location.pathname;
+      const hashRaw = window.location.hash;
+      const hash = hashRaw.toLowerCase();
+
+      const matchPathFidelidad = pathname.match(/^\/fidelidad\/([^/?#]+)/i);
+      const matchHashFidelidad = hashRaw.match(/^#\/?fidelidad\/([^/?#]+)/i);
+      if (matchPathFidelidad?.[1]) {
+        setFidelidadToken(decodeURIComponent(matchPathFidelidad[1]));
+        setSubdomainRoute('fidelidad');
+        return;
+      }
+      if (matchHashFidelidad?.[1]) {
+        setFidelidadToken(decodeURIComponent(matchHashFidelidad[1]));
+        setSubdomainRoute('fidelidad');
+        return;
+      }
 
       if (hostname.startsWith('equipo.')) {
         setSubdomainRoute('staff');
@@ -525,6 +542,11 @@ export default function App() {
         setSubdomainRoute('ventas');
         setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
+      } else if (hash === '#backoffice-fidelidad' || hash === '#/backoffice-fidelidad' || hash === '#fidelidad') {
+        setBackofficeTab('fidelidad');
+        setSubdomainRoute('ventas');
+        setAdminDesbloqueado(true);
+        setShowCafeteriaMenu(true);
       } else if (hash === '#gastos' || hash === '#/gastos' || hash === '#backoffice-gastos' || hash === '#ingresos-gastos') {
         setBackofficeTab('gastos');
         setSubdomainRoute('ventas');
@@ -561,7 +583,11 @@ export default function App() {
 
     handleRouting();
     window.addEventListener('hashchange', handleRouting);
-    return () => window.removeEventListener('hashchange', handleRouting);
+    window.addEventListener('popstate', handleRouting);
+    return () => {
+      window.removeEventListener('hashchange', handleRouting);
+      window.removeEventListener('popstate', handleRouting);
+    };
   }, []);
 
   const navigateTo = (view: 'home' | 'bar' | 'guisos') => {
@@ -582,6 +608,21 @@ export default function App() {
       setPasswordError(true);
     }
   };
+
+  if (subdomainRoute === 'fidelidad') {
+    return (
+      <FidelidadPublicView
+        tokenQr={fidelidadToken}
+        onBack={() => {
+          if (window.location.pathname.startsWith('/fidelidad/')) {
+            window.history.pushState({}, '', '/');
+          }
+          window.location.hash = '';
+          setSubdomainRoute('main');
+        }}
+      />
+    );
+  }
 
   if (subdomainRoute === 'staff') {
     return <StaffPortal />;

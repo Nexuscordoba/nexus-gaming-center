@@ -6,6 +6,8 @@ import HistorialCajas from './HistorialCajas';
 import GuisosAdminPanel from './GuisosAdminPanel';
 import MesasReservasPanel from './MesasReservasPanel';
 import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
+import FidelidadBackofficePanel from './FidelidadBackofficePanel';
+import { guardarPinSesionStaff } from './fidelidadService';
 import { SelectorAlergenosChips } from './AlergenosUI';
 import { normalizarListaAlergenos } from './alergenos';
 import './backofficeLight.css';
@@ -68,7 +70,7 @@ import {
 
 interface BackofficeProps {
   onBack?: () => void;
-  initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'empleados' | 'configuracion' | 'gastos';
+  initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos';
 }
 
 const LIMITE_SUPABASE_DB_MB = 500;
@@ -414,7 +416,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [errorPin, setErrorPin] = useState('');
 
   const [tabActiva, setTabActiva] = useState<
-    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'empleados' | 'configuracion' | 'gastos'
+    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'
   >(initialTab);
 
   const [temaBackoffice, setTemaBackoffice] = useState<'claro' | 'oscuro'>(() => {
@@ -2964,11 +2966,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           rol: data.rol || 'admin'
         };
         setAdminVerificado(userObj);
+        guardarPinSesionStaff(pinAcceso.trim());
         sessionStorage.setItem('nexus_camarero_sesion', JSON.stringify(userObj));
         return;
       }
 
       if (pinAcceso.trim() === configFiscal.pin_administrador) {
+        guardarPinSesionStaff(pinAcceso.trim());
         setAdminVerificado({ nombre: 'Administrador Fiscal', rol: 'admin' });
         return;
       }
@@ -4391,6 +4395,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               { id: 'inventario', label: '📦 Stock' },
               { id: 'guisos', label: '🍲 Guisos' },
               { id: 'mesas', label: '🪑 Mesas' },
+              { id: 'fidelidad', label: '🎁 Fidelidad' },
               { id: 'empleados', label: '👥 Empleados' },
               { id: 'configuracion', label: '⚙️ Fiscal' }
             ].map((item) => (
@@ -8601,6 +8606,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         {/* ================= PESTAÑA 8: MESAS Y RESERVAS ================= */}
         {tabActiva === 'mesas' && (
           <MesasReservasPanel notificar={notificar} />
+        )}
+
+        {/* ================= PESTAÑA 9: TARJETAS DE FIDELIZACIÓN ================= */}
+        {tabActiva === 'fidelidad' && (
+          <FidelidadBackofficePanel notificar={notificar} />
         )}
       </main>
 
