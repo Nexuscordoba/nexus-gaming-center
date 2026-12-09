@@ -459,6 +459,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [filtroFechaInicio, setFiltroFechaInicio] = useState<string>(new Date().toISOString().split('T')[0]);
   const [filtroFechaFin, setFiltroFechaFin] = useState<string>(new Date().toISOString().split('T')[0]);
   const [busquedaTicket, setBusquedaTicket] = useState('');
+  const [busquedaArticuloTicket, setBusquedaArticuloTicket] = useState('');
   const [filtroSerieTicket, setFiltroSerieTicket] = useState<'TODAS' | 'T' | 'R' | 'F'>('TODAS');
   const [cajaHoy, setCajaHoy] = useState<any | null>(null);
 
@@ -762,8 +763,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   };
 
   const ticketsFiltrados = useMemo(() => {
+    const qArt = busquedaArticuloTicket.trim().toLowerCase();
     return ticketsHistorico.filter((t: any) => {
       if (filtroSerieTicket !== 'TODAS' && t.serie !== filtroSerieTicket) return false;
+      if (qArt !== '') {
+        const lineasArr = Array.isArray(t.lineas) ? t.lineas : [];
+        const tieneArt = lineasArr.some((l: any) =>
+          String(l?.nombre || '').toLowerCase().includes(qArt)
+        );
+        if (!tieneArt) return false;
+      }
       if (busquedaTicket.trim() !== '') {
         const q = busquedaTicket.toLowerCase();
         const matchNum = String(t.numero_completo || '').toLowerCase().includes(q);
@@ -771,11 +780,14 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         const matchNom = String(t.cliente_nombre || t.cliente_nombre_razon || '').toLowerCase().includes(q);
         const matchMesa = String(t.mesa || '').toLowerCase().includes(q);
         const matchOrig = String(t.ticket_origen_numero || '').toLowerCase().includes(q);
-        return matchNum || matchNif || matchNom || matchMesa || matchOrig;
+        const matchLinea =
+          Array.isArray(t.lineas) &&
+          t.lineas.some((l: any) => String(l?.nombre || '').toLowerCase().includes(q));
+        return matchNum || matchNif || matchNom || matchMesa || matchOrig || matchLinea;
       }
       return true;
     });
-  }, [ticketsHistorico, filtroSerieTicket, busquedaTicket]);
+  }, [ticketsHistorico, filtroSerieTicket, busquedaTicket, busquedaArticuloTicket]);
 
   // Reorganizar documentos para que las rectificativas (R-) cuelguen siempre justo debajo de su documento padre (T- o F-)
   const ticketsJerarquicos = useMemo(() => {
@@ -849,6 +861,94 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
     return resultado;
   }, [ticketsFiltrados, ticketsHistorico, filtroSerieTicket]);
+
+  const resumenVentasTickets = useMemo(() => {
+    const mapaCatPorId = new Map<string, string>();
+    const mapaCatPorNombre = new Map<string, string>();
+    (articulosMaestro || []).forEach((a: any) => {
+      const cat = String(a.categoria || '').trim();
+      if (!cat) return;
+      if (a.id) mapaCatPorId.set(String(a.id), cat);
+      if (a.nombre) mapaCatPorNombre.set(String(a.nombre).trim().toLowerCase(), cat);
+    });
+
+    const resolverCategoriaLinea = (linea: any): string => {
+      const idStr = linea?.articulo_id ? String(linea.articulo_id) : '';
+      if (idStr && mapaCatPorId.has(idStr)) return mapaCatPorId.get(idStr)!;
+      const nomRaw = String(linea?.nombre || '').trim();
+      const nomLow = nomRaw.toLowerCase();
+      if (mapaCatPorNombre.has(nomLow)) return mapaCatPorNombre.get(nomLow)!;
+      if (nomLow.startsWith('tostada')) return 'Desayunos y Cafés';
+      if (nomLow.startsWith('menú') || nomLow.startsWith('menu') || nomLow.startsWith('medio menú') || nomLow.startsWith('medio menu')) {
+        return 'Menú del Día';
+      }
+      if (nomLow.startsWith('monster') || nomLow.startsWith('refresco')) return 'Bebidas';
+      if (nomLow.startsWith('café') || nomLow.startsWith('cafe')) return 'Desayunos y Cafés';
+      return String(linea?.categoria || 'Otros / Libre').trim() || 'Otros / Libre';
+    };
+
+    const qArt = busquedaArticuloTicket.trim().toLowerCase();
+    const categoriasMap = new Map<
+      string,
+      {
+        categoria: string;
+        unidades: number;
+        importe: number;
+        articulosMap: Map<string, { nombre: string; unidades: number; importe: number }>;
+      }
+    >();
+
+    for (const t of ticketsFiltrados) {
+      if (t.serie === 'F' && t.ticket_origen_id) continue;
+      const factorDto = 1 - Math.min(100, Math.max(0, Number(t.descuento_general_porcentaje || 0))) / 100;
+      const lineasArr = Array.isArray(t.lineas) ? t.lineas : [];
+
+      for (const l of lineasArr) {
+        const nombreArt = String(l?.nombre || '').trim();
+        if (!nombreArt || nombreArt.includes('├─')) continue;
+        if (qArt && !nombreArt.toLowerCase().includes(qArt)) continue;
+
+        const cant = Number(l?.cantidad || 0);
+        const subtotal = redondearMoneda(Number(l?.subtotal_linea || 0) * factorDto);
+        const cat = resolverCategoriaLinea(l);
+
+        if (!categoriasMap.has(cat)) {
+          categoriasMap.set(cat, {
+            categoria: cat,
+            unidades: 0,
+            importe: 0,
+            articulosMap: new Map()
+          });
+        }
+        const entryCat = categoriasMap.get(cat)!;
+        entryCat.unidades = Number((entryCat.unidades + cant).toFixed(2));
+        entryCat.importe = redondearMoneda(entryCat.importe + subtotal);
+
+        const prevArt = entryCat.articulosMap.get(nombreArt) || {
+          nombre: nombreArt,
+          unidades: 0,
+          importe: 0
+        };
+        prevArt.unidades = Number((prevArt.unidades + cant).toFixed(2));
+        prevArt.importe = redondearMoneda(prevArt.importe + subtotal);
+        entryCat.articulosMap.set(nombreArt, prevArt);
+      }
+    }
+
+    const porCategoria = Array.from(categoriasMap.values())
+      .map((c) => ({
+        categoria: c.categoria,
+        unidades: c.unidades,
+        importe: c.importe,
+        articulos: Array.from(c.articulosMap.values()).sort((a, b) => b.importe - a.importe)
+      }))
+      .sort((a, b) => b.importe - a.importe);
+
+    const totalUnidades = porCategoria.reduce((acc, c) => acc + c.unidades, 0);
+    const totalImporte = redondearMoneda(porCategoria.reduce((acc, c) => acc + c.importe, 0));
+
+    return { porCategoria, totalUnidades, totalImporte };
+  }, [ticketsFiltrados, articulosMaestro, busquedaArticuloTicket]);
 
   const metricasResumen = useMemo(() => {
     let ventasBrutas = 0;
@@ -4541,6 +4641,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-white"
                   />
                 </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Buscar por artículo</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: Tostada, Café, Menú..."
+                    value={busquedaArticuloTicket}
+                    onChange={(e) => setBusquedaArticuloTicket(e.target.value)}
+                    className="bg-slate-950 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs font-bold text-white focus:border-cyan-400 outline-none"
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -4670,6 +4780,24 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 {t.cliente_nombre_razon || t.cliente_nombre} {t.cliente_nif ? `(${t.cliente_nif})` : ''}
                               </span>
                             )}
+                            {busquedaArticuloTicket.trim() !== '' && Array.isArray(t.lineas) && (
+                              <div className="mt-1.5 space-y-1">
+                                {t.lineas
+                                  .filter((l: any) =>
+                                    String(l?.nombre || '')
+                                      .toLowerCase()
+                                      .includes(busquedaArticuloTicket.trim().toLowerCase())
+                                  )
+                                  .map((l: any, lIdx: number) => (
+                                    <span
+                                      key={lIdx}
+                                      className="inline-block mr-1.5 px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/40 text-cyan-200 text-[10px] font-bold"
+                                    >
+                                      {l.cantidad}x {l.nombre} ({Number(l.subtotal_linea || 0).toFixed(2)} €)
+                                    </span>
+                                  ))}
+                              </div>
+                            )}
                           </td>
                           <td className="p-3.5 uppercase font-bold text-slate-300">{t.metodo_pago}</td>
                           <td className="p-3.5 text-right text-emerald-300 font-mono text-[11px]">
@@ -4757,6 +4885,65 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </tbody>
                 </table>
               </div>
+            </div>
+
+            {/* RESUMEN DE VENTAS POR CATEGORÍA Y ARTÍCULO */}
+            <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-black text-white uppercase tracking-wide">
+                    📊 Ventas por Categoría y Artículo (según filtros activos)
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Agrupado por categoría con desglose de unidades vendidas e importe facturado.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-mono font-black">
+                  <span className="px-3 py-1 rounded-xl bg-slate-900 border border-slate-700 text-slate-200">
+                    {resumenVentasTickets.totalUnidades} uds
+                  </span>
+                  <span className="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                    {resumenVentasTickets.totalImporte.toFixed(2)} €
+                  </span>
+                </div>
+              </div>
+
+              {resumenVentasTickets.porCategoria.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">
+                  No hay líneas de venta para los filtros seleccionados.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {resumenVentasTickets.porCategoria.map((cat) => (
+                    <div
+                      key={cat.categoria}
+                      className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                        <span className="font-black text-xs uppercase text-amber-400">{cat.categoria}</span>
+                        <div className="flex items-center gap-2 font-mono text-xs font-black">
+                          <span className="text-slate-300">{cat.unidades} uds</span>
+                          <span className="text-emerald-400">{cat.importe.toFixed(2)} €</span>
+                        </div>
+                      </div>
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                        {cat.articulos.map((art) => (
+                          <div
+                            key={art.nombre}
+                            className="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-white/[0.02]"
+                          >
+                            <span className="text-slate-200 font-medium break-words pr-2">{art.nombre}</span>
+                            <div className="flex items-center gap-3 font-mono shrink-0">
+                              <span className="text-slate-400">{art.unidades}x</span>
+                              <span className="text-white font-bold">{art.importe.toFixed(2)} €</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
           </div>
@@ -5534,6 +5721,65 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               </div>
             </div>
 
+            {/* RESUMEN DE VENTAS POR CATEGORÍA Y ARTÍCULO */}
+            <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-black text-white uppercase tracking-wide">
+                    📊 Ventas por Categoría y Artículo (según filtros activos)
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Agrupado por categoría con desglose de unidades vendidas e importe facturado.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-mono font-black">
+                  <span className="px-3 py-1 rounded-xl bg-slate-900 border border-slate-700 text-slate-200">
+                    {resumenVentasTickets.totalUnidades} uds
+                  </span>
+                  <span className="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                    {resumenVentasTickets.totalImporte.toFixed(2)} €
+                  </span>
+                </div>
+              </div>
+
+              {resumenVentasTickets.porCategoria.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">
+                  No hay líneas de venta para los filtros seleccionados.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {resumenVentasTickets.porCategoria.map((cat) => (
+                    <div
+                      key={cat.categoria}
+                      className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                        <span className="font-black text-xs uppercase text-amber-400">{cat.categoria}</span>
+                        <div className="flex items-center gap-2 font-mono text-xs font-black">
+                          <span className="text-slate-300">{cat.unidades} uds</span>
+                          <span className="text-emerald-400">{cat.importe.toFixed(2)} €</span>
+                        </div>
+                      </div>
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                        {cat.articulos.map((art) => (
+                          <div
+                            key={art.nombre}
+                            className="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-white/[0.02]"
+                          >
+                            <span className="text-slate-200 font-medium break-words pr-2">{art.nombre}</span>
+                            <div className="flex items-center gap-3 font-mono shrink-0">
+                              <span className="text-slate-400">{art.unidades}x</span>
+                              <span className="text-white font-bold">{art.importe.toFixed(2)} €</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* KARDEX / HISTORIAL DE MOVIMIENTOS DE STOCK */}
             <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4">
               <div className="flex justify-between items-center">
@@ -5594,6 +5840,65 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </tbody>
                 </table>
               </div>
+            </div>
+
+            {/* RESUMEN DE VENTAS POR CATEGORÍA Y ARTÍCULO */}
+            <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-black text-white uppercase tracking-wide">
+                    📊 Ventas por Categoría y Artículo (según filtros activos)
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Agrupado por categoría con desglose de unidades vendidas e importe facturado.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-mono font-black">
+                  <span className="px-3 py-1 rounded-xl bg-slate-900 border border-slate-700 text-slate-200">
+                    {resumenVentasTickets.totalUnidades} uds
+                  </span>
+                  <span className="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                    {resumenVentasTickets.totalImporte.toFixed(2)} €
+                  </span>
+                </div>
+              </div>
+
+              {resumenVentasTickets.porCategoria.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">
+                  No hay líneas de venta para los filtros seleccionados.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {resumenVentasTickets.porCategoria.map((cat) => (
+                    <div
+                      key={cat.categoria}
+                      className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                        <span className="font-black text-xs uppercase text-amber-400">{cat.categoria}</span>
+                        <div className="flex items-center gap-2 font-mono text-xs font-black">
+                          <span className="text-slate-300">{cat.unidades} uds</span>
+                          <span className="text-emerald-400">{cat.importe.toFixed(2)} €</span>
+                        </div>
+                      </div>
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                        {cat.articulos.map((art) => (
+                          <div
+                            key={art.nombre}
+                            className="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-white/[0.02]"
+                          >
+                            <span className="text-slate-200 font-medium break-words pr-2">{art.nombre}</span>
+                            <div className="flex items-center gap-3 font-mono shrink-0">
+                              <span className="text-slate-400">{art.unidades}x</span>
+                              <span className="text-white font-bold">{art.importe.toFixed(2)} €</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
           </div>

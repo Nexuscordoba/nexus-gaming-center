@@ -25,6 +25,8 @@ interface ItemComanda {
   nombre: string;
   cantidad: number;
   comentarios?: string;
+  notas?: string;
+  notaExtra?: string;
   listo?: boolean;
   entregado?: boolean;
   estado_cocina?: 'pendiente' | 'en_preparacion' | 'listo' | 'servido';
@@ -826,17 +828,17 @@ export default function BarDisplay() {
               </span>
               {it.nombre}
             </span>
-            {it.comentarios && (
+            {(it.notas || it.notaExtra || it.comentarios) && (
               <p
-                className={`text-[11px] italic mt-0.5 ${
+                className={`text-[11px] italic mt-0.5 break-words ${
                   bloqueadoPorCocina
                     ? 'text-slate-500'
                     : listoParaServirCocina
                     ? 'text-emerald-300/80'
-                    : 'text-cyan-200/70'
+                    : 'text-cyan-200/80'
                 }`}
               >
-                {it.comentarios}
+                {it.comentarios || `NOTA: ${it.notas || it.notaExtra}`}
               </p>
             )}
           </div>
@@ -851,12 +853,12 @@ export default function BarDisplay() {
             ) : (
               <span className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-emerald-500 text-slate-950 shadow-md flex items-center gap-1 whitespace-nowrap">
                 <CheckCircle2 className="h-3 w-3" />
-                Listo para servir
+                Listo · Marcar Servido
               </span>
             )
           ) : (
             <span className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 whitespace-nowrap">
-              Servir Barra
+              Marcar Servido
             </span>
           )}
         </div>

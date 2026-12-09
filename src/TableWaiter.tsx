@@ -122,6 +122,61 @@ interface Producto {
   saborArticuloId?: string | number;
 }
 
+const TOSTADA_TIPOS = [
+  'Aceite',
+  'Aceite y tomate',
+  'Mantequilla',
+  'Mantequilla y mermelada',
+  'Paté',
+  'Jamón serrano',
+  'Bacon con queso'
+] as const;
+
+const TOSTADA_EXTRAS = ['Mermelada', 'Miel', 'Mantequilla', 'Paté'] as const;
+const EXTRA_TOSTADA_PRECIO = 0.3;
+
+interface PreciosTostadaMap {
+  basicaMedia: number;
+  basicaEntera: number;
+  jamonMedia: number;
+  jamonEntera: number;
+  baconMedia: number;
+  baconEntera: number;
+}
+
+const PRECIOS_TOSTADA_DEFAULT: PreciosTostadaMap = {
+  basicaMedia: 1.5,
+  basicaEntera: 2.3,
+  jamonMedia: 2.3,
+  jamonEntera: 3.5,
+  baconMedia: 2.5,
+  baconEntera: 3.8
+};
+
+const esProductoTostada = (nombre?: string): boolean => {
+  const n = String(nombre || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return n === 'tostada' || n.startsWith('tostada ');
+};
+
+const calcularPrecioBaseTostada = (
+  tamano: 'Media' | 'Entera',
+  tipo: string,
+  precios: PreciosTostadaMap
+): number => {
+  const t = tipo.toLowerCase();
+  if (t.includes('jamon') || t.includes('jamón')) {
+    return tamano === 'Entera' ? precios.jamonEntera : precios.jamonMedia;
+  }
+  if (t.includes('bacon')) {
+    return tamano === 'Entera' ? precios.baconEntera : precios.baconMedia;
+  }
+  return tamano === 'Entera' ? precios.basicaEntera : precios.basicaMedia;
+};
+
 interface ItemPedido {
   producto_id?: number;
   articulo_inventario_id?: string;
@@ -428,6 +483,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [comboActivo, setComboActivo] = useState<Producto | null>(null);
   const [pasoComboActual, setPasoComboActual] = useState(0);
   const [seleccionesCombo, setSeleccionesCombo] = useState<Record<number, OpcionCombo>>({});
+  const [preciosTostadaCarta, setPreciosTostadaCarta] = useState<PreciosTostadaMap>(PRECIOS_TOSTADA_DEFAULT);
+  const [modalTostada, setModalTostada] = useState<{
+    prod: Producto;
+    tamano: 'Media' | 'Entera';
+    tipo: string;
+    extras: string[];
+    nota: string;
+  } | null>(null);
 
   const [modalNotaItem, setModalNotaItem] = useState<{ idCarritoUnico: number; nombre: string; notaActual: string } | null>(null);
   const [modalTraspaso, setModalTraspaso] = useState<{ origen: string; destino: string; procesando: boolean } | null>(null);
@@ -961,6 +1024,20 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
       let enriquecidos: Producto[] = [];
       if (data) {
+        const bebidasCatalogo: OpcionCombo[] = (data as Producto[])
+          .filter((b) => {
+            if ((b as any).activo === false) return false;
+            const catB = String(b.categoria || '').trim().toLowerCase();
+            return catB.includes('bebida');
+          })
+          .map((b) => ({
+            nombre: String(b.nombre || '').trim(),
+            destino: 'barra' as const
+          }))
+          .filter((b) => Boolean(b.nombre));
+
+        const preciosTostadaDetectados: PreciosTostadaMap = { ...PRECIOS_TOSTADA_DEFAULT };
+
         const mapaIvaPorId = new Map<string, number>();
         const mapaIvaPorNombre = new Map<string, number>();
         const mapaDestinoPorId = new Map<string, 'cocina' | 'barra'>();
@@ -1032,9 +1109,45 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           const esMenuDia = !esMedio && (nombreNorm.includes('menu del dia') || nombreNorm === 'menu');
 
           if ((esMenuDia || esMedio) && menuHoy) {
-            const dinamicas = construirOpcionesComboDesdeMenu(menuHoy, esMedio);
+            const dinamicas = construirOpcionesComboDesdeMenu(menuHoy, esMedio, bebidasCatalogo);
             if (dinamicas.length > 0) {
               opcionesComboFinal = dinamicas;
+            }
+          } else if (
+            (esMenuDia || esMedio) &&
+            opcionesComboFinal.length > 0 &&
+            !opcionesComboFinal.some((paso) => String(paso.titulo || '').toLowerCase().includes('bebida')) &&
+            bebidasCatalogo.length > 0
+          ) {
+            const pasoBebida: PasoCombo = { titulo: 'Bebida', opciones: bebidasCatalogo };
+            const idxPostre = opcionesComboFinal.findIndex((paso) =>
+              String(paso.titulo || '').toLowerCase().includes('postre')
+            );
+            if (idxPostre >= 0) {
+              opcionesComboFinal = [
+                ...opcionesComboFinal.slice(0, idxPostre),
+                pasoBebida,
+                ...opcionesComboFinal.slice(idxPostre)
+              ];
+            } else {
+              opcionesComboFinal = [...opcionesComboFinal, pasoBebida];
+            }
+          }
+
+          if (esProductoTostada(p.nombre)) {
+            const pNorm = nombreNorm;
+            const precioNum = Number(p.precio || 0);
+            if (precioNum > 0) {
+              if (pNorm.includes('bacon')) {
+                if (pNorm.includes('entera')) preciosTostadaDetectados.baconEntera = precioNum;
+                else if (pNorm.includes('media')) preciosTostadaDetectados.baconMedia = precioNum;
+              } else if (pNorm.includes('jamon')) {
+                if (pNorm.includes('entera')) preciosTostadaDetectados.jamonEntera = precioNum;
+                else if (pNorm.includes('media')) preciosTostadaDetectados.jamonMedia = precioNum;
+              } else {
+                if (pNorm.includes('entera')) preciosTostadaDetectados.basicaEntera = precioNum;
+                else if (pNorm.includes('media')) preciosTostadaDetectados.basicaMedia = precioNum;
+              }
             }
           }
 
@@ -1047,6 +1160,30 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             opciones_combo: opcionesComboFinal
           };
         });
+        setPreciosTostadaCarta(preciosTostadaDetectados);
+
+        // Unificar las variantes de Tostada en un único producto "Tostada" en Desayunos y Cafés
+        let tostadaUnificadaAgregada = false;
+        const productosUnificados: Producto[] = [];
+        for (const prod of enriquecidos) {
+          if (esProductoTostada(prod.nombre)) {
+            if (!tostadaUnificadaAgregada) {
+              tostadaUnificadaAgregada = true;
+              productosUnificados.push({
+                ...prod,
+                nombre: 'Tostada',
+                precio: preciosTostadaDetectados.basicaMedia,
+                categoria: prod.categoria || 'Desayunos y Cafés',
+                destino: 'cocina',
+                porcentaje_iva: 10,
+                tipo_iva: 10
+              });
+            }
+            continue;
+          }
+          productosUnificados.push(prod);
+        }
+        enriquecidos = productosUnificados;
         setProductosCarta(enriquecidos);
       }
 
@@ -1845,6 +1982,17 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       return;
     }
 
+    if (esProductoTostada(prod.nombre)) {
+      setModalTostada({
+        prod,
+        tamano: 'Media',
+        tipo: 'Aceite y tomate',
+        extras: [],
+        nota: ''
+      });
+      return;
+    }
+
     if (prod.es_combo && prod.opciones_combo && prod.opciones_combo.length > 0) {
       setComboActivo(prod);
       setPasoComboActual(0);
@@ -1941,14 +2089,63 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }
   };
 
+  const confirmarTostada = () => {
+    if (!modalTostada) return;
+    const { prod, tamano, tipo, extras, nota } = modalTostada;
+    const precioBase = calcularPrecioBaseTostada(tamano, tipo, preciosTostadaCarta);
+    const precioFinal = redondearMoneda(precioBase + extras.length * EXTRA_TOSTADA_PRECIO);
+    const sufijoExtras = extras.length > 0 ? ` (+ ${extras.join(', ')})` : '';
+    const nombreCompleto = `Tostada ${tamano} · ${tipo}${sufijoExtras}`;
+    const notaLimpia = nota.trim() || undefined;
+
+    setCarritoActual((prev) => {
+      const existe = prev.find(
+        (p) =>
+          p.nombre === nombreCompleto &&
+          Number(p.precio) === precioFinal &&
+          (p.notaExtra || undefined) === notaLimpia
+      );
+      if (existe) {
+        return prev.map((p) =>
+          p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p
+        );
+      }
+      return [
+        ...prev,
+        {
+          ...prod,
+          id: prod.id,
+          idCarritoUnico: Date.now() + Math.random(),
+          nombre: nombreCompleto,
+          precio: precioFinal,
+          categoria: prod.categoria || 'Desayunos y Cafés',
+          destino: 'cocina',
+          porcentaje_iva: 10,
+          tipo_iva: 10,
+          cantidad: 1,
+          notaExtra: notaLimpia
+        }
+      ];
+    });
+    setModalTostada(null);
+  };
+
   const confirmarCombo = (seleccionesFinales: Record<number, OpcionCombo>) => {
     if (!comboActivo) return;
 
     const baseId = Date.now();
     const itemsNuevos: Array<Producto & { cantidad: number; idCarritoUnico: number }> = [];
+    const resumenSelecciones = (comboActivo.opciones_combo || [])
+      .map((_, idx) => seleccionesFinales[idx]?.nombre)
+      .filter(Boolean)
+      .join(' · ');
+    const nombrePadre = resumenSelecciones
+      ? `${comboActivo.nombre} (${resumenSelecciones})`
+      : comboActivo.nombre;
 
     itemsNuevos.push({
       ...comboActivo,
+      nombre: nombrePadre,
       id: baseId,
       idCarritoUnico: baseId,
       cantidad: 1
@@ -4241,6 +4438,150 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         </div>
       )}
 
+      {modalTostada && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4 print:hidden">
+          <div className="w-full max-w-lg bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[90vh] overflow-y-auto space-y-5">
+            <div className="flex justify-between items-center border-b border-white/10 pb-3">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-amber-400">Desayunos y Cafés</span>
+                <h3 className="text-xl font-black text-white">Configurar Tostada</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalTostada(null)}
+                className="text-slate-400 hover:text-white bg-white/5 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-black uppercase text-slate-400 block">1. Tamaño</label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(['Media', 'Entera'] as const).map((tam) => {
+                  const precioTam = calcularPrecioBaseTostada(tam, modalTostada.tipo, preciosTostadaCarta);
+                  const activo = modalTostada.tamano === tam;
+                  return (
+                    <button
+                      key={tam}
+                      type="button"
+                      onClick={() => setModalTostada((prev) => (prev ? { ...prev, tamano: tam } : null))}
+                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                        activo
+                          ? 'bg-amber-500/20 border-amber-400 text-white shadow-md'
+                          : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30'
+                      }`}
+                    >
+                      <span className="font-black text-sm">{tam}</span>
+                      <span className="font-mono text-xs font-bold text-amber-400">
+                        {precioTam.toFixed(2)} €
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-black uppercase text-slate-400 block">2. Tipo de Tostada</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {TOSTADA_TIPOS.map((tipoOp) => {
+                  const activo = modalTostada.tipo === tipoOp;
+                  const precioOp = calcularPrecioBaseTostada(modalTostada.tamano, tipoOp, preciosTostadaCarta);
+                  return (
+                    <button
+                      key={tipoOp}
+                      type="button"
+                      onClick={() => setModalTostada((prev) => (prev ? { ...prev, tipo: tipoOp } : null))}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                        activo
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200 font-black'
+                          : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30 font-semibold'
+                      }`}
+                    >
+                      <span className="text-xs">{tipoOp}</span>
+                      <span className="font-mono text-[11px] text-amber-400 shrink-0">
+                        {precioOp.toFixed(2)} €
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-black uppercase text-slate-400 block">
+                3. Extras opcionales (+0,30 € c/u)
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {TOSTADA_EXTRAS.map((extraOp) => {
+                  const marcado = modalTostada.extras.includes(extraOp);
+                  return (
+                    <button
+                      key={extraOp}
+                      type="button"
+                      onClick={() =>
+                        setModalTostada((prev) => {
+                          if (!prev) return null;
+                          const ya = prev.extras.includes(extraOp);
+                          return {
+                            ...prev,
+                            extras: ya
+                              ? prev.extras.filter((x) => x !== extraOp)
+                              : [...prev.extras, extraOp]
+                          };
+                        })
+                      }
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                        marcado
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 font-black'
+                          : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30 font-semibold'
+                      }`}
+                    >
+                      <span className="text-xs">{marcado ? '✓ ' : '+ '} {extraOp}</span>
+                      <span className="font-mono text-[11px] text-emerald-400">+0,30 €</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase text-slate-400 block">
+                Nota adicional (opcional)
+              </label>
+              <input
+                type="text"
+                value={modalTostada.nota}
+                onChange={(e) => setModalTostada((prev) => (prev ? { ...prev, nota: e.target.value } : null))}
+                placeholder="Ej: Muy tostada, pan sin gluten, tomate aparte..."
+                className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2.5 text-xs text-white focus:border-amber-400 outline-none"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block font-bold">Precio Final</span>
+                <span className="text-2xl font-black font-mono text-amber-400">
+                  {redondearMoneda(
+                    calcularPrecioBaseTostada(modalTostada.tamano, modalTostada.tipo, preciosTostadaCarta) +
+                      modalTostada.extras.length * EXTRA_TOSTADA_PRECIO
+                  ).toFixed(2)}{' '}
+                  €
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={confirmarTostada}
+                className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all"
+              >
+                Añadir a Comanda
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {comboActivo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4 print:hidden">
           <div className="w-full max-w-md bg-[#0d0f17] border border-amber-500/30 rounded-3xl p-6 shadow-2xl animate-slide-up">
@@ -4885,8 +5226,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                           <h4 className="font-bold text-white text-sm leading-tight">{prod.nombre}</h4>
                           <div className="flex items-center gap-2 mt-1">
                             <span className="font-mono text-amber-400 font-bold text-xs">
-                              {Number(prod.precio).toFixed(2)} €
+                              {esProductoTostada(prod.nombre)
+                                ? `Desde ${Number(prod.precio).toFixed(2)} €`
+                                : `${Number(prod.precio).toFixed(2)} €`}
                             </span>
+                            {esProductoTostada(prod.nombre) && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                Media / Entera
+                              </span>
+                            )}
                             <span
                               className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
                                 (prod.destino || 'barra').toLowerCase() === 'cocina'
@@ -5160,9 +5508,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                                 : 'bg-amber-950/20 border-amber-500/30 text-slate-200'
                             }`}
                           >
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <span className="font-mono font-black text-amber-400">{plato.cantidad}x</span>
-                              <span className="font-semibold truncate">{plato.nombre}</span>
+                            <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                              <span className="font-mono font-black text-amber-400 shrink-0">{plato.cantidad}x</span>
+                              <span className="font-semibold break-words">{plato.nombre}</span>
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
@@ -5220,8 +5568,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                         key={item.idCarritoUnico}
                         className="flex flex-col gap-2 text-xs bg-cyan-950/20 p-2.5 rounded-xl border border-cyan-500/20"
                       >
-                        <div className="flex justify-between items-center">
-                          <span className="font-bold text-white truncate max-w-[140px]">{item.nombre}</span>
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="font-bold text-white break-words min-w-0 flex-1">{item.nombre}</span>
                           <div className="flex items-center gap-2">
                             <span className="font-mono text-cyan-400 font-bold">
                               {item.nombre.includes('├─') ? '' : `${redondearMoneda(Number(item.precio) * item.cantidad).toFixed(2)} €`}

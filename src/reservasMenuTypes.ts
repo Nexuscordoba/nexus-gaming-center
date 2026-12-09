@@ -142,11 +142,21 @@ export const normalizarListaPlatos = (raw: unknown): string[] => {
 
 export const construirOpcionesComboDesdeMenu = (
   menu: { primeros: string[]; segundos: string[]; postres: string[] },
-  esMedioMenu = false
+  esMedioMenu = false,
+  bebidasCatalogo: OpcionCombo[] = []
 ): PasoCombo[] => {
   const primeros = (menu.primeros || []).map((s) => s.trim()).filter(Boolean);
   const segundos = (menu.segundos || []).map((s) => s.trim()).filter(Boolean);
   const postres = (menu.postres || []).map((s) => s.trim()).filter(Boolean);
+  const bebidasOpciones: OpcionCombo[] =
+    bebidasCatalogo.length > 0
+      ? bebidasCatalogo
+      : [
+          { nombre: 'Agua mineral (50 cl)', destino: 'barra' },
+          { nombre: 'Refresco', destino: 'barra' },
+          { nombre: 'Caña de cerveza', destino: 'barra' },
+          { nombre: 'Copa de vino', destino: 'barra' }
+        ];
 
   if (esMedioMenu) {
     const pasos: PasoCombo[] = [];
@@ -157,6 +167,10 @@ export const construirOpcionesComboDesdeMenu = (
         opciones: principales.map((nombre) => ({ nombre, destino: 'cocina' }))
       });
     }
+    pasos.push({
+      titulo: 'Bebida',
+      opciones: bebidasOpciones
+    });
     pasos.push({
       titulo: 'Postre o Café',
       opciones: [
@@ -180,6 +194,10 @@ export const construirOpcionesComboDesdeMenu = (
       opciones: segundos.map((nombre) => ({ nombre, destino: 'cocina' }))
     });
   }
+  pasos.push({
+    titulo: 'Bebida',
+    opciones: bebidasOpciones
+  });
   pasos.push({
     titulo: 'Postre o Café',
     opciones: [

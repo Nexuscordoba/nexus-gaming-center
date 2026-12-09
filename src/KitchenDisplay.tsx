@@ -509,6 +509,80 @@ export default function KitchenDisplay() {
     }
   };
 
+  // Paso 1b: Marcar un plato individual (y sus modificadores ├─ asociados) como "Servido"
+  const marcarPlatoServido = async (
+    comandaId: string,
+    itemIdx: number,
+    platoUid: string,
+    indicesHijos: number[] = []
+  ) => {
+    const lockServido = `servido_${platoUid}`;
+    if (procesandoKey === lockServido) return;
+    setProcesandoKey(lockServido);
+
+    try {
+      const comandaActual = comandas.find((c) => String(c.id) === String(comandaId));
+      if (!comandaActual || !Array.isArray(comandaActual.items) || !comandaActual.items[itemIdx]) {
+        return;
+      }
+
+      const indicesAActualizar = new Set<number>([itemIdx, ...indicesHijos]);
+      const nuevosItems = comandaActual.items.map((item, idx) => {
+        if (!indicesAActualizar.has(idx)) return { ...item };
+        return {
+          ...item,
+          listo: true,
+          entregado: true,
+          estado_cocina: 'servido' as ItemComanda['estado_cocina']
+        };
+      });
+
+      const todosServidos = nuevosItems.every((it) =>
+        Boolean(it.entregado || it.estado_cocina === 'servido')
+      );
+      const todosListosOServidos = nuevosItems.every((it) =>
+        Boolean(it.listo || it.estado_cocina === 'listo' || it.entregado || it.estado_cocina === 'servido')
+      );
+      const nuevoEstadoComanda: Comanda['estado'] = todosServidos
+        ? 'servido'
+        : todosListosOServidos
+        ? 'listo'
+        : 'pendiente';
+
+      if (todosServidos) {
+        cancelarOcultacionComanda(String(comandaId));
+      }
+
+      setComandas((prev) =>
+        prev
+          .map((c) =>
+            String(c.id) === String(comandaId)
+              ? { ...c, items: nuevosItems, estado: nuevoEstadoComanda }
+              : c
+          )
+          .filter((c) => c.estado !== 'servido')
+      );
+
+      if (!String(comandaId).startsWith('guiso_res_')) {
+        const { error } = await supabase
+          .from('comandas_cocina')
+          .update({
+            items: nuevosItems,
+            estado: nuevoEstadoComanda
+          })
+          .eq('id', comandaId);
+
+        if (error) {
+          console.error('Error al marcar plato servido en cocina:', error);
+        }
+      }
+
+      await cargarComandas();
+    } finally {
+      setProcesandoKey(null);
+    }
+  };
+
   // Paso 2: Marcar toda la comanda como lista, o revertirla a pendiente si ya estaba lista ("Deshacer / Revertir")
   const alternarTodaComandaLista = async (comandaId: string, revertirAPendiente: boolean) => {
     const lockId = `all_${comandaId}`;
@@ -613,17 +687,18 @@ export default function KitchenDisplay() {
       });
   }, [comandas, esComandaListaEnCocina, recienCompletadasIds]);
 
-  // Historial reciente de comandas listas del turno (últimas 12h) para poder revertir en caso de error
+  // Permanencia perenne en "Listos" para platos/lotes marcados como listos que aún no han sido servidos
   const comandasListasRecientes = useMemo(() => {
-    const limiteMs = ahoraMs - 12 * 60 * 60 * 1000;
     return comandas
       .filter((c) => {
-        if (!esComandaListaEnCocina(c)) return false;
-        const ts = new Date(c.created_at).getTime();
-        return Number.isNaN(ts) || ts >= limiteMs;
+        if (esComandaListaEnCocina(c)) return true;
+        return Array.isArray(c.items) && c.items.some((it) =>
+          Boolean(it.listo || it.estado_cocina === 'listo') &&
+          !Boolean(it.entregado || it.estado_cocina === 'servido')
+        );
       })
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [comandas, esComandaListaEnCocina, ahoraMs]);
+  }, [comandas, esComandaListaEnCocina]);
 
   const comandasOrdenadas = vistaCocina === 'activas' ? comandasEnFuego : comandasListasRecientes;
 
@@ -942,18 +1017,20 @@ export default function KitchenDisplay() {
                           const indicesHijos = hijos.map((h) => h.idx);
 
                           return (
-                            <button
+                            <div
                               key={platoUid}
-                              type="button"
-                              disabled={procesandoKey === platoUid}
-                              onClick={() => marcarPlatoListo(comanda.id, padreIdx, platoUid, indicesHijos)}
-                              className={`w-full text-left p-4 rounded-2xl border transition-all cursor-pointer flex items-start justify-between gap-3 active:scale-[0.99] ${
+                              className={`w-full p-4 rounded-2xl border transition-all flex items-start justify-between gap-3 ${
                                 estaListo
                                   ? 'bg-emerald-950/50 border-emerald-500/70 text-emerald-200'
                                   : 'bg-black/60 border-white/15 hover:border-amber-400 text-white shadow-md'
                               }`}
                             >
-                              <div className="flex items-start gap-3 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                disabled={procesandoKey === platoUid}
+                                onClick={() => marcarPlatoListo(comanda.id, padreIdx, platoUid, indicesHijos)}
+                                className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer active:scale-[0.99]"
+                              >
                                 <div className="mt-0.5 shrink-0">
                                   {estaListo ? (
                                     <CheckSquare className="h-6 w-6 text-emerald-400" />
@@ -1030,18 +1107,32 @@ export default function KitchenDisplay() {
                                     );
                                   })()}
                                 </div>
-                              </div>
+                              </button>
 
-                              <span
-                                className={`shrink-0 text-[10px] font-black uppercase px-2.5 py-1 rounded-xl border ${
-                                  estaListo
-                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                                    : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                                }`}
-                              >
-                                {estaListo ? 'Listo' : 'Pendiente'}
-                              </span>
-                            </button>
+                              <div className="shrink-0 flex flex-col items-end gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={procesandoKey === platoUid}
+                                  onClick={() => marcarPlatoListo(comanda.id, padreIdx, platoUid, indicesHijos)}
+                                  className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-xl border cursor-pointer transition-all ${
+                                    estaListo
+                                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                                  }`}
+                                >
+                                  {estaListo ? 'Listo' : 'Pendiente'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={procesandoKey === `servido_${platoUid}`}
+                                  onClick={() => marcarPlatoServido(comanda.id, padreIdx, platoUid, indicesHijos)}
+                                  className="text-[10px] font-black uppercase px-2.5 py-1 rounded-xl border bg-cyan-500/20 hover:bg-cyan-500 text-cyan-200 hover:text-slate-950 border-cyan-400/50 cursor-pointer transition-all"
+                                  title="Marcar este plato individualmente como servido"
+                                >
+                                  {procesandoKey === `servido_${platoUid}` ? '...' : '✓ Servido'}
+                                </button>
+                              </div>
+                            </div>
                           );
                         })}
                       </div>
