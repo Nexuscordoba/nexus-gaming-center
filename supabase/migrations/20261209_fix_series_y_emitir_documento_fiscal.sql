@@ -111,12 +111,11 @@ CREATE OR REPLACE FUNCTION public.emitir_documento_fiscal(
 RETURNS public.facturas_tickets
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_serie text := upper(COALESCE(NULLIF(trim(p_serie), ''), 'T'));
   v_tipo_documento text := upper(COALESCE(NULLIF(trim(p_tipo_documento), ''), 'SIMPLIFICADA'));
-  v_tipo_factura text;
   v_origen record;
   v_ultimo_num integer;
   v_siguiente_num integer;
@@ -275,21 +274,15 @@ BEGIN
    LIMIT 1;
 
   v_hash_anterior := COALESCE(NULLIF(trim(v_hash_anterior), ''), 'GENESIS_NEXUS_2026');
-  v_tipo_factura := CASE
-    WHEN v_serie = 'R' THEN 'R4'
-    WHEN v_serie = 'F' THEN 'F1'
-    ELSE 'F2'
-  END;
 
   v_fecha_iso := to_char(v_fecha_expedicion AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_cadena_hash := v_numero_completo || v_fecha_iso || to_char(v_total_obj, 'FM999999990.00') || v_hash_anterior;
   v_hash_actual := encode(digest(convert_to(v_cadena_hash, 'UTF8'), 'sha256'), 'hex');
 
-  -- 5. Insertar documento fiscal completo
+  -- 5. Insertar documento fiscal completo (solo columnas reales de facturas_tickets)
   INSERT INTO public.facturas_tickets (
     serie,
     tipo_documento,
-    tipo_factura,
     numero_completo,
     fecha_expedicion,
     mesa,
@@ -322,7 +315,6 @@ BEGIN
   ) VALUES (
     v_serie,
     v_tipo_documento,
-    v_tipo_factura,
     v_numero_completo,
     v_fecha_expedicion,
     p_mesa,
