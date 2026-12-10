@@ -359,9 +359,9 @@ export function imprimirComandaTicketBarra(
   const desglose = calcularDesgloseImpuestosLineas(lineas, 0, ticket.total);
 
   const docPreTicket = {
-    serie: 'BARRA',
-    tipo_documento: `TICKET COMANDA - ${ticket.numero_ticket}`,
-    numero_completo: `${ticket.numero_ticket} (${ticket.cliente_alias || 'BARRA'})`,
+    serie: 'PROFORMA',
+    tipo_documento: `PRE-TICKET / BARRA - ${ticket.numero_ticket} (PENDIENTE DE COBRO)`,
+    numero_completo: `PRE-${ticket.numero_ticket} (${ticket.cliente_alias || 'BARRA'})`,
     fecha_expedicion: ticket.created_at || new Date().toISOString(),
     mesa: `BARRA ${ticket.cliente_alias ? '· ' + ticket.cliente_alias : ''}`,
     vendedor_nombre: camareroNombre || ticket.camarero_nombre || 'Barra',
@@ -378,7 +378,7 @@ export function imprimirComandaTicketBarra(
     tipo_iva_aplicado: cfg.iva_defecto || 10,
     total_final: ticket.total,
     lineas: lineas,
-    hash_actual: 'COMANDA_BARRA_PREVIA'
+    hash_actual: 'PENDIENTE_DE_COBRO_DEFINITIVO'
   };
 
   imprimirDocumentoFiscalHTML(docPreTicket, cfg, onComplete);

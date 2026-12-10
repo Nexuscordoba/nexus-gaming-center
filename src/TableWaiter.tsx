@@ -76,7 +76,8 @@ import {
   WifiOff,
   Package,
   Zap,
-  QrCode
+  QrCode,
+  Trash2
 } from 'lucide-react';
 import {
   type ReservaMesa,
@@ -163,6 +164,15 @@ const esProductoTostada = (nombre?: string): boolean => {
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
   return n === 'tostada' || n.startsWith('tostada ');
+};
+
+const esProductoMenu = (nombre?: string): boolean => {
+  const n = String(nombre || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return n === 'menu' || n.includes('menu del dia') || n.includes('medio menu');
 };
 
 const calcularPrecioBaseTostada = (
@@ -496,9 +506,31 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     extras: string[];
     nota: string;
   } | null>(null);
+  const [menuHoySemanal, setMenuHoySemanal] = useState<{
+    primeros: string[];
+    segundos: string[];
+    postres: string[];
+    precio_menu?: number;
+    precio_medio_menu?: number;
+  } | null>(null);
+  const [bebidasMenuCatalogo, setBebidasMenuCatalogo] = useState<OpcionCombo[]>([]);
+  const [menuProductosInfo, setMenuProductosInfo] = useState<{
+    menuDia: Producto | null;
+    medioMenu: Producto | null;
+  }>({ menuDia: null, medioMenu: null });
+  const [modalMenu, setModalMenu] = useState<{
+    tipo: 'Menú del Día' | 'Medio Menú';
+    selecciones: Record<number, OpcionCombo>;
+    nota: string;
+  } | null>(null);
 
   const [modalNotaItem, setModalNotaItem] = useState<{ idCarritoUnico: number; nombre: string; notaActual: string } | null>(null);
-  const [modalTraspaso, setModalTraspaso] = useState<{ origen: string; destino: string; procesando: boolean } | null>(null);
+  const [modalTraspaso, setModalTraspaso] = useState<{
+    origen: string;
+    destino: string;
+    modoSiOcupada: 'fusionar' | 'intercambiar';
+    procesando: boolean;
+  } | null>(null);
   const [modalCobroParcial, setModalCobroParcial] = useState<{
     mesaNombre: string;
     itemsDisponibles: (ItemPedido & { maxCantidad: number; cantidadSeleccionada: number })[];
@@ -542,6 +574,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
   const [enviando, setEnviando] = useState(false);
   const [imprimiendoPreTicket, setImprimiendoPreTicket] = useState(false);
+  const [modificandoPreTicket, setModificandoPreTicket] = useState<string | null>(null);
   const [refrescandoMesas, setRefrescandoMesas] = useState(false);
   const [cobrandoMesa, setCobrandoMesa] = useState<string | null>(null);
   const [cargandoCierreCaja, setCargandoCierreCaja] = useState(false);
@@ -893,13 +926,17 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         .replace(/[\u0300-\u036f]/g, '')
         .trim();
 
-    const prodMenuDia = productosCarta.find((p) => {
-      const n = normalizar(p.nombre || '');
-      return !n.includes('medio') && (n.includes('menu del dia') || n === 'menu');
-    });
-    const prodMedioMenu = productosCarta.find((p) =>
-      normalizar(p.nombre || '').includes('medio menu')
-    );
+    const prodMenuDia =
+      menuProductosInfo.menuDia ||
+      productosCarta.find((p) => {
+        const n = normalizar(p.nombre || '');
+        return !n.includes('medio') && (n.includes('menu del dia') || n === 'menu');
+      });
+    const prodMedioMenu =
+      menuProductosInfo.medioMenu ||
+      productosCarta.find((p) =>
+        normalizar(p.nombre || '').includes('medio menu')
+      );
 
     const itemsNuevos: Array<Producto & { cantidad: number; idCarritoUnico: number }> = [];
     let seq = Date.now();
@@ -1077,12 +1114,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           catLower.includes('ración') ||
           catLower.includes('plato') ||
           catLower.includes('pizza') ||
-          catLower.includes('tostada') ||
-          catLower.includes('desayuno') ||
           catLower.includes('menu') ||
           catLower.includes('menú');
         const destinoFinal: 'cocina' | 'barra' =
-          destRaw === 'cocina' || (!destRaw && esCatCocina) ? 'cocina' : 'barra';
+          destRaw === 'barra'
+            ? 'barra'
+            : destRaw === 'cocina' || (!destRaw && esCatCocina)
+            ? 'cocina'
+            : 'barra';
 
         let opcionesComboFinal: PasoCombo[] =
           Array.isArray(p.opciones_combo) && p.opciones_combo.length > 0
@@ -1185,9 +1224,23 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       });
 
       setPreciosTostadaCarta(preciosTostadaDetectados);
+      setMenuHoySemanal(menuHoy || null);
+      setBebidasMenuCatalogo(bebidasCatalogo);
 
-      // Unificar las variantes de Tostada en un único producto "Tostada" en Desayunos y Cafés
+      const prodMenuDiaDetectado =
+        enriquecidos.find((p) => {
+          const n = String(p.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+          return !n.includes('medio') && (n.includes('menu del dia') || n === 'menu');
+        }) || null;
+      const prodMedioMenuDetectado =
+        enriquecidos.find((p) =>
+          String(p.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().includes('medio menu')
+        ) || null;
+      setMenuProductosInfo({ menuDia: prodMenuDiaDetectado, medioMenu: prodMedioMenuDetectado });
+
+      // Unificar las variantes de Tostada en un único producto "Tostada" y Menú del Día/Medio Menú en "Menú"
       let tostadaUnificadaAgregada = false;
+      let menuUnificadoAgregado = false;
       const productosUnificados: Producto[] = [];
       for (const prod of enriquecidos) {
         if (esProductoTostada(prod.nombre)) {
@@ -1198,9 +1251,25 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
               nombre: 'Tostada',
               precio: preciosTostadaDetectados.basicaMedia,
               categoria: prod.categoria || 'Desayunos y Cafés',
-              destino: 'cocina',
+              destino: prod.destino === 'cocina' ? 'cocina' : 'barra',
               porcentaje_iva: 10,
               tipo_iva: 10
+            });
+          }
+          continue;
+        }
+        if (esProductoMenu(prod.nombre)) {
+          if (!menuUnificadoAgregado) {
+            menuUnificadoAgregado = true;
+            const prodRef = prodMenuDiaDetectado || prodMedioMenuDetectado || prod;
+            productosUnificados.push({
+              ...prodRef,
+              nombre: 'Menú',
+              precio: Number(prodRef.precio ?? 0),
+              categoria: prodRef.categoria || 'Menús/Combos',
+              destino: prodRef.destino || 'cocina',
+              porcentaje_iva: prodRef.porcentaje_iva ?? 10,
+              tipo_iva: prodRef.tipo_iva ?? 10
             });
           }
           continue;
@@ -1711,24 +1780,207 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   };
 
   // --- TRASPASO DE MESAS ---
+  const abrirModalTraspaso = (mesaOrigen: string) => {
+    const candidatas = listaBotonesMesas.filter((b) => !mesaCoincide(b.val, mesaOrigen));
+    const primeraLibre = candidatas.find(
+      (b) => !mesasAbiertas.some((m) => mesaCoincide(m.mesa, b.val) && m.total_ticket > 0)
+    );
+    const destinoInicial = (primeraLibre || candidatas[0])?.val || '1';
+    setModalTraspaso({
+      origen: mesaOrigen,
+      destino: destinoInicial,
+      modoSiOcupada: 'fusionar',
+      procesando: false
+    });
+  };
+
   const confirmarTraspasoMesa = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalTraspaso || modalTraspaso.procesando) return;
+    const origenFormateado = getNombreMesa(modalTraspaso.origen);
+    const destinoFormateado = getNombreMesa(modalTraspaso.destino);
+    if (mesaCoincide(origenFormateado, destinoFormateado)) {
+      mostrarAlerta('Selecciona una mesa de destino distinta a la de origen.', 'aviso');
+      return;
+    }
+
     setModalTraspaso({ ...modalTraspaso, procesando: true });
     try {
-      const destinoFormateado = getNombreMesa(modalTraspaso.destino);
-      const { error } = await supabase
+      const { data: comandasPendientes, error: errFetch } = await supabase
+        .from('comandas_cocina')
+        .select('id, mesa')
+        .eq('pagado', false);
+      if (errFetch) throw errFetch;
+
+      const idsOrigen = (comandasPendientes || [])
+        .filter((c: any) => mesaCoincide(c.mesa, origenFormateado))
+        .map((c: any) => c.id);
+      const idsDestino = (comandasPendientes || [])
+        .filter((c: any) => mesaCoincide(c.mesa, destinoFormateado))
+        .map((c: any) => c.id);
+
+      if (idsOrigen.length === 0) {
+        mostrarAlerta(`No hay líneas abiertas en ${origenFormateado} para mover.`, 'aviso');
+        setModalTraspaso(null);
+        return;
+      }
+
+      const destinoOcupado = idsDestino.length > 0;
+      const esIntercambio = destinoOcupado && modalTraspaso.modoSiOcupada === 'intercambiar';
+
+      const { error: errUpdOrigen } = await supabase
         .from('comandas_cocina')
         .update({ mesa: destinoFormateado })
-        .eq('mesa', modalTraspaso.origen)
-        .eq('pagado', false);
-      if (error) throw error;
-      mostrarAlerta(`Mesa traspasada con éxito a ${destinoFormateado}.`, 'exito');
+        .in('id', idsOrigen);
+      if (errUpdOrigen) throw errUpdOrigen;
+
+      if (esIntercambio) {
+        const { error: errUpdDestino } = await supabase
+          .from('comandas_cocina')
+          .update({ mesa: origenFormateado })
+          .in('id', idsDestino);
+        if (errUpdDestino) throw errUpdDestino;
+      }
+
+      // Transferir descuentos generales / autorizaciones asociados sin perderlos
+      setDescuentoGeneralMesa((prev) => {
+        const next = { ...prev };
+        const dtoOrigen = next[origenFormateado];
+        const dtoDestino = next[destinoFormateado];
+        if (esIntercambio) {
+          if (dtoDestino !== undefined) next[origenFormateado] = dtoDestino;
+          else delete next[origenFormateado];
+          if (dtoOrigen !== undefined) next[destinoFormateado] = dtoOrigen;
+          else delete next[destinoFormateado];
+        } else if (dtoOrigen !== undefined) {
+          if (next[destinoFormateado] === undefined) next[destinoFormateado] = dtoOrigen;
+          delete next[origenFormateado];
+        }
+        return next;
+      });
+
+      setAutorizadorDescuentoMesa((prev) => {
+        const next = { ...prev };
+        const authOrigen = next[origenFormateado];
+        const authDestino = next[destinoFormateado];
+        if (esIntercambio) {
+          if (authDestino !== undefined) next[origenFormateado] = authDestino;
+          else delete next[origenFormateado];
+          if (authOrigen !== undefined) next[destinoFormateado] = authOrigen;
+          else delete next[destinoFormateado];
+        } else if (authOrigen !== undefined) {
+          if (next[destinoFormateado] === undefined) next[destinoFormateado] = authOrigen;
+          delete next[origenFormateado];
+        }
+        return next;
+      });
+
+      if (mesaCoincide(mesaSeleccionada, origenFormateado)) {
+        setMesaSeleccionada(modalTraspaso.destino);
+      }
+
+      const msg = esIntercambio
+        ? `Tickets intercambiados entre ${origenFormateado} y ${destinoFormateado}.`
+        : destinoOcupado
+        ? `Ticket de ${origenFormateado} fusionado con ${destinoFormateado} sin perder líneas.`
+        : `Ticket movido con éxito de ${origenFormateado} a ${destinoFormateado}.`;
+
+      mostrarAlerta(msg, 'exito');
       setModalTraspaso(null);
       await cargarMesasAbiertas();
     } catch (err: any) {
-      mostrarAlerta('Error al traspasar mesa: ' + err.message, 'error');
+      mostrarAlerta('Error al mover ticket de mesa: ' + err.message, 'error');
       setModalTraspaso((prev) => (prev ? { ...prev, procesando: false } : null));
+    }
+  };
+
+  const modificarItemPreTicketMesa = async (
+    mesaNombre: string,
+    itemNombre: string,
+    accion: 'sumar' | 'restar' | 'eliminar'
+  ) => {
+    if (modificandoPreTicket) return;
+    setModificandoPreTicket(itemNombre);
+    try {
+      const { data: comandasPendientes, error: errFetch } = await supabase
+        .from('comandas_cocina')
+        .select('*')
+        .eq('pagado', false)
+        .order('created_at', { ascending: false });
+      if (errFetch) throw errFetch;
+
+      const comandasMesa = (comandasPendientes || []).filter((c: any) => mesaCoincide(c.mesa, mesaNombre));
+      if (comandasMesa.length === 0) return;
+
+      if (accion === 'sumar') {
+        const objetivo = comandasMesa.find(
+          (c: any) => Array.isArray(c.items) && c.items.some((it: any) => it.nombre === itemNombre)
+        );
+        if (objetivo) {
+          let sumado = false;
+          const nuevosItems = objetivo.items.map((it: any) => {
+            if (!sumado && it.nombre === itemNombre) {
+              sumado = true;
+              return { ...it, cantidad: (Number(it.cantidad) || 1) + 1 };
+            }
+            return it;
+          });
+          const { error: errUpd } = await supabase
+            .from('comandas_cocina')
+            .update({ items: nuevosItems })
+            .eq('id', objetivo.id);
+          if (errUpd) throw errUpd;
+        }
+      } else if (accion === 'restar') {
+        for (const comanda of comandasMesa) {
+          if (!Array.isArray(comanda.items)) continue;
+          const idx = comanda.items.findIndex((it: any) => it.nombre === itemNombre);
+          if (idx === -1) continue;
+
+          const nuevosItems = [...comanda.items];
+          const cantActual = Number(nuevosItems[idx].cantidad) || 1;
+          if (cantActual > 1) {
+            nuevosItems[idx] = { ...nuevosItems[idx], cantidad: cantActual - 1 };
+          } else {
+            nuevosItems.splice(idx, 1);
+          }
+
+          if (nuevosItems.length === 0) {
+            const { error: errDel } = await supabase.from('comandas_cocina').delete().eq('id', comanda.id);
+            if (errDel) throw errDel;
+          } else {
+            const { error: errUpd } = await supabase
+              .from('comandas_cocina')
+              .update({ items: nuevosItems })
+              .eq('id', comanda.id);
+            if (errUpd) throw errUpd;
+          }
+          break;
+        }
+      } else if (accion === 'eliminar') {
+        for (const comanda of comandasMesa) {
+          if (!Array.isArray(comanda.items)) continue;
+          const nuevosItems = comanda.items.filter((it: any) => it.nombre !== itemNombre);
+          if (nuevosItems.length === comanda.items.length) continue;
+
+          if (nuevosItems.length === 0) {
+            const { error: errDel } = await supabase.from('comandas_cocina').delete().eq('id', comanda.id);
+            if (errDel) throw errDel;
+          } else {
+            const { error: errUpd } = await supabase
+              .from('comandas_cocina')
+              .update({ items: nuevosItems })
+              .eq('id', comanda.id);
+            if (errUpd) throw errUpd;
+          }
+        }
+      }
+
+      await cargarMesasAbiertas();
+    } catch (err: any) {
+      mostrarAlerta('Error al modificar el preticket: ' + (err?.message || 'Error desconocido'), 'error');
+    } finally {
+      setModificandoPreTicket(null);
     }
   };
 
@@ -2017,6 +2269,16 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       return;
     }
 
+    if (esProductoMenu(prod.nombre)) {
+      const n = String(prod.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      setModalMenu({
+        tipo: n.includes('medio') ? 'Medio Menú' : 'Menú del Día',
+        selecciones: {},
+        nota: ''
+      });
+      return;
+    }
+
     if (prod.es_combo && prod.opciones_combo && prod.opciones_combo.length > 0) {
       setComboActivo(prod);
       setPasoComboActual(0);
@@ -2143,7 +2405,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           nombre: nombreCompleto,
           precio: precioFinal,
           categoria: prod.categoria || 'Desayunos y Cafés',
-          destino: 'cocina',
+          destino: prod.destino === 'cocina' ? 'cocina' : 'barra',
           porcentaje_iva: 10,
           tipo_iva: 10,
           cantidad: 1,
@@ -2152,6 +2414,106 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       ];
     });
     setModalTostada(null);
+  };
+
+  const obtenerPasosMenu = (tipo: 'Menú del Día' | 'Medio Menú'): PasoCombo[] => {
+    const esMedio = tipo === 'Medio Menú';
+    if (menuHoySemanal) {
+      const dinamicas = construirOpcionesComboDesdeMenu(menuHoySemanal, esMedio, bebidasMenuCatalogo);
+      if (dinamicas.length > 0) return dinamicas;
+    }
+    const prodRef = esMedio
+      ? menuProductosInfo.medioMenu || menuProductosInfo.menuDia
+      : menuProductosInfo.menuDia || menuProductosInfo.medioMenu;
+    return Array.isArray(prodRef?.opciones_combo) ? prodRef.opciones_combo : [];
+  };
+
+  const obtenerPrecioMenu = (tipo: 'Menú del Día' | 'Medio Menú'): number => {
+    const esMedio = tipo === 'Medio Menú';
+    if (esMedio) {
+      return Number(
+        menuProductosInfo.medioMenu?.precio ??
+          menuHoySemanal?.precio_medio_menu ??
+          menuProductosInfo.menuDia?.precio ??
+          0
+      );
+    }
+    return Number(
+      menuProductosInfo.menuDia?.precio ??
+        menuHoySemanal?.precio_menu ??
+        menuProductosInfo.medioMenu?.precio ??
+        0
+    );
+  };
+
+  const confirmarMenu = () => {
+    if (!modalMenu) return;
+    const pasos = obtenerPasosMenu(modalMenu.tipo);
+    for (let i = 0; i < pasos.length; i++) {
+      if (!modalMenu.selecciones[i]) {
+        mostrarAlerta(`Selecciona una opción en "${pasos[i].titulo}".`, 'aviso');
+        return;
+      }
+    }
+
+    const esMedio = modalMenu.tipo === 'Medio Menú';
+    const prodBase =
+      (esMedio ? menuProductosInfo.medioMenu : menuProductosInfo.menuDia) ||
+      menuProductosInfo.menuDia ||
+      menuProductosInfo.medioMenu;
+    const precioFinal = redondearMoneda(obtenerPrecioMenu(modalMenu.tipo));
+    const notaLimpia = modalMenu.nota.trim() || undefined;
+    const baseId = Date.now() + Math.floor(Math.random() * 1000);
+
+    const resumenSelecciones = pasos
+      .map((_, idx) => modalMenu.selecciones[idx]?.nombre)
+      .filter(Boolean)
+      .join(' · ');
+    const nombrePadre = resumenSelecciones ? `${modalMenu.tipo} (${resumenSelecciones})` : modalMenu.tipo;
+
+    const itemsNuevos: Array<Producto & { cantidad: number; idCarritoUnico: number }> = [
+      {
+        ...(prodBase || {
+          id: baseId,
+          nombre: modalMenu.tipo,
+          precio: precioFinal,
+          categoria: 'Menús/Combos',
+          destino: 'cocina' as const,
+          porcentaje_iva: 10,
+          tipo_iva: 10
+        }),
+        nombre: nombrePadre,
+        precio: precioFinal,
+        categoria: prodBase?.categoria || 'Menús/Combos',
+        destino: prodBase?.destino || 'cocina',
+        porcentaje_iva: prodBase?.porcentaje_iva ?? 10,
+        tipo_iva: prodBase?.tipo_iva ?? 10,
+        id: baseId,
+        idCarritoUnico: baseId,
+        cantidad: 1,
+        notaExtra: notaLimpia
+      }
+    ];
+
+    pasos.forEach((_, idx) => {
+      const sel = modalMenu.selecciones[idx];
+      if (sel) {
+        itemsNuevos.push({
+          id: baseId + idx + 1,
+          idCarritoUnico: baseId + idx + 1,
+          nombre: ` ├─ ${sel.nombre}`,
+          precio: 0,
+          categoria: prodBase?.categoria || 'Menús/Combos',
+          destino: sel.destino,
+          porcentaje_iva: prodBase?.porcentaje_iva ?? 10,
+          tipo_iva: prodBase?.tipo_iva ?? 10,
+          cantidad: 1
+        });
+      }
+    });
+
+    setCarritoActual((prev) => [...prev, ...itemsNuevos]);
+    setModalMenu(null);
   };
 
   const confirmarCombo = (seleccionesFinales: Record<number, OpcionCombo>) => {
@@ -2331,7 +2693,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       setCarritoActual([]);
       setEnviarBarraAKds(true);
       await cargarMesasAbiertas();
-      mostrarAlerta(`¡Comanda enviada a Cocina/Barra correctamente!`, 'exito');
+      mostrarAlerta('Comanda enviada a pantallas. Mesa en estado PRETICKET (puedes seguir editando antes de cobrar).', 'exito');
     } catch (err: any) {
       const itemsNormalizadosOffline: ItemPedido[] = carritoActual.map((i) => ({
         producto_id: i.id,
@@ -3174,9 +3536,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }
   };
 
-  const imprimirPreTicketCuenta = async () => {
-    if (desgloseMesaSeleccionada.totalFinal === 0 || imprimiendoPreTicket) {
-      if (desgloseMesaSeleccionada.totalFinal === 0) {
+  const imprimirPreTicketCuenta = async (mesaOverride?: string, itemsOverride?: ItemPedido[]) => {
+    const mesaObjetivo = mesaOverride || getNombreMesa(mesaSeleccionada);
+    const desgloseObjetivo =
+      mesaOverride && itemsOverride
+        ? calcularDesgloseMesa(mesaOverride, itemsOverride)
+        : desgloseMesaSeleccionada;
+
+    if (desgloseObjetivo.totalFinal === 0 || imprimiendoPreTicket) {
+      if (desgloseObjetivo.totalFinal === 0) {
         mostrarAlerta('La mesa está vacía, no hay cuenta para imprimir.', 'aviso');
       }
       return;
@@ -3190,24 +3558,24 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       imprimirDocumentoFiscalHTML(
         {
           serie: 'PROFORMA',
-          tipo_documento: 'PRE-TICKET / CUENTA MESA (PENDIENTE DE COBRO)',
-          numero_completo: `CUENTA-MESA-${mesaSeleccionada}`,
+          tipo_documento: 'PRE-TICKET / CUENTA MESA (NO VÁLIDO COMO TICKET DEFINITIVO)',
+          numero_completo: `PRETICKET-${mesaObjetivo.replace(/\s+/g, '-')}`,
           fecha_expedicion: new Date().toISOString(),
-          mesa: getNombreMesa(mesaSeleccionada),
+          mesa: mesaObjetivo,
           vendedor_nombre: camareroActivo?.nombre || 'Camarero',
           metodo_pago: 'PENDIENTE',
-          subtotal_bruto: desgloseMesaSeleccionada.subtotalBruto,
-          descuento_general_porcentaje: desgloseMesaSeleccionada.dtoGeneralPorc,
-          descuento_total_importe: desgloseMesaSeleccionada.descuentoTotalImporte,
-          base_imponible_10: desgloseMesaSeleccionada.base_imponible_10,
-          iva_10: desgloseMesaSeleccionada.iva_10,
-          base_imponible_21: desgloseMesaSeleccionada.base_imponible_21,
-          iva_21: desgloseMesaSeleccionada.iva_21,
-          base_imponible: desgloseMesaSeleccionada.baseImponibleTotal,
-          cuota_iva: desgloseMesaSeleccionada.cuotaIvaTotal,
+          subtotal_bruto: desgloseObjetivo.subtotalBruto,
+          descuento_general_porcentaje: desgloseObjetivo.dtoGeneralPorc,
+          descuento_total_importe: desgloseObjetivo.descuentoTotalImporte,
+          base_imponible_10: desgloseObjetivo.base_imponible_10,
+          iva_10: desgloseObjetivo.iva_10,
+          base_imponible_21: desgloseObjetivo.base_imponible_21,
+          iva_21: desgloseObjetivo.iva_21,
+          base_imponible: desgloseObjetivo.baseImponibleTotal,
+          cuota_iva: desgloseObjetivo.cuotaIvaTotal,
           tipo_iva_aplicado: ivaPorc,
-          total_final: desgloseMesaSeleccionada.totalFinal,
-          lineas: desgloseMesaSeleccionada.lineasCalculadas,
+          total_final: desgloseObjetivo.totalFinal,
+          lineas: desgloseObjetivo.lineasCalculadas,
           hash_actual: 'PENDIENTE_DE_COBRO_DEFINITIVO'
         },
         cfg,
@@ -4098,36 +4466,116 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       )}
 
       {/* MODAL TRASPASO DE MESA */}
-      {modalTraspaso && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-          <form onSubmit={confirmarTraspasoMesa} className="w-full max-w-md bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div className="flex items-center gap-2 text-amber-400">
-                <ArrowRightLeft className="h-5 w-5" />
-                <h3 className="font-black text-white text-base">Traspasar Pedido</h3>
+      {modalTraspaso && (() => {
+        const mesaDestinoObj = mesasAbiertas.find((ma) => mesaCoincide(ma.mesa, modalTraspaso.destino) && ma.total_ticket > 0);
+        const desgloseDestino = mesaDestinoObj ? calcularDesgloseMesa(mesaDestinoObj.mesa, mesaDestinoObj.items) : null;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+            <form onSubmit={confirmarTraspasoMesa} className="w-full max-w-lg bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <div className="flex items-center gap-2 text-amber-400">
+                  <ArrowRightLeft className="h-5 w-5" />
+                  <div>
+                    <h3 className="font-black text-white text-base">Mover Ticket / Mesa</h3>
+                    <p className="text-[11px] text-slate-400">Origen: <strong className="text-amber-300">{modalTraspaso.origen}</strong></p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setModalTraspaso(null)} className="text-slate-400 hover:text-white cursor-pointer"><X className="h-5 w-5" /></button>
               </div>
-              <button type="button" onClick={() => setModalTraspaso(null)} className="text-slate-400 hover:text-white cursor-pointer"><X className="h-5 w-5" /></button>
-            </div>
-            <div className="space-y-2">
-              <p className="text-xs text-slate-300">Mover cuenta desde <strong>{modalTraspaso.origen}</strong> a:</p>
-              <select
-                value={modalTraspaso.destino}
-                onChange={(e) => setModalTraspaso({ ...modalTraspaso, destino: e.target.value })}
-                className="w-full bg-black/60 border border-amber-500/50 rounded-xl px-4 py-3 text-sm font-black text-amber-400 outline-none cursor-pointer"
-              >
-                <option value="BARRA">Servicio en Barra</option>
-                {Array.from({ length: 20 }, (_, i) => String(i + 1)).map((m) => (
-                  getNombreMesa(m) !== modalTraspaso.origen && <option key={m} value={m}>Mesa {m}</option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <button type="button" onClick={() => setModalTraspaso(null)} className="py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer">Cancelar</button>
-              <button type="submit" disabled={modalTraspaso.procesando} className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase cursor-pointer disabled:opacity-50">{modalTraspaso.procesando ? 'Traspasando...' : 'Confirmar Traspaso'}</button>
-            </div>
-          </form>
-        </div>
-      )}
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-300 block">Selecciona la mesa de destino:</label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+                  {listaBotonesMesas
+                    .filter((btn) => !mesaCoincide(btn.val, modalTraspaso.origen))
+                    .map((btn) => {
+                      const ocupadaObj = mesasAbiertas.find((ma) => mesaCoincide(ma.mesa, btn.val) && ma.total_ticket > 0);
+                      const importeOcupada = ocupadaObj ? calcularDesgloseMesa(ocupadaObj.mesa, ocupadaObj.items).totalFinal : 0;
+                      const seleccionada = mesaCoincide(modalTraspaso.destino, btn.val);
+                      return (
+                        <button
+                          key={btn.val}
+                          type="button"
+                          onClick={() => setModalTraspaso({ ...modalTraspaso, destino: btn.val })}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                            seleccionada
+                              ? 'bg-amber-500/20 border-amber-400 text-white ring-2 ring-amber-400/50'
+                              : ocupadaObj
+                              ? 'bg-amber-950/20 border-amber-500/30 text-amber-200 hover:border-amber-400/60'
+                              : 'bg-black/50 border-white/10 text-slate-300 hover:border-emerald-400/50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-black text-xs truncate">{btn.nombreMesaDB}</span>
+                            <span
+                              className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
+                                ocupadaObj
+                                  ? 'bg-amber-500/25 text-amber-300'
+                                  : 'bg-emerald-500/20 text-emerald-300'
+                              }`}
+                            >
+                              {ocupadaObj ? 'Ocupada' : 'Libre'}
+                            </span>
+                          </div>
+                          {ocupadaObj && (
+                            <span className="text-[10px] font-mono text-amber-400 font-bold">
+                              {importeOcupada.toFixed(2)} € · {ocupadaObj.items.reduce((a, i) => a + i.cantidad, 0)} uds
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+
+              {mesaDestinoObj && desgloseDestino && (
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 space-y-2.5">
+                  <p className="text-xs text-amber-200 font-semibold">
+                    ⚠️ <strong>{getNombreMesa(modalTraspaso.destino)}</strong> está ocupada ({desgloseDestino.totalFinal.toFixed(2)} €). Elige cómo proceder sin perder líneas ni comandas:
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setModalTraspaso({ ...modalTraspaso, modoSiOcupada: 'fusionar' })}
+                      className={`py-2 px-3 rounded-xl border text-xs font-black transition-all cursor-pointer ${
+                        modalTraspaso.modoSiOcupada === 'fusionar'
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-black/40 text-slate-300 border-white/10 hover:border-white/30'
+                      }`}
+                    >
+                      Fusionar / Añadir
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalTraspaso({ ...modalTraspaso, modoSiOcupada: 'intercambiar' })}
+                      className={`py-2 px-3 rounded-xl border text-xs font-black transition-all cursor-pointer ${
+                        modalTraspaso.modoSiOcupada === 'intercambiar'
+                          ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                          : 'bg-black/40 text-slate-300 border-white/10 hover:border-white/30'
+                      }`}
+                    >
+                      Intercambiar mesas
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button type="button" onClick={() => setModalTraspaso(null)} className="py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer">Cancelar</button>
+                <button type="submit" disabled={modalTraspaso.procesando} className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase cursor-pointer disabled:opacity-50">
+                  {modalTraspaso.procesando
+                    ? 'Moviendo...'
+                    : mesaDestinoObj
+                    ? modalTraspaso.modoSiOcupada === 'intercambiar'
+                      ? 'Confirmar Intercambio'
+                      : 'Fusionar Ticket'
+                    : 'Confirmar Movimiento'}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
 
       {/* MODAL COBRO UNIFICADO MESA */}
       {modalCobroMesa && (
@@ -4606,6 +5054,135 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         </div>
       )}
 
+      {modalMenu && (() => {
+        const pasosMenu = obtenerPasosMenu(modalMenu.tipo);
+        const precioFinalMenu = obtenerPrecioMenu(modalMenu.tipo);
+        const todosSeleccionados = pasosMenu.every((_, idx) => Boolean(modalMenu.selecciones[idx]));
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4 print:hidden">
+            <div className="w-full max-w-lg bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[90vh] overflow-y-auto space-y-5">
+              <div className="flex justify-between items-center border-b border-white/10 pb-3">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-amber-400">Menú Semanal</span>
+                  <h3 className="text-xl font-black text-white">Configurar Menú</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalMenu(null)}
+                  className="text-slate-400 hover:text-white bg-white/5 p-1.5 rounded-lg cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-black uppercase text-slate-400 block">1. Tipo de Menú</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(['Menú del Día', 'Medio Menú'] as const).map((tipoMenuOp) => {
+                    const precioOp = obtenerPrecioMenu(tipoMenuOp);
+                    const activo = modalMenu.tipo === tipoMenuOp;
+                    return (
+                      <button
+                        key={tipoMenuOp}
+                        type="button"
+                        onClick={() =>
+                          setModalMenu((prev) =>
+                            prev ? { ...prev, tipo: tipoMenuOp, selecciones: {} } : null
+                          )
+                        }
+                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          activo
+                            ? 'bg-amber-500/20 border-amber-400 text-white shadow-md'
+                            : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30'
+                        }`}
+                      >
+                        <span className="font-black text-sm">{tipoMenuOp}</span>
+                        <span className="font-mono text-xs font-bold text-amber-400 shrink-0">
+                          {precioOp.toFixed(2)} €
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {pasosMenu.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200">
+                  No hay platos configurados para hoy en el menú semanal. Configura el menú semanal para ver los platos aquí.
+                </div>
+              ) : (
+                pasosMenu.map((paso, pasoIdx) => (
+                  <div key={`${modalMenu.tipo}_${pasoIdx}`} className="space-y-2">
+                    <label className="text-xs font-black uppercase text-slate-400 block">
+                      {pasoIdx + 2}. {paso.titulo}
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {paso.opciones.map((opcion, opIdx) => {
+                        const activo = modalMenu.selecciones[pasoIdx]?.nombre === opcion.nombre;
+                        return (
+                          <button
+                            key={opIdx}
+                            type="button"
+                            onClick={() =>
+                              setModalMenu((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      selecciones: { ...prev.selecciones, [pasoIdx]: opcion }
+                                    }
+                                  : null
+                              )
+                            }
+                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                              activo
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-200 font-black'
+                                : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30 font-semibold'
+                            }`}
+                          >
+                            <span className="text-xs">{opcion.nombre}</span>
+                            {activo && <Check className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold uppercase text-slate-400 block">
+                  Nota adicional (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={modalMenu.nota}
+                  onChange={(e) => setModalMenu((prev) => (prev ? { ...prev, nota: e.target.value } : null))}
+                  placeholder="Ej: Sin sal, muy hecho, postre para llevar..."
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2.5 text-xs text-white focus:border-amber-400 outline-none"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] uppercase text-slate-400 block font-bold">Precio Final</span>
+                  <span className="text-2xl font-black font-mono text-amber-400">
+                    {precioFinalMenu.toFixed(2)} €
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={pasosMenu.length > 0 && !todosSeleccionados}
+                  onClick={confirmarMenu}
+                  className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Añadir a Comanda
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {comboActivo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4 print:hidden">
           <div className="w-full max-w-md bg-[#0d0f17] border border-amber-500/30 rounded-3xl p-6 shadow-2xl animate-slide-up">
@@ -4912,7 +5489,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={imprimirPreTicketCuenta}
+                    onClick={() => imprimirPreTicketCuenta()}
                     disabled={imprimiendoPreTicket || (cuentaMesaActual.length === 0 && carritoActual.length === 0)}
                     className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs shadow-lg transition-all cursor-pointer disabled:opacity-50"
                   >
@@ -5428,8 +6005,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
               })()}
 
               <div className="space-y-2 mt-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-400">Artículos pedidos (Sin cobrar):</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-400">Artículos en Preticket:</span>
+                    {cuentaMesaActual.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[9px] font-black uppercase">
+                        Preticket · Sin cobrar
+                      </span>
+                    )}
+                  </div>
                   {cuentaMesaActual.length > 0 && (
                     <button
                       type="button"
@@ -5475,26 +6059,59 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                               </span>
                             )}
                           </div>
-                          {!item.nombre.includes('├─') && item.precio > 0 && (
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-slate-300">{importeNeto.toFixed(2)} €</span>
-                              <button
-                                type="button"
-                                title="Aplicar descuento a este artículo (Requiere Admin)"
-                                onClick={() =>
-                                  setModalAuthDescuento({
-                                    abierto: true,
-                                    tipo: 'linea',
-                                    mesaKey: getNombreMesa(mesaSeleccionada),
-                                    itemNombre: item.nombre,
-                                    porcentajePropuesto: String(dto || 10),
-                                    pinAdmin: ''
-                                  })
-                                }
-                                className="p-1 rounded-lg bg-white/5 hover:bg-amber-500 hover:text-slate-950 text-slate-400 cursor-pointer"
-                              >
-                                <Percent className="h-3 w-3" />
-                              </button>
+                          {!item.nombre.includes('├─') && (
+                            <div className="flex items-center gap-1.5">
+                              {item.precio > 0 && (
+                                <span className="font-mono text-slate-300 mr-1">{importeNeto.toFixed(2)} €</span>
+                              )}
+                              <div className="flex items-center gap-0.5 bg-white/5 px-1 py-0.5 rounded-lg">
+                                <button
+                                  type="button"
+                                  disabled={modificandoPreTicket !== null}
+                                  onClick={() => modificarItemPreTicketMesa(getNombreMesa(mesaSeleccionada), item.nombre, 'restar')}
+                                  className="text-slate-400 hover:text-white cursor-pointer px-1 py-0.5 bg-black/40 rounded disabled:opacity-40"
+                                  title="Restar 1 unidad del preticket"
+                                >
+                                  <Minus className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={modificandoPreTicket !== null}
+                                  onClick={() => modificarItemPreTicketMesa(getNombreMesa(mesaSeleccionada), item.nombre, 'sumar')}
+                                  className="text-slate-400 hover:text-white cursor-pointer px-1 py-0.5 bg-black/40 rounded disabled:opacity-40"
+                                  title="Añadir 1 unidad al preticket"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={modificandoPreTicket !== null}
+                                  onClick={() => modificarItemPreTicketMesa(getNombreMesa(mesaSeleccionada), item.nombre, 'eliminar')}
+                                  className="text-rose-400 hover:text-rose-300 cursor-pointer px-1 py-0.5 bg-black/40 rounded disabled:opacity-40"
+                                  title="Eliminar línea del preticket"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                              {item.precio > 0 && (
+                                <button
+                                  type="button"
+                                  title="Aplicar descuento a este artículo (Requiere Admin)"
+                                  onClick={() =>
+                                    setModalAuthDescuento({
+                                      abierto: true,
+                                      tipo: 'linea',
+                                      mesaKey: getNombreMesa(mesaSeleccionada),
+                                      itemNombre: item.nombre,
+                                      porcentajePropuesto: String(dto || 10),
+                                      pinAdmin: ''
+                                    })
+                                  }
+                                  className="p-1 rounded-lg bg-white/5 hover:bg-amber-500 hover:text-slate-950 text-slate-400 cursor-pointer"
+                                >
+                                  <Percent className="h-3 w-3" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -5785,14 +6402,29 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 return (
                   <div key={m.id} className="p-5 rounded-3xl bg-[#0d0f17] border border-white/10 space-y-4 shadow-xl">
                     <div className="flex justify-between items-center border-b border-white/10 pb-2">
-                      <span className="font-black text-sm px-3 py-1 rounded-xl bg-amber-500 text-slate-950 uppercase">
-                        {m.mesa}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-black text-sm px-3 py-1 rounded-xl bg-amber-500 text-slate-950 uppercase">
+                          {m.mesa}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[9px] font-black uppercase">
+                          Preticket
+                        </span>
+                      </div>
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          disabled={imprimiendoPreTicket}
+                          onClick={() => imprimirPreTicketCuenta(m.mesa, m.items)}
+                          className="px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold flex items-center gap-1 cursor-pointer hover:bg-cyan-500 hover:text-slate-950 transition-colors disabled:opacity-50"
+                          title="Imprimir Preticket (no válido como ticket definitivo)"
+                        >
+                          <Printer className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
                           disabled={cobrandoMesa !== null}
-                          onClick={() => setModalTraspaso({ origen: m.mesa, destino: '1', procesando: false })}
+                          onClick={() => abrirModalTraspaso(m.mesa)}
+                          title="Mover ticket a otra mesa"
                           className="px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-bold flex items-center gap-1 cursor-pointer hover:bg-sky-500 hover:text-slate-950 transition-colors disabled:opacity-50"
                         >
                           <ArrowRightLeft className="h-3 w-3" />
@@ -5938,7 +6570,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-3 border-t border-white/10">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-3 border-t border-white/10">
                       <button
                         type="button"
                         disabled={cobrandoMesa !== null}
@@ -5952,7 +6584,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                             modoFacturaInicial: false
                           });
                         }}
-                        className="sm:col-span-2 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-emerald-500 to-amber-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-black text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer shadow-lg active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="col-span-2 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-emerald-500 to-amber-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-black text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer shadow-lg active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <CreditCard className="h-4 w-4" />
                         <span>{estaCobrandoEstaMesa ? 'Cobrando...' : `Cobrar Mesa (${desglose.totalFinal.toFixed(2)} €)`}</span>
@@ -5982,6 +6614,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                         className="py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Split className="h-4 w-4" /> Dividir
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cobrandoMesa !== null}
+                        onClick={() => abrirModalTraspaso(m.mesa)}
+                        className="py-3 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-black text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Mover ticket a otra mesa (libre u ocupada)"
+                      >
+                        <ArrowRightLeft className="h-4 w-4" /> Mover
                       </button>
                     </div>
                   </div>

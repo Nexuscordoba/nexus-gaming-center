@@ -366,7 +366,7 @@ export default function BarraView({
           total: totalComandaActual,
           camarero_nombre: camareroNombre
         });
-        onAlerta?.(`¡Ticket de Barra ${nuevo.numero_ticket} abierto correctamente!`, 'exito');
+        onAlerta?.(`¡Preticket de Barra ${nuevo.numero_ticket} abierto! Puedes seguir modificándolo antes de cobrar.`, 'exito');
       }
 
       // Solo si tuvo éxito en Supabase limpiamos el formulario y refrescamos
@@ -474,7 +474,7 @@ export default function BarraView({
       imprimirComandaTicketBarra(t, configFiscal, camareroNombre, () => {
         setImprimiendoId(null);
       });
-      onAlerta?.(`Enviando comanda ${t.numero_ticket} a la impresora...`, 'exito');
+      onAlerta?.(`Imprimiendo PRETICKET ${t.numero_ticket} (no válido como ticket definitivo)...`, 'exito');
     } catch (err) {
       console.error(err);
       setImprimiendoId(null);
@@ -798,6 +798,9 @@ export default function BarraView({
                             <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 font-black text-xs border border-amber-500/30">
                               {t.numero_ticket}
                             </span>
+                            <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[9px] font-black uppercase">
+                              Preticket
+                            </span>
                             <span className="font-bold text-white text-xs truncate max-w-[150px]">
                               {t.cliente_alias || 'Cliente Barra'}
                             </span>
@@ -840,7 +843,7 @@ export default function BarraView({
                           className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold transition-all cursor-pointer"
                         >
                           <Printer className="h-3.5 w-3.5" />
-                          <span>{imprimiendoId === t.id ? 'Imprimiendo...' : '🖨️ Ticket'}</span>
+                          <span>{imprimiendoId === t.id ? 'Imprimiendo...' : '🖨️ Pre-Ticket'}</span>
                         </button>
 
                         <button
@@ -859,7 +862,7 @@ export default function BarraView({
                           onClick={() => editarTicket(t)}
                           className="hover:text-amber-400 flex items-center gap-1 cursor-pointer"
                         >
-                          <Edit className="h-3 w-3" /> Añadir más artículos
+                          <Edit className="h-3 w-3" /> Editar / Modificar
                         </button>
                         <button
                           type="button"

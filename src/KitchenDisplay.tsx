@@ -225,8 +225,6 @@ export default function KitchenDisplay() {
         catItem.includes('ración') ||
         catItem.includes('plato') ||
         catItem.includes('pizza') ||
-        catItem.includes('tostada') ||
-        catItem.includes('desayuno') ||
         catItem.includes('menu') ||
         catItem.includes('menú') ||
         catItem.includes('guiso'))

@@ -279,6 +279,7 @@ function obtenerTituloLegalDocumento(factura: any): {
   const esPreTicket =
     factura.serie === 'PROFORMA' ||
     String(factura.tipo_documento || '').toUpperCase().includes('PRE-TICKET') ||
+    String(factura.tipo_documento || '').toUpperCase().includes('PRETICKET') ||
     String(factura.tipo_documento || '').toUpperCase().includes('CUENTA MESA');
 
   const tipoDocUpper = String(factura.tipo_documento || '').trim().toUpperCase();

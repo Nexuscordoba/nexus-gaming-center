@@ -720,8 +720,6 @@ export default function TableOrder() {
           cat.includes('ración') ||
           cat.includes('plato') ||
           cat.includes('pizza') ||
-          cat.includes('tostada') ||
-          cat.includes('desayuno') ||
           cat.includes('menu') ||
           cat.includes('menú'))
       ) {
