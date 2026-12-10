@@ -132,11 +132,10 @@ const TOSTADA_TIPOS = [
   'Mantequilla',
   'Mantequilla y mermelada',
   'Paté',
-  'Jamón serrano',
   'Bacon con queso'
 ] as const;
 
-const TOSTADA_EXTRAS = ['Mermelada', 'Miel', 'Mantequilla', 'Paté'] as const;
+const TOSTADA_EXTRAS = ['Mermelada', 'Miel', 'Mantequilla', 'Paté', 'Jamón'] as const;
 const EXTRA_TOSTADA_PRECIO = 0.3;
 
 interface PreciosTostadaMap {
@@ -5031,25 +5030,46 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
               />
             </div>
 
-            <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
-              <div>
-                <span className="text-[10px] uppercase text-slate-400 block font-bold">Precio Final</span>
-                <span className="text-2xl font-black font-mono text-amber-400">
-                  {redondearMoneda(
-                    calcularPrecioBaseTostada(modalTostada.tamano, modalTostada.tipo, preciosTostadaCarta) +
-                      modalTostada.extras.length * EXTRA_TOSTADA_PRECIO
-                  ).toFixed(2)}{' '}
-                  €
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={confirmarTostada}
-                className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all"
-              >
-                Añadir a Comanda
-              </button>
-            </div>
+            {(() => {
+              const precioBaseTostada = calcularPrecioBaseTostada(
+                modalTostada.tamano,
+                modalTostada.tipo,
+                preciosTostadaCarta
+              );
+              const importeExtrasTostada = redondearMoneda(modalTostada.extras.length * EXTRA_TOSTADA_PRECIO);
+              const precioFinalTostada = redondearMoneda(precioBaseTostada + importeExtrasTostada);
+              const resumenTostada = `Tostada ${modalTostada.tamano} · ${modalTostada.tipo}${
+                modalTostada.extras.length > 0 ? ` (+ ${modalTostada.extras.join(', ')})` : ''
+              }`;
+
+              return (
+                <div className="pt-3 border-t border-white/10 space-y-2.5">
+                  <div className="rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-xs text-slate-200 flex items-center justify-between gap-2">
+                    <span className="font-semibold truncate">{resumenTostada}</span>
+                    {modalTostada.extras.length > 0 && (
+                      <span className="font-mono text-[11px] text-emerald-400 shrink-0">
+                        {precioBaseTostada.toFixed(2)} + {importeExtrasTostada.toFixed(2)} €
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400 block font-bold">Precio Final</span>
+                      <span className="text-2xl font-black font-mono text-amber-400">
+                        {precioFinalTostada.toFixed(2)} €
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={confirmarTostada}
+                      className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all"
+                    >
+                      Añadir a Comanda
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
