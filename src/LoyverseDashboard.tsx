@@ -1505,6 +1505,28 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setModalEmpleadoOpen(true);
   };
 
+  const parsearFranjaHoraria = (
+    franja: string
+  ): { horaInicio: string; horaFin: string; normalizada: string } | null => {
+    const matches = franja.match(/\b(\d{1,2}):(\d{2})\b/g);
+    if (!matches || matches.length < 2) return null;
+    const normalizarHora = (h: string): string | null => {
+      const [hhStr, mmStr] = h.split(':');
+      const hh = Number(hhStr);
+      const mm = Number(mmStr);
+      if (Number.isNaN(hh) || Number.isNaN(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    };
+    const inicio = normalizarHora(matches[0]);
+    const fin = normalizarHora(matches[1]);
+    if (!inicio || !fin) return null;
+    return {
+      horaInicio: `${inicio}:00`,
+      horaFin: `${fin}:00`,
+      normalizada: `${inicio} - ${fin}`
+    };
+  };
+
   const iniciarEdicionEmpleado = (emp: any) => {
     setEditandoEmpleado(emp);
     setEmpNombre(emp.nombre || '');
@@ -1516,9 +1538,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setEmpPin(emp.pin_acceso || '');
     const rolNormalizado = String(emp.rol || '').trim().toLowerCase();
     setEmpRol(rolNormalizado === 'admin' ? 'admin' : 'empleado');
-    setEmpHorarioAsignado(emp.horario_asignado || '08:00 - 16:00');
-    setEmpDiasTrabajo(emp.dias_trabajo || 'Lunes a Viernes');
-    setEmpHorasSemanales(emp.horas_semanales || 40);
+    const turnoPrincipal = turnosSemanales.find((t) => t.empleado_id === emp.id && t.activo !== false);
+    const horarioDesdeTurno = turnoPrincipal
+      ? `${String(turnoPrincipal.hora_inicio).slice(0, 5)} - ${String(turnoPrincipal.hora_fin).slice(0, 5)}`
+      : null;
+    setEmpHorarioAsignado(emp.horario_asignado || horarioDesdeTurno || '08:00 - 16:00');
+    setEmpDiasTrabajo(emp.dias_trabajo || turnoPrincipal?.dia_semana || 'Lunes a Viernes');
+    setEmpHorasSemanales(Number(emp.horas_semanales) || 40);
     setEmpToleranciaMinutos(Number(emp.tolerancia_minutos ?? 5));
     setSubtabEmpleados('plantilla');
     setModalEmpleadoOpen(true);
@@ -1592,40 +1618,93 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         notificar(`Empleado ${empNombre} registrado correctamente.`, 'ok');
       }
 
-      // Intentar guardar campos extendidos si la migración ya se ejecutó (no bloqueante)
+      // Guardar campos extendidos (contacto, horario previsto, horas semanales, tolerancia)
       if (empleadoIdGuardado) {
-        const payloadExtendido: any = {};
-        if (empTelefono.trim()) payloadExtendido.telefono = empTelefono.trim();
-        if (empEmail.trim()) payloadExtendido.email = empEmail.trim().toLowerCase();
-        if (empFechaAlta) payloadExtendido.fecha_alta = empFechaAlta;
-        if (empHorarioAsignado.trim()) payloadExtendido.horario_asignado = empHorarioAsignado.trim();
-        if (empDiasTrabajo.trim()) payloadExtendido.dias_trabajo = empDiasTrabajo.trim();
-        if (empHorasSemanales) payloadExtendido.horas_semanales = Number(empHorasSemanales);
-        payloadExtendido.tolerancia_minutos = Math.max(0, Number(empToleranciaMinutos ?? 5));
+        const horarioLimpio = empHorarioAsignado.trim();
+        const diasLimpios = empDiasTrabajo.trim();
+        const franjaParseada = parsearFranjaHoraria(horarioLimpio);
 
-        if (Object.keys(payloadExtendido).length > 0) {
-          await supabase.from('empleados').update(payloadExtendido).eq('id', empleadoIdGuardado).then(() => {});
+        const payloadExtendido: Record<string, any> = {
+          telefono: empTelefono.trim() || null,
+          email: empEmail.trim() ? empEmail.trim().toLowerCase() : null,
+          fecha_alta: empFechaAlta || null,
+          horario_asignado: franjaParseada ? franjaParseada.normalizada : horarioLimpio || null,
+          dias_trabajo: diasLimpios || null,
+          horas_semanales: empHorasSemanales ? Number(empHorasSemanales) : null,
+          tolerancia_minutos: Math.max(0, Number(empToleranciaMinutos ?? 5))
+        };
+
+        let { data: extRows, error: extError } = await supabase
+          .from('empleados')
+          .update(payloadExtendido)
+          .eq('id', empleadoIdGuardado)
+          .select();
+
+        // Fallback si alguna columna opcional (ej. tolerancia_minutos) no existe en la BD
+        if (extError && /column/i.test(extError.message || '')) {
+          const { tolerancia_minutos: _omit, ...payloadSinTolerancia } = payloadExtendido;
+          const retry = await supabase
+            .from('empleados')
+            .update(payloadSinTolerancia)
+            .eq('id', empleadoIdGuardado)
+            .select();
+          extRows = retry.data;
+          extError = retry.error;
         }
 
-        // Sincronizar horario inicial en turnos_semanales si el empleado aún no tiene turnos creados
-        const tieneTurnos = turnosSemanales.some((t) => t.empleado_id === empleadoIdGuardado);
-        if (!tieneTurnos && empHorarioAsignado.includes('-')) {
-          const [inicioRaw, finRaw] = empHorarioAsignado.split('-').map((s) => s.trim());
-          const horaInicio = /^\d{2}:\d{2}$/.test(inicioRaw) ? `${inicioRaw}:00` : '08:00:00';
-          const horaFin = /^\d{2}:\d{2}$/.test(finRaw) ? `${finRaw}:00` : '16:00:00';
-          await supabase
-            .from('turnos_semanales')
-            .insert([
+        if (extError) {
+          throw new Error('No se pudieron guardar los datos de horario y contacto: ' + extError.message);
+        }
+
+        if (extRows && extRows.length > 0) {
+          setEmpleados((prev) =>
+            prev.map((emp) => (emp.id === empleadoIdGuardado ? { ...emp, ...extRows![0] } : emp))
+          );
+        }
+
+        // Sincronizar la franja horaria y días previstos con turnos_semanales
+        if (franjaParseada) {
+          const turnosDelEmpleado = turnosSemanales.filter((t) => t.empleado_id === empleadoIdGuardado);
+          const diaTurno = diasLimpios || 'Lunes a Viernes';
+
+          if (turnosDelEmpleado.length === 0) {
+            const { error: turnoError } = await supabase.from('turnos_semanales').insert([
               {
                 empleado_id: empleadoIdGuardado,
-                dia_semana: empDiasTrabajo.trim() || 'Lunes a Viernes',
-                hora_inicio: horaInicio,
-                hora_fin: horaFin,
-                puesto: empRol,
+                dia_semana: diaTurno,
+                hora_inicio: franjaParseada.horaInicio,
+                hora_fin: franjaParseada.horaFin,
+                puesto: empRol === 'admin' ? 'admin' : 'empleado',
                 activo: true
               }
-            ])
-            .then(() => {});
+            ]);
+            if (turnoError) {
+              console.error('Error al crear turno en turnos_semanales:', turnoError);
+            }
+          } else {
+            const turnosActivosEmp = turnosDelEmpleado.filter((t) => t.activo !== false);
+            const diasPrevios = (editandoEmpleado?.dias_trabajo || diaTurno).trim().toLowerCase();
+            const turnoObjetivo =
+              turnosDelEmpleado.length === 1
+                ? turnosDelEmpleado[0]
+                : turnosActivosEmp.find((t) => String(t.dia_semana || '').trim().toLowerCase() === diasPrevios) ||
+                  (turnosActivosEmp.length === 1 ? turnosActivosEmp[0] : null);
+
+            if (turnoObjetivo) {
+              const { error: turnoUpdateError } = await supabase
+                .from('turnos_semanales')
+                .update({
+                  dia_semana: diaTurno,
+                  hora_inicio: franjaParseada.horaInicio,
+                  hora_fin: franjaParseada.horaFin,
+                  activo: true
+                })
+                .eq('id', turnoObjetivo.id);
+              if (turnoUpdateError) {
+                console.error('Error al actualizar turno en turnos_semanales:', turnoUpdateError);
+              }
+            }
+          }
         }
       }
 
