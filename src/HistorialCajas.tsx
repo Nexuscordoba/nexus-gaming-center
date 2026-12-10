@@ -18,6 +18,9 @@ export interface RegistroCajaDiaria {
 
 interface HistorialCajasProps {
   refreshTrigger?: any;
+  fechaInicio?: string;
+  fechaFin?: string;
+  etiquetaPeriodo?: string;
 }
 
 export const formatearFechaCaja = (registro: RegistroCajaDiaria): string => {
@@ -51,18 +54,35 @@ export const formatearEuros = (valor: number | string | null | undefined): strin
   return `${(isNaN(num) ? 0 : num).toFixed(2)} €`;
 };
 
-export default function HistorialCajas({ refreshTrigger }: HistorialCajasProps) {
+export default function HistorialCajas({
+  refreshTrigger,
+  fechaInicio,
+  fechaFin,
+  etiquetaPeriodo
+}: HistorialCajasProps) {
   const [historialCajas, setHistorialCajas] = useState<RegistroCajaDiaria[]>([]);
   const [cargando, setCargando] = useState<boolean>(false);
   const [paginaActual, setPaginaActual] = useState<number>(1);
+  const [verTodoHistorial, setVerTodoHistorial] = useState<boolean>(false);
   const filasPorPagina = 15;
+
+  const tienePeriodoActivo = Boolean(fechaInicio && fechaFin);
+  const filtrandoPorPeriodo = tienePeriodoActivo && !verTodoHistorial;
 
   const obtenerHistorialCajas = async () => {
     setCargando(true);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('caja_diaria')
-        .select('*')
+        .select('*');
+
+      if (filtrandoPorPeriodo && fechaInicio && fechaFin) {
+        query = query.gte('fecha', fechaInicio).lte('fecha', fechaFin);
+      } else {
+        query = query.limit(200);
+      }
+
+      const { data, error } = await query
         .order('fecha', { ascending: false })
         .order('id', { ascending: false });
 
@@ -78,6 +98,7 @@ export default function HistorialCajas({ refreshTrigger }: HistorialCajasProps) 
   };
 
   useEffect(() => {
+    setPaginaActual(1);
     obtenerHistorialCajas();
 
     const channel = supabase
@@ -90,7 +111,7 @@ export default function HistorialCajas({ refreshTrigger }: HistorialCajasProps) 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [refreshTrigger]);
+  }, [refreshTrigger, fechaInicio, fechaFin, verTodoHistorial]);
 
   const totalPaginas = Math.max(1, Math.ceil(historialCajas.length / filasPorPagina));
   const indiceInicio = (paginaActual - 1) * filasPorPagina;
@@ -129,24 +150,46 @@ export default function HistorialCajas({ refreshTrigger }: HistorialCajasProps) 
         <div className="flex items-center gap-2.5 text-cyan-400">
           <Wallet className="h-5 w-5" />
           <div>
-            <h3 className="font-black text-white text-sm uppercase tracking-wide">
-              Historial de Cierres y Turnos de Caja
+            <h3 className="font-black text-white text-sm uppercase tracking-wide flex flex-wrap items-center gap-2">
+              <span>Historial de Cierres y Turnos de Caja</span>
+              {filtrandoPorPeriodo && etiquetaPeriodo && (
+                <span className="px-2.5 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold normal-case">
+                  {etiquetaPeriodo}
+                </span>
+              )}
             </h3>
             <p className="text-[11px] text-slate-400">
-              Registro histórico ordenado por fecha e identificador de turno más reciente ({historialCajas.length} registros)
+              {filtrandoPorPeriodo
+                ? `Turnos y cierres del periodo seleccionado (${historialCajas.length} registros)`
+                : `Registro histórico ordenado por fecha e identificador de turno más reciente (${historialCajas.length} registros)`}
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={obtenerHistorialCajas}
-          disabled={cargando}
-          className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${cargando ? 'animate-spin text-cyan-400' : 'text-cyan-400'}`} />
-          <span>Actualizar</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {tienePeriodoActivo && (
+            <button
+              type="button"
+              onClick={() => setVerTodoHistorial((prev) => !prev)}
+              className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                filtrandoPorPeriodo
+                  ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/25'
+                  : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              {filtrandoPorPeriodo ? 'Ver todo el historial' : 'Filtrar por periodo'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={obtenerHistorialCajas}
+            disabled={cargando}
+            className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${cargando ? 'animate-spin text-cyan-400' : 'text-cyan-400'}`} />
+            <span>Actualizar</span>
+          </button>
+        </div>
       </div>
 
       {/* Contenedor con scroll vertical interno para no romper el diseño del backoffice */}

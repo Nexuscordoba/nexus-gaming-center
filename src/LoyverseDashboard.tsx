@@ -3,6 +3,14 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import JSZip from 'jszip';
 import { supabase } from './supabase';
 import HistorialCajas from './HistorialCajas';
+import {
+  FiltroFechaVentasBar,
+  type ModoFiltroFecha,
+  formatearFechaLocalYMD,
+  obtenerRangoSemanaLunesADomingo,
+  obtenerRangoMes,
+  obtenerEtiquetaPeriodoVentas
+} from './FiltroFechaVentasBar';
 import GuisosAdminPanel from './GuisosAdminPanel';
 import MesasReservasPanel from './MesasReservasPanel';
 import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
@@ -459,12 +467,121 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const alertaTimeoutRef = useRef<number | null>(null);
 
   const [ticketsHistorico, setTicketsHistorico] = useState<any[]>([]);
-  const [filtroFechaInicio, setFiltroFechaInicio] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [filtroFechaFin, setFiltroFechaFin] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [modoFiltroFecha, setModoFiltroFecha] = useState<ModoFiltroFecha>('dia');
+  const [fechaDiaFiltro, setFechaDiaFiltro] = useState<string>(() => formatearFechaLocalYMD(new Date()));
+  const [fechaSemanaRefFiltro, setFechaSemanaRefFiltro] = useState<string>(() => formatearFechaLocalYMD(new Date()));
+  const [mesFiltro, setMesFiltro] = useState<string>(() => formatearFechaLocalYMD(new Date()).slice(0, 7));
+  const [filtroFechaInicio, setFiltroFechaInicio] = useState<string>(() => formatearFechaLocalYMD(new Date()));
+  const [filtroFechaFin, setFiltroFechaFin] = useState<string>(() => formatearFechaLocalYMD(new Date()));
   const [busquedaTicket, setBusquedaTicket] = useState('');
   const [busquedaArticuloTicket, setBusquedaArticuloTicket] = useState('');
   const [filtroSerieTicket, setFiltroSerieTicket] = useState<'TODAS' | 'T' | 'R' | 'F'>('TODAS');
   const [cajaHoy, setCajaHoy] = useState<any | null>(null);
+
+  const aplicarFiltroDia = (ymd: string) => {
+    setModoFiltroFecha('dia');
+    setFechaDiaFiltro(ymd);
+    setFiltroFechaInicio(ymd);
+    setFiltroFechaFin(ymd);
+  };
+
+  const aplicarFiltroSemana = (ymdRef: string) => {
+    const rango = obtenerRangoSemanaLunesADomingo(ymdRef);
+    setModoFiltroFecha('semana');
+    setFechaSemanaRefFiltro(ymdRef);
+    setFiltroFechaInicio(rango.inicio);
+    setFiltroFechaFin(rango.fin);
+  };
+
+  const aplicarFiltroMes = (ym: string) => {
+    const rango = obtenerRangoMes(ym);
+    setModoFiltroFecha('mes');
+    setMesFiltro(ym);
+    setFiltroFechaInicio(rango.inicio);
+    setFiltroFechaFin(rango.fin);
+  };
+
+  const seleccionarModoFiltroFecha = (nuevoModo: ModoFiltroFecha) => {
+    if (nuevoModo === 'dia') {
+      aplicarFiltroDia(fechaDiaFiltro || formatearFechaLocalYMD(new Date()));
+    } else if (nuevoModo === 'semana') {
+      aplicarFiltroSemana(fechaSemanaRefFiltro || formatearFechaLocalYMD(new Date()));
+    } else if (nuevoModo === 'mes') {
+      aplicarFiltroMes(mesFiltro || formatearFechaLocalYMD(new Date()).slice(0, 7));
+    } else if (nuevoModo === 'rango') {
+      setModoFiltroFecha('rango');
+      if (!filtroFechaInicio || !filtroFechaFin) {
+        const hoy = formatearFechaLocalYMD(new Date());
+        setFiltroFechaInicio(hoy);
+        setFiltroFechaFin(hoy);
+      }
+    } else {
+      setModoFiltroFecha('todo');
+      setFiltroFechaInicio('');
+      setFiltroFechaFin('');
+    }
+  };
+
+  const restablecerFiltroFecha = () => {
+    const hoy = formatearFechaLocalYMD(new Date());
+    setFechaDiaFiltro(hoy);
+    setFechaSemanaRefFiltro(hoy);
+    setMesFiltro(hoy.slice(0, 7));
+    setModoFiltroFecha('dia');
+    setFiltroFechaInicio(hoy);
+    setFiltroFechaFin(hoy);
+    setBusquedaTicket('');
+    setBusquedaArticuloTicket('');
+    setFiltroSerieTicket('TODAS');
+  };
+
+  const etiquetaPeriodoVentas = useMemo(
+    () =>
+      obtenerEtiquetaPeriodoVentas(
+        modoFiltroFecha,
+        fechaDiaFiltro,
+        fechaSemanaRefFiltro,
+        mesFiltro,
+        filtroFechaInicio,
+        filtroFechaFin
+      ),
+    [modoFiltroFecha, fechaDiaFiltro, fechaSemanaRefFiltro, mesFiltro, filtroFechaInicio, filtroFechaFin]
+  );
+
+  const etiquetaFiltrosVentasActivos = useMemo(() => {
+    const partes = [etiquetaPeriodoVentas];
+    if (filtroSerieTicket !== 'TODAS') partes.push(`Serie ${filtroSerieTicket}`);
+    if (busquedaTicket.trim()) partes.push(`Ticket: "${busquedaTicket.trim()}"`);
+    if (busquedaArticuloTicket.trim()) partes.push(`Art: "${busquedaArticuloTicket.trim()}"`);
+    return partes.join(' · ');
+  }, [etiquetaPeriodoVentas, filtroSerieTicket, busquedaTicket, busquedaArticuloTicket]);
+
+  const filtroFechaBarProps = {
+    modo: modoFiltroFecha,
+    fechaDia: fechaDiaFiltro,
+    fechaSemanaRef: fechaSemanaRefFiltro,
+    mes: mesFiltro,
+    fechaInicio: filtroFechaInicio,
+    fechaFin: filtroFechaFin,
+    etiquetaPeriodo: etiquetaPeriodoVentas,
+    onSeleccionarModo: seleccionarModoFiltroFecha,
+    onCambiarDia: aplicarFiltroDia,
+    onCambiarSemanaRef: aplicarFiltroSemana,
+    onCambiarMes: aplicarFiltroMes,
+    onCambiarRangoInicio: (ymd: string) => {
+      setModoFiltroFecha('rango');
+      setFiltroFechaInicio(ymd);
+    },
+    onCambiarRangoFin: (ymd: string) => {
+      setModoFiltroFecha('rango');
+      setFiltroFechaFin(ymd);
+    },
+    onAtajoHoy: () => aplicarFiltroDia(formatearFechaLocalYMD(new Date())),
+    onAtajoEstaSemana: () => aplicarFiltroSemana(formatearFechaLocalYMD(new Date())),
+    onAtajoEsteMes: () => aplicarFiltroMes(formatearFechaLocalYMD(new Date()).slice(0, 7)),
+    onAtajoVerTodo: () => seleccionarModoFiltroFecha('todo'),
+    onLimpiar: restablecerFiltroFecha
+  };
 
   const [articulosMaestro, setArticulosMaestro] = useState<any[]>([]);
   const [categorias, setCategorias] = useState<string[]>([
@@ -2912,7 +3029,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   useEffect(() => {
     if (!adminVerificado) return;
     cargarTodoBackoffice();
-  }, [adminVerificado, filtroFechaInicio, filtroFechaFin]);
+  }, [adminVerificado, modoFiltroFecha, filtroFechaInicio, filtroFechaFin]);
 
   useEffect(() => {
     if (!adminVerificado) return;
@@ -2939,7 +3056,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [adminVerificado, filtroFechaInicio, filtroFechaFin, pageMovimientos]);
+  }, [adminVerificado, modoFiltroFecha, filtroFechaInicio, filtroFechaFin, pageMovimientos]);
 
   const verificarPinAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -3002,15 +3119,23 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
   const cargarTicketsYVentas = async () => {
     try {
-      const inicioISO = `${filtroFechaInicio}T00:00:00.000Z`;
-      const finISO = `${filtroFechaFin}T23:59:59.999Z`;
+      let queryTickets = supabase.from('facturas_tickets').select('*');
 
-      const { data: tData, error: errTickets } = await supabase
-        .from('facturas_tickets')
-        .select('*')
-        .gte('fecha_expedicion', inicioISO)
-        .lte('fecha_expedicion', finISO)
-        .order('fecha_expedicion', { ascending: false });
+      if (modoFiltroFecha !== 'todo' && filtroFechaInicio && filtroFechaFin) {
+        const dInicio = new Date(`${filtroFechaInicio}T00:00:00.000`);
+        const dFin = new Date(`${filtroFechaFin}T23:59:59.999`);
+        if (!isNaN(dInicio.getTime()) && !isNaN(dFin.getTime())) {
+          queryTickets = queryTickets
+            .gte('fecha_expedicion', dInicio.toISOString())
+            .lte('fecha_expedicion', dFin.toISOString());
+        }
+      } else if (modoFiltroFecha === 'todo') {
+        queryTickets = queryTickets.limit(1500);
+      }
+
+      const { data: tData, error: errTickets } = await queryTickets.order('fecha_expedicion', {
+        ascending: false
+      });
 
       if (errTickets) {
         console.error('Error al cargar facturas_tickets en Backoffice:', errTickets);
@@ -4486,10 +4611,12 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               </div>
             </div>
 
+            <FiltroFechaVentasBar {...filtroFechaBarProps} />
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-[#0f172a] border border-slate-800 p-5 rounded-3xl">
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                  Facturación Bruta (Filtro)
+                  Facturación Bruta · {etiquetaPeriodoVentas}
                 </span>
                 <p className="text-3xl font-black text-emerald-400 mt-1">{metricasResumen.ventasBrutas.toFixed(2)}€</p>
                 <p className="text-[11px] text-slate-400 mt-2">
@@ -4510,7 +4637,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
               <div className="bg-[#0f172a] border border-slate-800 p-5 rounded-3xl">
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                  Desglose de Cobros
+                  Desglose de Cobros · {etiquetaPeriodoVentas}
                 </span>
                 <p className="text-lg font-black text-amber-400 mt-1">
                   💵 Efectivo: {metricasResumen.totalEfectivo.toFixed(2)}€
@@ -4597,33 +4724,21 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             )}
 
             {/* COMPONENTE DE HISTORIAL DE CAJAS Y MOVIMIENTOS */}
-            <HistorialCajas />
+            <HistorialCajas
+              fechaInicio={modoFiltroFecha === 'todo' ? undefined : filtroFechaInicio}
+              fechaFin={modoFiltroFecha === 'todo' ? undefined : filtroFechaFin}
+              etiquetaPeriodo={etiquetaPeriodoVentas}
+            />
           </div>
         )}
 
         {/* ================= PESTAÑA 2: FACTURAS Y TICKETS LEGALES ================= */}
         {tabActiva === 'tickets' && (
           <div className="space-y-6">
+            <FiltroFechaVentasBar {...filtroFechaBarProps} />
+
             <div className="flex flex-wrap justify-between items-end gap-4 bg-[#0f172a] border border-slate-800 p-5 rounded-3xl">
               <div className="flex flex-wrap items-end gap-3">
-                <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Desde</label>
-                  <input
-                    type="date"
-                    value={filtroFechaInicio}
-                    onChange={(e) => setFiltroFechaInicio(e.target.value)}
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Hasta</label>
-                  <input
-                    type="date"
-                    value={filtroFechaFin}
-                    onChange={(e) => setFiltroFechaFin(e.target.value)}
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-white"
-                  />
-                </div>
                 <div>
                   <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Serie</label>
                   <select
@@ -4662,7 +4777,12 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() =>
-                    exportarTicketsAExcelCSV(ticketsFiltrados, `libro_iva_${filtroFechaInicio}_${filtroFechaFin}`)
+                    exportarTicketsAExcelCSV(
+                      ticketsFiltrados,
+                      modoFiltroFecha === 'todo'
+                        ? 'libro_iva_historico'
+                        : `libro_iva_${filtroFechaInicio}_${filtroFechaFin}`
+                    )
                   }
                   className="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 px-4 py-2.5 rounded-xl font-black text-xs transition-all"
                 >
@@ -4670,11 +4790,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 </button>
                 <button
                   onClick={() =>
-                    exportarTicketsAPDF(
-                      ticketsFiltrados,
-                      configFiscal,
-                      `${filtroFechaInicio} a ${filtroFechaFin}`
-                    )
+                    exportarTicketsAPDF(ticketsFiltrados, configFiscal, etiquetaPeriodoVentas)
                   }
                   className="bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 px-4 py-2.5 rounded-xl font-black text-xs transition-all"
                 >
@@ -4897,8 +5013,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <div>
-                  <h3 className="text-sm font-black text-white uppercase tracking-wide">
-                    📊 Ventas por Categoría y Artículo (según filtros activos)
+                  <h3 className="text-sm font-black text-white uppercase tracking-wide flex flex-wrap items-center gap-2">
+                    <span>📊 Ventas por Categoría y Artículo</span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold normal-case">
+                      {etiquetaFiltrosVentasActivos}
+                    </span>
                   </h3>
                   <p className="text-[11px] text-slate-400">
                     Agrupado por categoría con desglose de unidades vendidas e importe facturado.
@@ -4913,6 +5032,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </span>
                 </div>
               </div>
+
+              <FiltroFechaVentasBar {...filtroFechaBarProps} compacto />
 
               {resumenVentasTickets.porCategoria.length === 0 ? (
                 <p className="text-xs text-slate-500 py-4 text-center">
@@ -5731,8 +5852,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <div>
-                  <h3 className="text-sm font-black text-white uppercase tracking-wide">
-                    📊 Ventas por Categoría y Artículo (según filtros activos)
+                  <h3 className="text-sm font-black text-white uppercase tracking-wide flex flex-wrap items-center gap-2">
+                    <span>📊 Ventas por Categoría y Artículo</span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold normal-case">
+                      {etiquetaFiltrosVentasActivos}
+                    </span>
                   </h3>
                   <p className="text-[11px] text-slate-400">
                     Agrupado por categoría con desglose de unidades vendidas e importe facturado.
@@ -5747,6 +5871,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </span>
                 </div>
               </div>
+
+              <FiltroFechaVentasBar {...filtroFechaBarProps} compacto />
 
               {resumenVentasTickets.porCategoria.length === 0 ? (
                 <p className="text-xs text-slate-500 py-4 text-center">
@@ -5852,8 +5978,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <div>
-                  <h3 className="text-sm font-black text-white uppercase tracking-wide">
-                    📊 Ventas por Categoría y Artículo (según filtros activos)
+                  <h3 className="text-sm font-black text-white uppercase tracking-wide flex flex-wrap items-center gap-2">
+                    <span>📊 Ventas por Categoría y Artículo</span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold normal-case">
+                      {etiquetaFiltrosVentasActivos}
+                    </span>
                   </h3>
                   <p className="text-[11px] text-slate-400">
                     Agrupado por categoría con desglose de unidades vendidas e importe facturado.
@@ -5868,6 +5997,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </span>
                 </div>
               </div>
+
+              <FiltroFechaVentasBar {...filtroFechaBarProps} compacto />
 
               {resumenVentasTickets.porCategoria.length === 0 ? (
                 <p className="text-xs text-slate-500 py-4 text-center">
