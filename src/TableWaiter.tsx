@@ -137,6 +137,13 @@ const TOSTADA_TIPOS = [
 
 const TOSTADA_EXTRAS = ['Mermelada', 'Miel', 'Mantequilla', 'Paté', 'Jamón'] as const;
 const EXTRA_TOSTADA_PRECIO = 0.3;
+const EXTRA_JAMON_ENTERA_PRECIO = 0.6;
+
+const obtenerPrecioExtraTostada = (extra: string, tamano: 'Media' | 'Entera'): number =>
+  extra === 'Jamón' && tamano === 'Entera' ? EXTRA_JAMON_ENTERA_PRECIO : EXTRA_TOSTADA_PRECIO;
+
+const calcularImporteExtrasTostada = (extras: string[], tamano: 'Media' | 'Entera'): number =>
+  extras.reduce((acc, extra) => acc + obtenerPrecioExtraTostada(extra, tamano), 0);
 
 interface PreciosTostadaMap {
   basicaMedia: number;
@@ -2378,7 +2385,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     if (!modalTostada) return;
     const { prod, tamano, tipo, extras, nota } = modalTostada;
     const precioBase = calcularPrecioBaseTostada(tamano, tipo, preciosTostadaCarta);
-    const precioFinal = redondearMoneda(precioBase + extras.length * EXTRA_TOSTADA_PRECIO);
+    const importeExtras = redondearMoneda(calcularImporteExtrasTostada(extras, tamano));
+    const precioFinal = redondearMoneda(precioBase + importeExtras);
     const sufijoExtras = extras.length > 0 ? ` (+ ${extras.join(', ')})` : '';
     const nombreCompleto = `Tostada ${tamano} · ${tipo}${sufijoExtras}`;
     const notaLimpia = nota.trim() || undefined;
@@ -4982,11 +4990,12 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
             <div className="space-y-2">
               <label className="text-xs font-black uppercase text-slate-400 block">
-                3. Extras opcionales (+0,30 € c/u)
+                3. Extras opcionales
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {TOSTADA_EXTRAS.map((extraOp) => {
                   const marcado = modalTostada.extras.includes(extraOp);
+                  const precioExtra = obtenerPrecioExtraTostada(extraOp, modalTostada.tamano);
                   return (
                     <button
                       key={extraOp}
@@ -5010,7 +5019,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                       }`}
                     >
                       <span className="text-xs">{marcado ? '✓ ' : '+ '} {extraOp}</span>
-                      <span className="font-mono text-[11px] text-emerald-400">+0,30 €</span>
+                      <span className="font-mono text-[11px] text-emerald-400">
+                        +{precioExtra.toFixed(2).replace('.', ',')} €
+                      </span>
                     </button>
                   );
                 })}
@@ -5036,7 +5047,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 modalTostada.tipo,
                 preciosTostadaCarta
               );
-              const importeExtrasTostada = redondearMoneda(modalTostada.extras.length * EXTRA_TOSTADA_PRECIO);
+              const importeExtrasTostada = redondearMoneda(
+                calcularImporteExtrasTostada(modalTostada.extras, modalTostada.tamano)
+              );
               const precioFinalTostada = redondearMoneda(precioBaseTostada + importeExtrasTostada);
               const resumenTostada = `Tostada ${modalTostada.tamano} · ${modalTostada.tipo}${
                 modalTostada.extras.length > 0 ? ` (+ ${modalTostada.extras.join(', ')})` : ''
