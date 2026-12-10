@@ -13,6 +13,9 @@ export interface RegistroCajaDiaria {
   remanente_apertura: number;
   remanente_cierre?: number;
   efectivo_retirado?: number;
+  entradas_manuales?: number;
+  salidas_manuales?: number;
+  cambios_metodos?: number;
   descuadre: number;
 }
 
@@ -223,6 +226,13 @@ export default function HistorialCajas({
             ) : (
               cajasPaginadas.map((caja) => {
                 const esAbierta = String(caja.estado).toLowerCase() === 'abierta';
+                const fondoInicial = Number(caja.remanente_apertura ?? 0);
+                const ventasEfectivo = Number(caja.total_efectivo ?? 0);
+                const entradasManuales = Number(caja.entradas_manuales ?? 0);
+                const salidasManuales = Number(caja.salidas_manuales ?? 0);
+                const cambiosMetodos = Number(caja.cambios_metodos ?? 0);
+                const efectivoTeorico =
+                  fondoInicial + ventasEfectivo + entradasManuales + cambiosMetodos - salidasManuales;
                 const fondoRemanente =
                   esAbierta || caja.remanente_cierre === undefined || caja.remanente_cierre === null
                     ? caja.remanente_apertura
@@ -247,7 +257,10 @@ export default function HistorialCajas({
                       {formatearEuros(caja.total_tarjeta)}
                     </td>
                     <td className="p-3.5 text-right font-mono text-slate-200">
-                      {formatearEuros(caja.total_efectivo)}
+                      <div>{formatearEuros(efectivoTeorico)}</div>
+                      <div className="text-[10px] text-slate-500">
+                        Ventas ef.: {formatearEuros(ventasEfectivo)}
+                      </div>
                     </td>
                     <td className="p-3.5 text-right font-mono font-bold text-white">
                       {formatearEuros(caja.efectivo_real)}

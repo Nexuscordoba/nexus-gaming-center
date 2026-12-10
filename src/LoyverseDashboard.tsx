@@ -477,6 +477,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [busquedaArticuloTicket, setBusquedaArticuloTicket] = useState('');
   const [filtroSerieTicket, setFiltroSerieTicket] = useState<'TODAS' | 'T' | 'R' | 'F'>('TODAS');
   const [cajaHoy, setCajaHoy] = useState<any | null>(null);
+  const [cajasPeriodoResumen, setCajasPeriodoResumen] = useState<any[]>([]);
 
   const aplicarFiltroDia = (ymd: string) => {
     setModoFiltroFecha('dia');
@@ -1140,6 +1141,54 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       alertasStock
     };
   }, [ticketsHistorico, articulosMaestro]);
+
+  const resumenTurnosPeriodo = useMemo(() => {
+    let ventasCierresZ = 0;
+    let cantidadCierresZ = 0;
+    let ventasTurnoAbierto = 0;
+    let efectivoTurnoAbierto = 0;
+    let tarjetaTurnoAbierto = 0;
+    const turnosAbiertosConVentas: Array<{
+      id: number | string;
+      fecha: string;
+      efectivo: number;
+      tarjeta: number;
+      total: number;
+    }> = [];
+
+    for (const c of cajasPeriodoResumen) {
+      const ef = redondearMoneda(Number(c.total_efectivo || 0));
+      const tar = redondearMoneda(Number(c.total_tarjeta || 0));
+      const totalTurno = redondearMoneda(ef + tar);
+
+      if (String(c.estado).toLowerCase() === 'abierta') {
+        if (totalTurno > 0) {
+          ventasTurnoAbierto = redondearMoneda(ventasTurnoAbierto + totalTurno);
+          efectivoTurnoAbierto = redondearMoneda(efectivoTurnoAbierto + ef);
+          tarjetaTurnoAbierto = redondearMoneda(tarjetaTurnoAbierto + tar);
+          turnosAbiertosConVentas.push({
+            id: c.id,
+            fecha: c.fecha,
+            efectivo: ef,
+            tarjeta: tar,
+            total: totalTurno
+          });
+        }
+      } else if (String(c.estado).toLowerCase() === 'cerrada') {
+        ventasCierresZ = redondearMoneda(ventasCierresZ + totalTurno);
+        cantidadCierresZ += 1;
+      }
+    }
+
+    return {
+      ventasCierresZ,
+      cantidadCierresZ,
+      ventasTurnoAbierto,
+      efectivoTurnoAbierto,
+      tarjetaTurnoAbierto,
+      turnosAbiertosConVentas
+    };
+  }, [cajasPeriodoResumen]);
 
   const resumenGastos = useMemo(() => {
     let baseIngresos = 0;
@@ -3145,6 +3194,15 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         setTicketsHistorico(tData);
       }
 
+      let queryCajasPeriodo = supabase.from('caja_diaria').select('*');
+      if (modoFiltroFecha !== 'todo' && filtroFechaInicio && filtroFechaFin) {
+        queryCajasPeriodo = queryCajasPeriodo.gte('fecha', filtroFechaInicio).lte('fecha', filtroFechaFin);
+      } else {
+        queryCajasPeriodo = queryCajasPeriodo.limit(200);
+      }
+      const { data: cajasPeriodoData } = await queryCajasPeriodo.order('id', { ascending: false });
+      setCajasPeriodoResumen(cajasPeriodoData || []);
+
       const fechaHoy = new Date().toISOString().split('T')[0];
       const { data: cajaAbiertaActiva } = await supabase
         .from('caja_diaria')
@@ -3275,7 +3333,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     try {
       const { id, fondoInicial, ventasEfectivo, ventasTarjeta, efectivoEsperado } = modalCierreZ;
       const descuadre = redondearMoneda(efectivo_real - efectivoEsperado);
-      const remanente_cierre = 50.00;
+      const remanente_cierre = redondearMoneda(fondoInicial);
       const efectivo_retirado = redondearMoneda(efectivo_real - remanente_cierre);
 
       const { error: updateError } = await supabase
@@ -3328,7 +3386,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       const cuadrada = Math.abs(descuadre) < 0.01;
       const textoResumen = cuadrada
-        ? `¡Cierre de caja completado! La caja ha cuadrado a cero (0.00 €). Efectivo retirado: ${efectivo_retirado.toFixed(2)} € (Fondo dejado: 50.00 €).`
+        ? `¡Cierre de caja completado! La caja ha cuadrado a cero (0.00 €). Efectivo retirado: ${efectivo_retirado.toFixed(2)} € (Fondo dejado: ${remanente_cierre.toFixed(2)} €).`
         : `Cierre de caja completado con descuadre de ${descuadre > 0 ? '+' : ''}${descuadre.toFixed(2)} €. Contado: ${efectivo_real.toFixed(2)} € | Retirado: ${efectivo_retirado.toFixed(2)} €.`;
 
       notificar(textoResumen, cuadrada ? 'ok' : 'info');
@@ -4633,6 +4691,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     <strong>{metricasResumen.iva21.toFixed(2)}€</strong>
                   </p>
                 </div>
+                {resumenTurnosPeriodo.ventasTurnoAbierto > 0 && (
+                  <p className="mt-2.5 px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300">
+                    ⏳ Incluye {resumenTurnosPeriodo.ventasTurnoAbierto.toFixed(2)}€ de turno abierto (sin Z)
+                  </p>
+                )}
               </div>
 
               <div className="bg-[#0f172a] border border-slate-800 p-5 rounded-3xl">
@@ -4673,6 +4736,46 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 </p>
               </button>
             </div>
+
+            {resumenTurnosPeriodo.ventasTurnoAbierto > 0 && (
+              <div className="rounded-3xl p-4 md:p-5 bg-amber-500/10 border border-amber-500/35 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-black uppercase tracking-wider">
+                      ⏳ Turno abierto con ventas cobradas
+                    </span>
+                    <span className="text-xs font-bold text-slate-300">
+                      {resumenTurnosPeriodo.turnosAbiertosConVentas
+                        .map((t) => `Turno #${t.id} (${t.fecha})`)
+                        .join(', ')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300">
+                    Hay{' '}
+                    <strong className="text-amber-300 font-mono">
+                      {resumenTurnosPeriodo.ventasTurnoAbierto.toFixed(2)} €
+                    </strong>{' '}
+                    cobrados en un turno aún sin cerrar (💵{' '}
+                    <strong className="font-mono">{resumenTurnosPeriodo.efectivoTurnoAbierto.toFixed(2)} €</strong>{' '}
+                    efectivo · 💳{' '}
+                    <strong className="font-mono">{resumenTurnosPeriodo.tarjetaTurnoAbierto.toFixed(2)} €</strong>{' '}
+                    tarjeta). Ya cuentan en <strong>Facturación Bruta</strong>, pero no se sumarán a los{' '}
+                    <strong>Cierres Z realizados</strong> (
+                    <strong className="font-mono">{resumenTurnosPeriodo.ventasCierresZ.toFixed(2)} €</strong> en{' '}
+                    {resumenTurnosPeriodo.cantidadCierresZ}{' '}
+                    {resumenTurnosPeriodo.cantidadCierresZ === 1 ? 'cierre' : 'cierres'}) hasta cerrar el turno.
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="block text-[10px] font-black uppercase tracking-wider text-amber-300/80">
+                    Pendiente de Cierre Z
+                  </span>
+                  <span className="text-xl font-black font-mono text-amber-300">
+                    +{resumenTurnosPeriodo.ventasTurnoAbierto.toFixed(2)} €
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* PANEL DE APERTURA DE CAJA SI NO EXISTE HOY */}
             {!cajaHoy && (
@@ -9032,6 +9135,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               <div className="flex justify-between border-t border-slate-800 pt-2 text-sm font-black text-amber-400">
                 <span>Efectivo Esperado en Cajón:</span>
                 <span>{modalCierreZ.efectivoEsperado.toFixed(2)}€</span>
+              </div>
+              <div className="flex justify-between text-[11px] text-slate-400 pt-1">
+                <span>Fondo / Remanente que queda en caja al cierre:</span>
+                <span className="font-bold text-slate-200">{modalCierreZ.fondoInicial.toFixed(2)}€</span>
               </div>
             </div>
 

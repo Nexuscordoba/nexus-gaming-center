@@ -566,6 +566,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     remanente_apertura: number;
     total_efectivo: number;
     total_tarjeta: number;
+    entradas_manuales?: number;
+    salidas_manuales?: number;
+    cambios_metodos?: number;
   } | null>(null);
   const [procesandoArqueo, setProcesandoArqueo] = useState<boolean>(false);
   const [resumenCierreModal, setResumenCierreModal] = useState<{
@@ -3597,7 +3600,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   };
 
   const abrirModalAperturaCaja = () => {
-    setRemanenteAperturaInput('50.00');
+    const actual = parseFloat(remanenteAperturaInput);
+    if (isNaN(actual) || actual < 0) {
+      setRemanenteAperturaInput('50.00');
+    }
     setShowModalApertura(true);
   };
 
@@ -3650,7 +3656,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     try {
       const { data, error } = await supabase
         .from('caja_diaria')
-        .select('id, fecha, remanente_apertura, total_efectivo, total_tarjeta, estado')
+        .select('*')
         .eq('estado', 'abierta')
         .order('id', { ascending: false })
         .limit(1)
@@ -3663,14 +3669,25 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         return;
       }
 
-      const { id, remanente_apertura, total_efectivo, total_tarjeta } = data;
+      const {
+        id,
+        remanente_apertura,
+        total_efectivo,
+        total_tarjeta,
+        entradas_manuales,
+        salidas_manuales,
+        cambios_metodos
+      } = data;
       setEfectivoRealInput('');
       setDatosArqueoCaja({
         id,
         fecha: data.fecha,
         remanente_apertura: redondearMoneda(Number(remanente_apertura || 0)),
         total_efectivo: redondearMoneda(Number(total_efectivo || 0)),
-        total_tarjeta: redondearMoneda(Number(total_tarjeta || 0))
+        total_tarjeta: redondearMoneda(Number(total_tarjeta || 0)),
+        entradas_manuales: redondearMoneda(Number(entradas_manuales || 0)),
+        salidas_manuales: redondearMoneda(Number(salidas_manuales || 0)),
+        cambios_metodos: redondearMoneda(Number(cambios_metodos || 0))
       });
       setShowModalArqueo(true);
     } catch (err: any) {
@@ -3693,10 +3710,20 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     setProcesandoArqueo(true);
 
     try {
-      const { id, remanente_apertura, total_efectivo, total_tarjeta } = datosArqueoCaja;
-      const efectivoEsperado = redondearMoneda(total_efectivo + remanente_apertura);
+      const {
+        id,
+        remanente_apertura,
+        total_efectivo,
+        total_tarjeta,
+        entradas_manuales = 0,
+        salidas_manuales = 0,
+        cambios_metodos = 0
+      } = datosArqueoCaja;
+      const efectivoEsperado = redondearMoneda(
+        remanente_apertura + total_efectivo + entradas_manuales + cambios_metodos - salidas_manuales
+      );
       const descuadre = redondearMoneda(efectivo_real - efectivoEsperado);
-      const remanente_cierre = 50.00;
+      const remanente_cierre = redondearMoneda(remanente_apertura);
       const efectivo_retirado = redondearMoneda(efectivo_real - remanente_cierre);
 
       const { error: updateError } = await supabase
@@ -4082,7 +4109,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 text-center">
-                Se mantendrá un fondo fijo de cierre de <strong className="text-white">50.00 €</strong> en caja.
+                Se mantendrá en caja el fondo de cierre de{' '}
+                <strong className="text-white">{Number(datosArqueoCaja.remanente_apertura).toFixed(2)} €</strong>{' '}
+                (fondo inicial declarado).
               </p>
             </div>
 
@@ -4162,7 +4191,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 </span>
               </div>
               <div className="flex justify-between border-t border-white/10 pt-2">
-                <span className="text-slate-400">Remanente Cierre (Fondo Fijo):</span>
+                <span className="text-slate-400">Remanente Cierre (Fondo en Caja):</span>
                 <span className="font-mono font-bold text-amber-400">{resumenCierreModal.remanente_cierre.toFixed(2)} €</span>
               </div>
               <div className="flex justify-between">
