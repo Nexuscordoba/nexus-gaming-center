@@ -467,15 +467,13 @@ export async function cobrarTicketBarra(params: {
     }
   }
 
-  // 2. Actualizar caja_diaria de forma atómica (CAS) si tenemos cajaHoyId
-  if (cajaHoyId) {
-    try {
-      const deltaEf = metodo === 'efectivo' ? totalACobrar : 0;
-      const deltaTar = metodo !== 'efectivo' ? totalACobrar : 0;
-      await actualizarCajaDiariaAtomica(cajaHoyId, deltaEf, deltaTar);
-    } catch (errCaja) {
-      console.warn('Aviso al actualizar caja_diaria:', errCaja);
-    }
+  // 2. Actualizar caja_diaria activa (bolsa común compartida) de forma atómica (CAS)
+  try {
+    const deltaEf = metodo === 'efectivo' ? totalACobrar : 0;
+    const deltaTar = metodo !== 'efectivo' ? totalACobrar : 0;
+    await actualizarCajaDiariaAtomica(cajaHoyId, deltaEf, deltaTar);
+  } catch (errCaja) {
+    console.warn('Aviso al actualizar caja_diaria:', errCaja);
   }
 
   // 3. Actualizar estado del ticket en tickets_barra

@@ -309,3 +309,73 @@ export const resolverMenuHoyDesdeFilas = (
   if (primeros.length === 0 && segundos.length === 0 && postres.length === 0) return null;
   return { primeros, segundos, postres };
 };
+
+export const TOSTADA_TIPOS = [
+  'Aceite',
+  'Aceite y tomate',
+  'Mantequilla',
+  'Mantequilla y mermelada',
+  'Paté',
+  'Bacon con queso'
+] as const;
+
+export const TOSTADA_EXTRAS = ['Mermelada', 'Miel', 'Mantequilla', 'Paté', 'Jamón'] as const;
+export const EXTRA_TOSTADA_PRECIO = 0.3;
+export const EXTRA_JAMON_ENTERA_PRECIO = 0.6;
+
+export const obtenerPrecioExtraTostada = (extra: string, tamano: 'Media' | 'Entera'): number =>
+  extra === 'Jamón' && tamano === 'Entera' ? EXTRA_JAMON_ENTERA_PRECIO : EXTRA_TOSTADA_PRECIO;
+
+export const calcularImporteExtrasTostada = (extras: string[], tamano: 'Media' | 'Entera'): number =>
+  extras.reduce((acc, extra) => acc + obtenerPrecioExtraTostada(extra, tamano), 0);
+
+export interface PreciosTostadaMap {
+  basicaMedia: number;
+  basicaEntera: number;
+  jamonMedia: number;
+  jamonEntera: number;
+  baconMedia: number;
+  baconEntera: number;
+}
+
+export const PRECIOS_TOSTADA_DEFAULT: PreciosTostadaMap = {
+  basicaMedia: 1.5,
+  basicaEntera: 2.3,
+  jamonMedia: 2.3,
+  jamonEntera: 3.5,
+  baconMedia: 2.5,
+  baconEntera: 3.8
+};
+
+export const esProductoTostada = (nombre?: string): boolean => {
+  const n = String(nombre || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return n === 'tostada' || n.startsWith('tostada ');
+};
+
+export const esProductoMenu = (nombre?: string): boolean => {
+  const n = String(nombre || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return n === 'menu' || n.includes('menu del dia') || n.includes('medio menu');
+};
+
+export const calcularPrecioBaseTostada = (
+  tamano: 'Media' | 'Entera',
+  tipo: string,
+  precios: PreciosTostadaMap
+): number => {
+  const t = tipo.toLowerCase();
+  if (t.includes('jamon') || t.includes('jamón')) {
+    return tamano === 'Entera' ? precios.jamonEntera : precios.jamonMedia;
+  }
+  if (t.includes('bacon')) {
+    return tamano === 'Entera' ? precios.baconEntera : precios.baconMedia;
+  }
+  return tamano === 'Entera' ? precios.basicaEntera : precios.basicaMedia;
+};

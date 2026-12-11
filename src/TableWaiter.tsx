@@ -28,6 +28,7 @@ import {
 import {
   descontarStockConCAS,
   actualizarCajaDiariaAtomica,
+  obtenerCajaAbiertaUnica,
   esErrorDeRed,
   formatearErrorSupabase
 } from './concurrencyHelpers';
@@ -68,7 +69,6 @@ import {
   TrendingUp,
   TrendingDown,
   Save,
-  EyeOff,
   RefreshCw,
   ChefHat,
   Clock,
@@ -91,6 +91,15 @@ import {
   esVariedadRefrescoInterna,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
+  TOSTADA_TIPOS,
+  TOSTADA_EXTRAS,
+  obtenerPrecioExtraTostada,
+  calcularImporteExtrasTostada,
+  PRECIOS_TOSTADA_DEFAULT,
+  esProductoTostada,
+  esProductoMenu,
+  calcularPrecioBaseTostada,
+  type PreciosTostadaMap,
   type SaborMonsterDef
 } from './reservasMenuTypes';
 
@@ -125,76 +134,6 @@ interface Producto {
   saborMonster?: string;
   saborArticuloId?: string | number;
 }
-
-const TOSTADA_TIPOS = [
-  'Aceite',
-  'Aceite y tomate',
-  'Mantequilla',
-  'Mantequilla y mermelada',
-  'Paté',
-  'Bacon con queso'
-] as const;
-
-const TOSTADA_EXTRAS = ['Mermelada', 'Miel', 'Mantequilla', 'Paté', 'Jamón'] as const;
-const EXTRA_TOSTADA_PRECIO = 0.3;
-const EXTRA_JAMON_ENTERA_PRECIO = 0.6;
-
-const obtenerPrecioExtraTostada = (extra: string, tamano: 'Media' | 'Entera'): number =>
-  extra === 'Jamón' && tamano === 'Entera' ? EXTRA_JAMON_ENTERA_PRECIO : EXTRA_TOSTADA_PRECIO;
-
-const calcularImporteExtrasTostada = (extras: string[], tamano: 'Media' | 'Entera'): number =>
-  extras.reduce((acc, extra) => acc + obtenerPrecioExtraTostada(extra, tamano), 0);
-
-interface PreciosTostadaMap {
-  basicaMedia: number;
-  basicaEntera: number;
-  jamonMedia: number;
-  jamonEntera: number;
-  baconMedia: number;
-  baconEntera: number;
-}
-
-const PRECIOS_TOSTADA_DEFAULT: PreciosTostadaMap = {
-  basicaMedia: 1.5,
-  basicaEntera: 2.3,
-  jamonMedia: 2.3,
-  jamonEntera: 3.5,
-  baconMedia: 2.5,
-  baconEntera: 3.8
-};
-
-const esProductoTostada = (nombre?: string): boolean => {
-  const n = String(nombre || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-  return n === 'tostada' || n.startsWith('tostada ');
-};
-
-const esProductoMenu = (nombre?: string): boolean => {
-  const n = String(nombre || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-  return n === 'menu' || n.includes('menu del dia') || n.includes('medio menu');
-};
-
-const calcularPrecioBaseTostada = (
-  tamano: 'Media' | 'Entera',
-  tipo: string,
-  precios: PreciosTostadaMap
-): number => {
-  const t = tipo.toLowerCase();
-  if (t.includes('jamon') || t.includes('jamón')) {
-    return tamano === 'Entera' ? precios.jamonEntera : precios.jamonMedia;
-  }
-  if (t.includes('bacon')) {
-    return tamano === 'Entera' ? precios.baconEntera : precios.baconMedia;
-  }
-  return tamano === 'Entera' ? precios.basicaEntera : precios.basicaMedia;
-};
 
 interface ItemPedido {
   producto_id?: number | string;
@@ -1328,7 +1267,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       }
 
       if (todasLasCajas && todasLasCajas.length > 0) {
-        const cajaDeHoy = todasLasCajas.find((c) => c.fecha === fechaHoy && c.estado === 'abierta') || todasLasCajas.find((c) => c.fecha === fechaHoy);
+        const cajaAbiertaHoy = todasLasCajas.find((c) => c.fecha === fechaHoy && c.estado === 'abierta');
+        const cajaAbiertaGlobal = todasLasCajas.find((c) => c.estado === 'abierta');
+        const cajaCerradaHoy = todasLasCajas.find((c) => c.fecha === fechaHoy);
+        const cajaDeHoy = cajaAbiertaHoy || cajaAbiertaGlobal || cajaCerradaHoy;
         if (cajaDeHoy) {
           setCajaHoy(cajaDeHoy as CajaDiaria);
         } else {
@@ -2166,12 +2108,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       }]);
       if (insertErr) throw insertErr;
 
-      // Si es salida de caja, restamos del total efectivo. Si es entrada, sumamos.
+      // Si es salida de caja, restamos del total efectivo. Si es entrada, sumamos de forma atómica.
       const factor = modalCajaManual.tipo === 'ENTRADA' ? 1 : -1;
-      const nuevoEfectivo = redondearMoneda(Number(cajaHoy.total_efectivo) + (importe * factor));
-      
-      const { error: updateErr } = await supabase.from('caja_diaria').update({ total_efectivo: nuevoEfectivo }).eq('id', cajaHoy.id);
-      if (updateErr) throw updateErr;
+      const resCaja = await actualizarCajaDiariaAtomica(cajaHoy.id, redondearMoneda(importe * factor), 0);
+      if (!resCaja.ok) throw new Error('No se pudo actualizar la caja activa.');
       
       mostrarAlerta(`Registrada ${modalCajaManual.tipo} de caja por ${importe.toFixed(2)}€`, 'exito');
       setModalCajaManual(null);
@@ -3618,6 +3558,19 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
     setProcesandoApertura(true);
     try {
+      // Caja única compartida ("misma bolsa"): si ya hay una caja abierta en otro terminal/empleado, conectarse a ella
+      const cajaYaAbierta = await obtenerCajaAbiertaUnica();
+      if (cajaYaAbierta) {
+        setShowModalApertura(false);
+        setCajaHoy(cajaYaAbierta as CajaDiaria);
+        mostrarAlerta(
+          `Ya existe una caja abierta activa (#${cajaYaAbierta.id} · fondo ${Number(cajaYaAbierta.remanente_apertura || 0).toFixed(2)} €). Conectado a la caja compartida.`,
+          'aviso'
+        );
+        await cargarCaja();
+        return;
+      }
+
       const fechaHoy = new Date().toISOString().split('T')[0];
       const remanente_apertura = redondearMoneda(remanenteNum);
 
@@ -4047,16 +4000,36 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       )}
 
       {/* MODAL DE ARQUEO CIEGO - CIERRE DE CAJA */}
-      {showModalArqueo && datosArqueoCaja && (
+      {showModalArqueo && datosArqueoCaja && (() => {
+        const fondoIni = Number(datosArqueoCaja.remanente_apertura || 0);
+        const ventasEf = Number(datosArqueoCaja.total_efectivo || 0);
+        const entradasMan = Number(datosArqueoCaja.entradas_manuales || 0);
+        const salidasMan = Number(datosArqueoCaja.salidas_manuales || 0);
+        const cambiosMet = Number(datosArqueoCaja.cambios_metodos || 0);
+        const efectivoTeoricoTotal = redondearMoneda(
+          fondoIni + ventasEf + entradasMan + cambiosMet - salidasMan
+        );
+        const efectivoContadoNum = parseFloat(efectivoRealInput);
+        const tieneContadoValido = !isNaN(efectivoContadoNum) && efectivoContadoNum >= 0;
+        const descuadrePrevisto = tieneContadoValido
+          ? redondearMoneda(efectivoContadoNum - efectivoTeoricoTotal)
+          : null;
+        const posibleOlvidoFondo =
+          tieneContadoValido && fondoIni > 0 && efectivoContadoNum < fondoIni;
+
+        return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
           <form
             onSubmit={confirmarCierreCaja}
-            className="w-full max-w-md bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl space-y-5"
+            className="w-full max-w-md bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2 text-amber-400">
                 <Calculator className="h-5 w-5" />
-                <h3 className="font-black text-white text-base">Cierre de Caja · Arqueo Ciego</h3>
+                <div>
+                  <h3 className="font-black text-white text-base">Cierre de Caja #{datosArqueoCaja.id}</h3>
+                  <p className="text-[10px] text-slate-400">Caja única compartida · Cuadre del día</p>
+                </div>
               </div>
               <button
                 type="button"
@@ -4070,27 +4043,40 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-sky-950/30 border border-sky-500/30 space-y-1">
-                <span className="text-[10px] font-bold uppercase text-sky-400 flex items-center gap-1">
-                  <CreditCard className="h-3.5 w-3.5" /> Total Tarjeta
-                </span>
-                <p className="text-xl font-black font-mono text-white">
-                  {Number(datosArqueoCaja.total_tarjeta).toFixed(2)} €
-                </p>
+            <div className="bg-black/50 border border-white/10 rounded-2xl p-3.5 space-y-2 text-xs">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Fondo inicial en cajón:</span>
+                <span className="font-mono font-bold text-white">{fondoIni.toFixed(2)} €</span>
               </div>
-
-              <div className="p-3.5 rounded-2xl bg-black/50 border border-white/10 space-y-1 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
-                  <EyeOff className="h-3.5 w-3.5 text-amber-400" /> Efectivo Teórico
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Ventas en efectivo:</span>
+                <span className="font-mono font-bold text-emerald-400">+{ventasEf.toFixed(2)} €</span>
+              </div>
+              {(entradasMan !== 0 || salidasMan !== 0 || cambiosMet !== 0) && (
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-400">Entradas / Salidas manuales:</span>
+                  <span className="font-mono font-bold text-slate-200">
+                    +{(entradasMan + cambiosMet).toFixed(2)} € / -{salidasMan.toFixed(2)} €
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between items-center border-t border-white/10 pt-2 text-sm font-black text-amber-400">
+                <span>Efectivo teórico total (Fondo + Ventas):</span>
+                <span className="font-mono">{efectivoTeoricoTotal.toFixed(2)} €</span>
+              </div>
+              <div className="flex justify-between items-center border-t border-white/10 pt-2">
+                <span className="text-sky-400 font-bold flex items-center gap-1">
+                  <CreditCard className="h-3.5 w-3.5" /> Ventas en tarjeta:
                 </span>
-                <p className="text-xs font-bold text-slate-500 italic">Oculto (Arqueo Ciego)</p>
+                <span className="font-mono font-bold text-sky-300">
+                  {Number(datosArqueoCaja.total_tarjeta).toFixed(2)} €
+                </span>
               </div>
             </div>
 
             <div className="space-y-2">
               <label className="text-xs font-bold text-amber-400 uppercase block">
-                Efectivo Real en Cajón (Monedas y Billetes) *
+                Efectivo Real Contado en Cajón (TOTAL físico) *
               </label>
               <div className="relative">
                 <input
@@ -4099,23 +4085,52 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                   min="0"
                   required
                   autoFocus
-                  placeholder="0.00"
+                  placeholder={efectivoTeoricoTotal.toFixed(2)}
                   value={efectivoRealInput}
                   onChange={(e) => setEfectivoRealInput(e.target.value)}
-                  className="w-full bg-black/70 border-2 border-amber-500/50 focus:border-amber-400 rounded-2xl px-4 py-4 text-3xl font-mono font-black text-amber-400 text-center outline-none shadow-inner"
+                  className="w-full bg-black/70 border-2 border-amber-500/50 focus:border-amber-400 rounded-2xl px-4 py-3.5 text-3xl font-mono font-black text-amber-400 text-center outline-none shadow-inner"
                 />
                 <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xl font-mono font-bold text-slate-500">
                   €
                 </span>
               </div>
+
+              {tieneContadoValido && descuadrePrevisto !== null && (
+                <div className="bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Efectivo real contado:</span>
+                    <span className="font-mono font-bold text-white">{efectivoContadoNum.toFixed(2)} €</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Descuadre estimado:</span>
+                    <span
+                      className={`font-mono font-black ${
+                        descuadrePrevisto === 0
+                          ? 'text-emerald-400'
+                          : descuadrePrevisto < 0
+                          ? 'text-rose-400'
+                          : 'text-amber-400'
+                      }`}
+                    >
+                      {descuadrePrevisto > 0 ? '+' : ''}
+                      {descuadrePrevisto.toFixed(2)} €
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {posibleOlvidoFondo && (
+                <div className="p-2.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-[11px] text-rose-200">
+                  <strong>Atención:</strong> El importe introducido ({efectivoContadoNum.toFixed(2)} €) es inferior al fondo inicial ({fondoIni.toFixed(2)} €). Recuerda contar el <strong>total físico del cajón</strong> (fondo inicial + ventas en efectivo), no solo las ventas.
+                </div>
+              )}
+
               <p className="text-[11px] text-slate-400 text-center">
-                Se mantendrá en caja el fondo de cierre de{' '}
-                <strong className="text-white">{Number(datosArqueoCaja.remanente_apertura).toFixed(2)} €</strong>{' '}
-                (fondo inicial declarado).
+                Incluye los <strong className="text-white">{fondoIni.toFixed(2)} €</strong> del fondo inicial más las ventas en efectivo.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-2 gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -4132,12 +4147,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer shadow-lg disabled:opacity-50"
               >
                 <Lock className="h-4 w-4" />
-                {procesandoArqueo ? 'Cerrando...' : 'Confirmar'}
+                {procesandoArqueo ? 'Cerrando...' : 'Confirmar Cierre'}
               </button>
             </div>
           </form>
         </div>
-      )}
+        );
+      })()}
 
       {/* ALERTA VISUAL / RESUMEN DE CIERRE DE CAJA */}
       {resumenCierreModal && (
@@ -6430,9 +6446,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             productos={productosCarta}
             camareroNombre={camareroActivo?.nombre || 'Barra'}
             configFiscal={configFiscal}
-            cajaHoyId={cajaHoy?.id}
+            cajaHoyId={cajaHoy?.estado === 'abierta' ? cajaHoy.id : undefined}
             onAlerta={mostrarAlerta}
             modoIncrustado={true}
+            preciosTostadaCarta={preciosTostadaCarta}
+            menuHoySemanal={menuHoySemanal}
+            bebidasMenuCatalogo={bebidasMenuCatalogo}
+            menuProductosInfo={menuProductosInfo}
           />
         </main>
       )}

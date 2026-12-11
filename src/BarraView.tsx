@@ -25,6 +25,17 @@ import {
   esProductoRefresco,
   esProductoLibre,
   esVariedadRefrescoInterna,
+  resolverMenuHoyDesdeFilas,
+  construirOpcionesComboDesdeMenu,
+  TOSTADA_TIPOS,
+  TOSTADA_EXTRAS,
+  obtenerPrecioExtraTostada,
+  calcularImporteExtrasTostada,
+  PRECIOS_TOSTADA_DEFAULT,
+  esProductoTostada,
+  esProductoMenu,
+  calcularPrecioBaseTostada,
+  type PreciosTostadaMap,
   type SaborMonsterDef
 } from './reservasMenuTypes';
 import {
@@ -43,8 +54,19 @@ import {
   Edit,
   RefreshCw,
   ShoppingBag,
-  PenLine
+  PenLine,
+  Check
 } from 'lucide-react';
+
+interface OpcionCombo {
+  nombre: string;
+  destino: 'cocina' | 'barra';
+}
+
+interface PasoCombo {
+  titulo: string;
+  opciones: OpcionCombo[];
+}
 
 interface ProductoSimple {
   id: number | string;
@@ -57,6 +79,7 @@ interface ProductoSimple {
   tipo_iva?: number;
   porcentaje_iva?: number;
   articulo_inventario_id?: string;
+  opciones_combo?: PasoCombo[];
 }
 
 interface BarraViewProps {
@@ -66,6 +89,19 @@ interface BarraViewProps {
   cajaHoyId?: number;
   onAlerta?: (mensaje: string, tipo: 'exito' | 'error' | 'aviso') => void;
   modoIncrustado?: boolean; // Si se muestra como pestaña dentro de TableWaiter
+  preciosTostadaCarta?: PreciosTostadaMap;
+  menuHoySemanal?: {
+    primeros: string[];
+    segundos: string[];
+    postres: string[];
+    precio_menu?: number;
+    precio_medio_menu?: number;
+  } | null;
+  bebidasMenuCatalogo?: OpcionCombo[];
+  menuProductosInfo?: {
+    menuDia: ProductoSimple | null;
+    medioMenu: ProductoSimple | null;
+  };
 }
 
 export default function BarraView({
@@ -74,7 +110,11 @@ export default function BarraView({
   configFiscal,
   cajaHoyId,
   onAlerta,
-  modoIncrustado = false
+  modoIncrustado = false,
+  preciosTostadaCarta: preciosTostadaCartaProp,
+  menuHoySemanal: menuHoySemanalProp,
+  bebidasMenuCatalogo: bebidasMenuCatalogoProp,
+  menuProductosInfo: menuProductosInfoProp
 }: BarraViewProps) {
   // Estado de tickets abiertos en tiempo real
   const [ticketsAbiertos, setTicketsAbiertos] = useState<TicketBarra[]>([]);
@@ -105,6 +145,25 @@ export default function BarraView({
     precio: string;
     destino: 'barra' | 'cocina';
     cantidad: string;
+    nota: string;
+  } | null>(null);
+  const [modalTostada, setModalTostada] = useState<{
+    prod: ProductoSimple;
+    tamano: 'Media' | 'Entera';
+    tipo: string;
+    extras: string[];
+    nota: string;
+  } | null>(null);
+  const [menuHoySemanalLocal, setMenuHoySemanalLocal] = useState<{
+    primeros: string[];
+    segundos: string[];
+    postres: string[];
+    precio_menu?: number;
+    precio_medio_menu?: number;
+  } | null>(null);
+  const [modalMenu, setModalMenu] = useState<{
+    tipo: 'Menú del Día' | 'Medio Menú';
+    selecciones: Record<number, OpcionCombo>;
     nota: string;
   } | null>(null);
 
@@ -152,11 +211,27 @@ export default function BarraView({
     }
   };
 
+  const cargarMenuSemanalLocal = async () => {
+    try {
+      const { data } = await supabase
+        .from('menu_diario_semanal')
+        .select('dia_semana, orden, primeros, segundos, postres, activo')
+        .order('orden', { ascending: true });
+      const resuelto = resolverMenuHoyDesdeFilas(data || []);
+      setMenuHoySemanalLocal(resuelto);
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     refrescarTickets();
     cargarSaboresMonster();
+    if (!menuHoySemanalProp) {
+      cargarMenuSemanalLocal();
+    }
 
-    // Suscripción Realtime a cambios en la tabla tickets_barra y articulos_cafeteria
+    // Suscripción Realtime a cambios en la tabla tickets_barra, articulos_cafeteria y menu_diario_semanal
     const canal = supabase
       .channel('realtime_tickets_barra')
       .on(
@@ -171,6 +246,13 @@ export default function BarraView({
         { event: '*', schema: 'public', table: 'articulos_cafeteria' },
         () => {
           cargarSaboresMonster();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'menu_diario_semanal' },
+        () => {
+          if (!menuHoySemanalProp) cargarMenuSemanalLocal();
         }
       )
       .subscribe();
@@ -208,6 +290,36 @@ export default function BarraView({
     );
   }, [itemsComanda]);
 
+  const preciosTostadaCarta = preciosTostadaCartaProp || PRECIOS_TOSTADA_DEFAULT;
+  const menuHoySemanal = menuHoySemanalProp !== undefined ? menuHoySemanalProp : menuHoySemanalLocal;
+  const bebidasMenuCatalogo = useMemo<OpcionCombo[]>(() => {
+    if (bebidasMenuCatalogoProp && bebidasMenuCatalogoProp.length > 0) return bebidasMenuCatalogoProp;
+    const vistas = new Set<string>();
+    const lista: OpcionCombo[] = [];
+    for (const p of productos) {
+      if (String(p.categoria || '').toLowerCase().includes('bebida')) {
+        const nom = String(p.nombre || '').trim();
+        const key = nom.toLowerCase();
+        if (nom && !vistas.has(key)) {
+          vistas.add(key);
+          lista.push({ nombre: nom, destino: 'barra' });
+        }
+      }
+    }
+    return lista;
+  }, [bebidasMenuCatalogoProp, productos]);
+
+  const menuProductosInfo = useMemo(() => {
+    if (menuProductosInfoProp && (menuProductosInfoProp.menuDia || menuProductosInfoProp.medioMenu)) {
+      return menuProductosInfoProp;
+    }
+    const norm = (s?: string) =>
+      String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const menuDia = productos.find((p) => norm(p.nombre).includes('menu del dia') || norm(p.nombre) === 'menu') || null;
+    const medioMenu = productos.find((p) => norm(p.nombre).includes('medio menu')) || null;
+    return { menuDia, medioMenu };
+  }, [menuProductosInfoProp, productos]);
+
   // Añadir producto al borrador
   const agregarProducto = (p: ProductoSimple) => {
     if (esProductoMonster(p.nombre)) {
@@ -224,6 +336,25 @@ export default function BarraView({
         precio: '',
         destino: p.destino === 'cocina' ? 'cocina' : 'barra',
         cantidad: '1',
+        nota: ''
+      });
+      return;
+    }
+    if (esProductoTostada(p.nombre)) {
+      setModalTostada({
+        prod: p,
+        tamano: 'Media',
+        tipo: 'Aceite y tomate',
+        extras: [],
+        nota: ''
+      });
+      return;
+    }
+    if (esProductoMenu(p.nombre)) {
+      const n = String(p.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      setModalMenu({
+        tipo: n.includes('medio') ? 'Medio Menú' : 'Menú del Día',
+        selecciones: {},
         nota: ''
       });
       return;
@@ -314,6 +445,137 @@ export default function BarraView({
       }
     ]);
     setModalLibre(null);
+  };
+
+  const confirmarTostada = () => {
+    if (!modalTostada) return;
+    const { prod, tamano, tipo, extras, nota } = modalTostada;
+    const precioBase = calcularPrecioBaseTostada(tamano, tipo, preciosTostadaCarta);
+    const importeExtras = redondearMoneda(calcularImporteExtrasTostada(extras, tamano));
+    const precioFinal = redondearMoneda(precioBase + importeExtras);
+    const sufijoExtras = extras.length > 0 ? ` (+ ${extras.join(', ')})` : '';
+    const nombreCompleto = `Tostada ${tamano} · ${tipo}${sufijoExtras}`;
+    const notaLimpia = nota.trim() || undefined;
+
+    setItemsComanda((prev) => {
+      const existe = prev.find(
+        (p) =>
+          p.nombre === nombreCompleto &&
+          Number(p.precio) === precioFinal &&
+          (p.notaExtra || undefined) === notaLimpia
+      );
+      if (existe) {
+        return prev.map((p) =>
+          p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p
+        );
+      }
+      return [
+        ...prev,
+        {
+          idCarritoUnico: Date.now() + Math.random(),
+          producto_id: prod.id,
+          articulo_inventario_id: prod.articulo_inventario_id,
+          nombre: nombreCompleto,
+          precio: precioFinal,
+          cantidad: 1,
+          destino: prod.destino === 'cocina' ? 'cocina' : 'barra',
+          tipo_iva: 10,
+          porcentaje_iva: 10,
+          notaExtra: notaLimpia
+        }
+      ];
+    });
+    setModalTostada(null);
+  };
+
+  const obtenerPasosMenu = (tipo: 'Menú del Día' | 'Medio Menú'): PasoCombo[] => {
+    const esMedio = tipo === 'Medio Menú';
+    if (menuHoySemanal) {
+      const dinamicas = construirOpcionesComboDesdeMenu(menuHoySemanal, esMedio, bebidasMenuCatalogo);
+      if (dinamicas.length > 0) return dinamicas;
+    }
+    const prodRef = esMedio
+      ? menuProductosInfo.medioMenu || menuProductosInfo.menuDia
+      : menuProductosInfo.menuDia || menuProductosInfo.medioMenu;
+    return Array.isArray(prodRef?.opciones_combo) ? prodRef.opciones_combo : [];
+  };
+
+  const obtenerPrecioMenu = (tipo: 'Menú del Día' | 'Medio Menú'): number => {
+    const esMedio = tipo === 'Medio Menú';
+    if (esMedio) {
+      return Number(
+        menuProductosInfo.medioMenu?.precio ??
+          menuHoySemanal?.precio_medio_menu ??
+          menuProductosInfo.menuDia?.precio ??
+          0
+      );
+    }
+    return Number(
+      menuProductosInfo.menuDia?.precio ??
+        menuHoySemanal?.precio_menu ??
+        menuProductosInfo.medioMenu?.precio ??
+        0
+    );
+  };
+
+  const confirmarMenu = () => {
+    if (!modalMenu) return;
+    const pasos = obtenerPasosMenu(modalMenu.tipo);
+    for (let i = 0; i < pasos.length; i++) {
+      if (!modalMenu.selecciones[i]) {
+        onAlerta?.(`Selecciona una opción en "${pasos[i].titulo}".`, 'aviso');
+        return;
+      }
+    }
+
+    const esMedio = modalMenu.tipo === 'Medio Menú';
+    const prodBase =
+      (esMedio ? menuProductosInfo.medioMenu : menuProductosInfo.menuDia) ||
+      menuProductosInfo.menuDia ||
+      menuProductosInfo.medioMenu;
+    const precioFinal = redondearMoneda(obtenerPrecioMenu(modalMenu.tipo));
+    const notaLimpia = modalMenu.nota.trim() || undefined;
+    const baseId = Date.now() + Math.floor(Math.random() * 1000);
+
+    const resumenSelecciones = pasos
+      .map((_, idx) => modalMenu.selecciones[idx]?.nombre)
+      .filter(Boolean)
+      .join(' · ');
+    const nombrePadre = resumenSelecciones ? `${modalMenu.tipo} (${resumenSelecciones})` : modalMenu.tipo;
+
+    const itemsNuevos: TicketBarraItem[] = [
+      {
+        idCarritoUnico: baseId,
+        producto_id: prodBase?.id ?? baseId,
+        articulo_inventario_id: prodBase?.articulo_inventario_id,
+        nombre: nombrePadre,
+        precio: precioFinal,
+        cantidad: 1,
+        destino: prodBase?.destino || 'cocina',
+        porcentaje_iva: prodBase?.porcentaje_iva ?? 10,
+        tipo_iva: prodBase?.tipo_iva ?? 10,
+        notaExtra: notaLimpia
+      }
+    ];
+
+    pasos.forEach((_, idx) => {
+      const sel = modalMenu.selecciones[idx];
+      if (sel) {
+        itemsNuevos.push({
+          idCarritoUnico: baseId + idx + 1,
+          producto_id: baseId + idx + 1,
+          nombre: ` ├─ ${sel.nombre}`,
+          precio: 0,
+          cantidad: 1,
+          destino: sel.destino,
+          porcentaje_iva: prodBase?.porcentaje_iva ?? 10,
+          tipo_iva: prodBase?.tipo_iva ?? 10
+        });
+      }
+    });
+
+    setItemsComanda((prev) => [...prev, ...itemsNuevos]);
+    setModalMenu(null);
   };
 
   const modificarCantidad = (index: number, delta: number) => {
@@ -595,6 +857,9 @@ export default function BarraView({
                   >
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-white truncate">{item.nombre}</p>
+                      {item.notaExtra && (
+                        <p className="text-[10px] text-amber-300 truncate italic">Nota: {item.notaExtra}</p>
+                      )}
                       <p className="text-[10px] text-slate-400">
                         {item.precio.toFixed(2)} € · Subtotal: {(item.precio * item.cantidad).toFixed(2)} €
                         {item.destino === 'cocina' && (
@@ -687,7 +952,7 @@ export default function BarraView({
             </div>
 
             {/* PÍLDORAS DE CATEGORÍA */}
-            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <div className="flex flex-wrap gap-1.5">
               {categoriasDisponibles.map((cat) => (
                 <button
                   key={cat}
@@ -1040,6 +1305,307 @@ export default function BarraView({
           </div>
         </div>
       )}
+
+      {/* MODAL CONFIGURADOR DE TOSTADA EN BARRA */}
+      {modalTostada && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4 print:hidden">
+          <div className="w-full max-w-lg bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+            <div className="flex justify-between items-center border-b border-white/10 pb-3">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-amber-400">Desayunos y Cafés · Barra</span>
+                <h3 className="text-xl font-black text-white">Configurar Tostada</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalTostada(null)}
+                className="text-slate-400 hover:text-white bg-white/5 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-black uppercase text-slate-400 block">1. Tamaño</label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(['Media', 'Entera'] as const).map((tam) => {
+                  const precioTam = calcularPrecioBaseTostada(tam, modalTostada.tipo, preciosTostadaCarta);
+                  const activo = modalTostada.tamano === tam;
+                  return (
+                    <button
+                      key={tam}
+                      type="button"
+                      onClick={() => setModalTostada((prev) => (prev ? { ...prev, tamano: tam } : null))}
+                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                        activo
+                          ? 'bg-amber-500/20 border-amber-400 text-white shadow-md'
+                          : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30'
+                      }`}
+                    >
+                      <span className="font-black text-sm">{tam}</span>
+                      <span className="font-mono text-xs font-bold text-amber-400">
+                        {precioTam.toFixed(2)} €
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-black uppercase text-slate-400 block">2. Tipo de Tostada</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {TOSTADA_TIPOS.map((tipoOp) => {
+                  const activo = modalTostada.tipo === tipoOp;
+                  const precioOp = calcularPrecioBaseTostada(modalTostada.tamano, tipoOp, preciosTostadaCarta);
+                  return (
+                    <button
+                      key={tipoOp}
+                      type="button"
+                      onClick={() => setModalTostada((prev) => (prev ? { ...prev, tipo: tipoOp } : null))}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                        activo
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200 font-black'
+                          : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30 font-semibold'
+                      }`}
+                    >
+                      <span className="text-xs">{tipoOp}</span>
+                      <span className="font-mono text-[11px] text-amber-400 shrink-0">
+                        {precioOp.toFixed(2)} €
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-black uppercase text-slate-400 block">
+                3. Extras opcionales
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {TOSTADA_EXTRAS.map((extraOp) => {
+                  const marcado = modalTostada.extras.includes(extraOp);
+                  const precioExtra = obtenerPrecioExtraTostada(extraOp, modalTostada.tamano);
+                  return (
+                    <button
+                      key={extraOp}
+                      type="button"
+                      onClick={() =>
+                        setModalTostada((prev) => {
+                          if (!prev) return null;
+                          const ya = prev.extras.includes(extraOp);
+                          return {
+                            ...prev,
+                            extras: ya
+                              ? prev.extras.filter((x) => x !== extraOp)
+                              : [...prev.extras, extraOp]
+                          };
+                        })
+                      }
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                        marcado
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 font-black'
+                          : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30 font-semibold'
+                      }`}
+                    >
+                      <span className="text-xs">{marcado ? '✓ ' : '+ '} {extraOp}</span>
+                      <span className="font-mono text-[11px] text-emerald-400">
+                        +{precioExtra.toFixed(2).replace('.', ',')} €
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase text-slate-400 block">
+                Nota adicional (opcional)
+              </label>
+              <input
+                type="text"
+                value={modalTostada.nota}
+                onChange={(e) => setModalTostada((prev) => (prev ? { ...prev, nota: e.target.value } : null))}
+                placeholder="Ej: Muy tostada, pan sin gluten, tomate aparte..."
+                className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2.5 text-xs text-white focus:border-amber-400 outline-none"
+              />
+            </div>
+
+            {(() => {
+              const precioBaseTostada = calcularPrecioBaseTostada(
+                modalTostada.tamano,
+                modalTostada.tipo,
+                preciosTostadaCarta
+              );
+              const importeExtrasTostada = redondearMoneda(
+                calcularImporteExtrasTostada(modalTostada.extras, modalTostada.tamano)
+              );
+              const precioFinalTostada = redondearMoneda(precioBaseTostada + importeExtrasTostada);
+              const resumenTostada = `Tostada ${modalTostada.tamano} · ${modalTostada.tipo}${
+                modalTostada.extras.length > 0 ? ` (+ ${modalTostada.extras.join(', ')})` : ''
+              }`;
+
+              return (
+                <div className="pt-3 border-t border-white/10 space-y-2.5">
+                  <div className="rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-xs text-slate-200 flex items-center justify-between gap-2">
+                    <span className="font-semibold truncate">{resumenTostada}</span>
+                    {modalTostada.extras.length > 0 && (
+                      <span className="font-mono text-[11px] text-emerald-400 shrink-0">
+                        {precioBaseTostada.toFixed(2)} + {importeExtrasTostada.toFixed(2)} €
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400 block font-bold">Precio Final</span>
+                      <span className="text-2xl font-black font-mono text-amber-400">
+                        {precioFinalTostada.toFixed(2)} €
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={confirmarTostada}
+                      className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all"
+                    >
+                      Añadir a Barra
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CONFIGURADOR DE MENÚ EN BARRA */}
+      {modalMenu && (() => {
+        const pasosMenu = obtenerPasosMenu(modalMenu.tipo);
+        const precioFinalMenu = obtenerPrecioMenu(modalMenu.tipo);
+        const todosSeleccionados = pasosMenu.every((_, idx) => Boolean(modalMenu.selecciones[idx]));
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4 print:hidden">
+            <div className="w-full max-w-lg bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+              <div className="flex justify-between items-center border-b border-white/10 pb-3">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-amber-400">Menú Semanal · Barra</span>
+                  <h3 className="text-xl font-black text-white">Configurar Menú</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalMenu(null)}
+                  className="text-slate-400 hover:text-white bg-white/5 p-1.5 rounded-lg cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-black uppercase text-slate-400 block">1. Tipo de Menú</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(['Menú del Día', 'Medio Menú'] as const).map((tipoMenuOp) => {
+                    const precioOp = obtenerPrecioMenu(tipoMenuOp);
+                    const activo = modalMenu.tipo === tipoMenuOp;
+                    return (
+                      <button
+                        key={tipoMenuOp}
+                        type="button"
+                        onClick={() =>
+                          setModalMenu((prev) =>
+                            prev ? { ...prev, tipo: tipoMenuOp, selecciones: {} } : null
+                          )
+                        }
+                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          activo
+                            ? 'bg-amber-500/20 border-amber-400 text-white shadow-md'
+                            : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30'
+                        }`}
+                      >
+                        <span className="font-black text-sm">{tipoMenuOp}</span>
+                        <span className="font-mono text-xs font-bold text-amber-400 shrink-0">
+                          {precioOp.toFixed(2)} €
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {pasosMenu.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200">
+                  No hay platos configurados para hoy en el menú semanal. Configura el menú semanal para ver los platos aquí.
+                </div>
+              ) : (
+                pasosMenu.map((paso, pasoIdx) => (
+                  <div key={`${modalMenu.tipo}_${pasoIdx}`} className="space-y-2">
+                    <label className="text-xs font-black uppercase text-slate-400 block">
+                      {pasoIdx + 2}. {paso.titulo}
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {paso.opciones.map((opcion, opIdx) => {
+                        const activo = modalMenu.selecciones[pasoIdx]?.nombre === opcion.nombre;
+                        return (
+                          <button
+                            key={opIdx}
+                            type="button"
+                            onClick={() =>
+                              setModalMenu((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      selecciones: { ...prev.selecciones, [pasoIdx]: opcion }
+                                    }
+                                  : null
+                              )
+                            }
+                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                              activo
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-200 font-black'
+                                : 'bg-black/50 border-white/10 text-slate-300 hover:border-white/30 font-semibold'
+                            }`}
+                          >
+                            <span className="text-xs">{opcion.nombre}</span>
+                            {activo && <Check className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold uppercase text-slate-400 block">
+                  Nota adicional (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={modalMenu.nota}
+                  onChange={(e) => setModalMenu((prev) => (prev ? { ...prev, nota: e.target.value } : null))}
+                  placeholder="Ej: Sin sal, muy hecho, postre para llevar..."
+                  className="w-full rounded-xl bg-black/60 border border-white/15 px-3 py-2.5 text-xs text-white focus:border-amber-400 outline-none"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] uppercase text-slate-400 block font-bold">Precio Final</span>
+                  <span className="text-2xl font-black font-mono text-amber-400">
+                    {precioFinalMenu.toFixed(2)} €
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={pasosMenu.length > 0 && !todosSeleccionados}
+                  onClick={confirmarMenu}
+                  className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer shadow-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Añadir a Barra
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

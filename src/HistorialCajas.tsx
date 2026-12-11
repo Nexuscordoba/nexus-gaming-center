@@ -259,7 +259,7 @@ export default function HistorialCajas({
                     <td className="p-3.5 text-right font-mono text-slate-200">
                       <div>{formatearEuros(efectivoTeorico)}</div>
                       <div className="text-[10px] text-slate-500">
-                        Ventas ef.: {formatearEuros(ventasEfectivo)}
+                        Fondo: {formatearEuros(fondoInicial)} + Ventas ef.: {formatearEuros(ventasEfectivo)}
                       </div>
                     </td>
                     <td className="p-3.5 text-right font-mono font-bold text-white">
