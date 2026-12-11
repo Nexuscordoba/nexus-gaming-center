@@ -227,11 +227,13 @@ export default function ComidasNavidadSection() {
   return (
     <section
       id="comidas-navidad"
-      className="relative overflow-hidden rounded-3xl border border-amber-400/35 bg-gradient-to-b from-[#1a1316] via-[#121824] to-[#0e1420] p-6 sm:p-10 shadow-2xl shadow-black/45 ring-1 ring-inset ring-white/[0.05]"
+      className="relative scroll-mt-24 mt-4 rounded-3xl border border-amber-400/35 bg-gradient-to-b from-[#1a1316] via-[#121824] to-[#0e1420] px-6 pt-8 pb-6 sm:px-10 sm:pt-12 sm:pb-10 shadow-2xl shadow-black/45 ring-1 ring-inset ring-white/[0.05]"
     >
       {/* Decoración sutil de fondo */}
-      <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-red-500/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-amber-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+        <div className="absolute -top-24 -right-24 h-72 w-72 rounded-full bg-red-500/10 blur-3xl" />
+        <div className="absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-amber-500/10 blur-3xl" />
+      </div>
 
       <div className="relative z-10 space-y-8">
         {/* Cabecera de la sección */}
@@ -241,7 +243,7 @@ export default function ComidasNavidadSection() {
               <Sparkles className="h-3.5 w-3.5 text-amber-400" />
               <span>Especial Celebraciones · Café Bar Nexus</span>
             </div>
-            <h2 className="font-display text-2xl sm:text-4xl font-black text-white tracking-tight uppercase">
+            <h2 className="font-display text-2xl sm:text-4xl font-black text-white tracking-tight leading-[1.15] py-0.5 uppercase">
               Comidas de Empresa y{' '}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400">
                 Navidad

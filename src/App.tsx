@@ -891,35 +891,49 @@ export default function App() {
             </span>
           </div>
 
-          <nav className="flex items-center gap-1.5 sm:gap-3 text-sm shrink-0">
+          <nav className="flex items-center gap-1.5 sm:gap-2.5 text-sm shrink-0">
             {currentView !== 'home' ? (
               <>
                 <button
-                  onClick={() => navigateTo('bar')}
-                  className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
-                    currentView === 'bar'
+                  onClick={() => {
+                    setIrANavidadEnBar(false);
+                    navigateTo('bar');
+                  }}
+                  className={`h-9 px-2.5 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    currentView === 'bar' && !irANavidadEnBar
                       ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
-                      : 'border-white/10 bg-white/5 text-slate-300 hover:text-amber-300 hover:bg-white/10'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 hover:border-white/20'
                   }`}
                 >
-                  <Coffee className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400 shrink-0" />
+                  <Coffee className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                   <span className="hidden sm:inline">Cafetería & Menú</span>
                   <span className="sm:hidden">Menú</span>
                 </button>
                 <button
                   onClick={() => {
-                    window.location.hash = 'navidad';
+                    setIrANavidadEnBar(true);
+                    if (currentView === 'bar') {
+                      document.getElementById('comidas-navidad')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    } else {
+                      window.location.hash = 'navidad';
+                    }
                   }}
-                  className="rounded-xl bg-[#1a1316]/90 backdrop-blur-md border border-red-400/45 text-amber-200 px-6 py-3.5 font-bold hover:bg-[#26181c] hover:border-amber-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
+                  className={`h-9 px-2.5 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    currentView === 'bar' && irANavidadEnBar
+                      ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 hover:border-white/20'
+                  }`}
                 >
-                  <span>🎄 Comidas Empresa & Navidad</span>
+                  <span className="shrink-0">🎄</span>
+                  <span className="hidden md:inline">Comidas Empresa & Navidad</span>
+                  <span className="md:hidden">Navidad</span>
                 </button>
                 <button
                   onClick={() => navigateTo('guisos')}
-                  className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs sm:text-sm font-bold transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
+                  className={`h-9 px-2.5 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     currentView === 'guisos'
                       ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
-                      : 'border-amber-500/30 bg-amber-950/30 text-amber-300 hover:bg-amber-900/40'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 hover:border-white/20'
                   }`}
                 >
                   <span className="shrink-0">🍲</span>
@@ -928,7 +942,7 @@ export default function App() {
                 </button>
                 <button
                   onClick={() => navigateTo('home')}
-                  className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                   <span className="hidden sm:inline">Volver a la web principal</span>
@@ -939,15 +953,15 @@ export default function App() {
               <>
                 <button 
                   onClick={() => navigateTo('bar')} 
-                  className="h-9 px-2.5 sm:px-3 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-amber-400 font-semibold hover:text-amber-300 transition-all flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
+                  className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-slate-200 hover:text-amber-300 font-semibold transition-all flex items-center gap-1.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
                 >
-                  <Coffee className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                  <Coffee className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400 shrink-0" />
                   <span className="hidden sm:inline">Cafetería & Menú</span>
                   <span className="sm:hidden">Menú</span>
                 </button>
                 <button 
                   onClick={() => navigateTo('guisos')} 
-                  className="h-9 px-2.5 sm:px-3 rounded-xl border border-orange-500/30 bg-orange-950/30 hover:bg-orange-900/40 text-orange-400 font-bold hover:text-orange-300 transition-all flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
+                  className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-slate-200 hover:text-amber-300 font-semibold transition-all flex items-center gap-1.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
                 >
                   <span className="shrink-0">🍲</span>
                   <span className="hidden sm:inline">Guisos de la Casa</span>
@@ -955,9 +969,9 @@ export default function App() {
                 </button>
                 <a 
                   href="https://escape.nexusgamingcenter.es" 
-                  className="h-9 px-2.5 sm:px-3 rounded-xl border border-cyan-500/30 bg-cyan-950/30 hover:bg-cyan-900/40 text-cyan-400 font-semibold hover:text-cyan-300 transition-all flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm whitespace-nowrap"
+                  className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-slate-200 hover:text-cyan-300 font-semibold transition-all flex items-center gap-1.5 text-xs sm:text-sm whitespace-nowrap"
                 >
-                  <KeyRound className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                  <KeyRound className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-cyan-400 shrink-0" />
                   <span className="hidden sm:inline">Escape Rooms</span>
                   <span className="sm:hidden">Escape</span>
                 </a>
