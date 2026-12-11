@@ -23,6 +23,7 @@ export interface ItemCartaPublica {
   descripcion?: string;
   familia: FamiliaCartaId;
   categoriaNombre: string;
+  subgrupo?: string;
   precio?: number;
   precioTexto?: string;
   precio1?: number; // Media
@@ -79,7 +80,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     descripcion: '1º + 2º + pan + postre o café + bebida',
     familia: 'menu_dia',
     categoriaNombre: 'Menú del Día',
-    precio: 13.0,
+    precio: 12.0,
     alergenos: ['Gluten'],
     trazas: ['Lácteos', 'Huevo']
   },
@@ -89,7 +90,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     descripcion: '1 plato + postre o café + bebida',
     familia: 'menu_dia',
     categoriaNombre: 'Menú del Día',
-    precio: 9.0,
+    precio: 8.0,
     alergenos: ['Gluten'],
     trazas: ['Lácteos', 'Huevo']
   },
@@ -164,11 +165,11 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
   {
     id: 'of-tostada-jamon',
     nombre: 'Tostada Jamón serrano',
-    descripcion: 'Con aceite y tomate',
+    descripcion: 'con aceite y tomate',
     familia: 'desayunos',
     categoriaNombre: 'Desayunos y Cafés',
-    precio1: 2.3,
-    precio2: 3.5,
+    precio1: 1.8,
+    precio2: 2.9,
     alergenos: ['Gluten'],
     trazas: ['Sésamo']
   },
@@ -331,11 +332,13 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
   },
 
   // 6. BEBIDAS
+  // SIN ALCOHOL
   {
     id: 'of-agua-50',
     nombre: 'Agua mineral (50 cl)',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Sin alcohol',
     precio: 1.0,
     alergenos: [],
     trazas: []
@@ -345,15 +348,18 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Agua mineral (litro y medio)',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Sin alcohol',
     precio: 2.5,
     alergenos: [],
     trazas: []
   },
   {
     id: 'of-refrescos',
-    nombre: 'Refrescos (Coca-Cola, Fanta, Nestea, Tónica)',
+    nombre: 'Refrescos',
+    descripcion: 'Coca-Cola, Fanta, Nestea, Tónica',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Sin alcohol',
     precio: 2.0,
     alergenos: [],
     trazas: []
@@ -363,7 +369,8 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Aquarius',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
-    precio: 2.3,
+    subgrupo: 'Sin alcohol',
+    precio: 2.0,
     alergenos: [],
     trazas: []
   },
@@ -372,6 +379,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Monster',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Sin alcohol',
     precio: 2.5,
     alergenos: [],
     trazas: []
@@ -381,6 +389,18 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Zumos en botella (melocotón, piña) / Batidos',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Sin alcohol',
+    precio: 2.2,
+    alergenos: ['Lácteos'],
+    trazas: []
+  },
+  {
+    id: 'of-batido-proteico',
+    nombre: 'Batido proteico',
+    descripcion: 'Chocolate, vainilla y fresa',
+    familia: 'bebidas',
+    categoriaNombre: 'Bebidas',
+    subgrupo: 'Sin alcohol',
     precio: 2.2,
     alergenos: ['Lácteos'],
     trazas: []
@@ -390,15 +410,19 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Cerveza sin alcohol (lata)',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Sin alcohol',
     precio: 2.0,
     alergenos: ['Gluten'],
     trazas: []
   },
+
+  // CERVEZAS Y VINOS
   {
     id: 'of-cana',
     nombre: 'Caña de cerveza',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
     precio: 1.6,
     alergenos: ['Gluten'],
     trazas: []
@@ -408,6 +432,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Tubo / Copa de cerveza / Tercio',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
     precio: 2.2,
     alergenos: ['Gluten'],
     trazas: []
@@ -417,6 +442,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Maceta de cerveza',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
     precio: 3.0,
     alergenos: ['Gluten'],
     trazas: []
@@ -426,6 +452,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Botellín de cerveza 1925',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
     precio: 3.2,
     alergenos: ['Gluten'],
     trazas: []
@@ -435,15 +462,18 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Botellín de cerveza Especial',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
     precio: 2.8,
     alergenos: ['Gluten'],
     trazas: []
   },
   {
     id: 'of-copa-vino',
-    nombre: 'Copa de vino (Montilla-Moriles, Rioja, Ribera, Verdejo)',
+    nombre: 'Copa de vino',
+    descripcion: 'Montilla-Moriles, Rioja, Ribera, Verdejo',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
     precio: 2.8,
     alergenos: ['Sulfitos'],
     trazas: []
@@ -453,6 +483,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Medio de vino',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
     precio: 2.0,
     alergenos: ['Sulfitos'],
     trazas: []
@@ -462,15 +493,19 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Sangría',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
     precio: 2.0,
     alergenos: ['Sulfitos'],
     trazas: []
   },
+
+  // COPAS Y LICORES
   {
     id: 'of-carajillo',
     nombre: 'Carajillo',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Copas y licores',
     precio: 2.2,
     alergenos: ['Lácteos'],
     trazas: []
@@ -480,6 +515,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Copa de anís',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Copas y licores',
     precio: 3.0,
     alergenos: [],
     trazas: []
@@ -489,6 +525,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Combinado con refresco',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Copas y licores',
     precio: 6.0,
     alergenos: [],
     trazas: []
@@ -498,6 +535,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Combinado con bebida energética',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Copas y licores',
     precio: 7.0,
     alergenos: [],
     trazas: []
@@ -507,68 +545,12 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     nombre: 'Chupitos',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
+    subgrupo: 'Copas y licores',
     precio: 2.0,
     alergenos: [],
     trazas: []
   }
 ];
-
-function inferirFamiliaDesdeProducto(nombre: string, categoria: string): FamiliaCartaId {
-  const txt = `${nombre} ${categoria}`
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-
-  if (txt.includes('menu') || txt.includes('guiso')) return 'menu_dia';
-  if (txt.includes('pizza')) return 'pizzas';
-  if (
-    txt.includes('tapa') ||
-    txt.includes('racion') ||
-    txt.includes('salmorejo') ||
-    txt.includes('ensaladilla') ||
-    txt.includes('flamenquin') ||
-    txt.includes('san jacobo')
-  ) {
-    return 'tapas';
-  }
-  if (
-    txt.includes('cafe') ||
-    txt.includes('tostada') ||
-    txt.includes('infusion') ||
-    txt.includes('cola cao') ||
-    txt.includes('chocolate') ||
-    txt.includes('desayuno') ||
-    txt.includes('zumo de naranja')
-  ) {
-    return 'desayunos';
-  }
-  if (
-    txt.includes('agua') ||
-    txt.includes('coca') ||
-    txt.includes('fanta') ||
-    txt.includes('nestea') ||
-    txt.includes('aquarius') ||
-    txt.includes('monster') ||
-    txt.includes('cerveza') ||
-    txt.includes('cana') ||
-    txt.includes('tubo') ||
-    txt.includes('maceta') ||
-    txt.includes('botellin') ||
-    txt.includes('refresco') ||
-    txt.includes('zumo') ||
-    txt.includes('batido') ||
-    txt.includes('sangria') ||
-    txt.includes('vino') ||
-    txt.includes('copa') ||
-    txt.includes('carajillo') ||
-    txt.includes('anis') ||
-    txt.includes('combinado') ||
-    txt.includes('chupito')
-  ) {
-    return 'bebidas';
-  }
-  return 'bocadillos';
-}
 
 export function formatearPrecioEuro(precio?: number): string {
   if (typeof precio !== 'number' || Number.isNaN(precio)) return '';
@@ -586,10 +568,15 @@ export interface ProductoCartaDB {
   trazas?: string[];
 }
 
+const ALIAS_NOMBRE_DB: Record<string, string> = {
+  'agua mineral (1,5 l)': 'agua mineral (litro y medio)',
+  'agua mineral 1,5 l': 'agua mineral (litro y medio)'
+};
+
 /**
- * Combina los productos activos de `productos_carta` en Supabase con la carta oficial
- * de Café Bar Nexus para garantizar que las 6 familias, precios exactos y alérgenos
- * siempre se muestren completos y actualizados.
+ * Sincroniza la carta pública con la definición oficial de `carta-cafe-bar-nexus.pdf`,
+ * enriqueciendo imágenes y alérgenos desde `productos_carta` en Supabase sin alterar
+ * las categorías, el orden, los artículos ni los precios oficiales del PDF.
  */
 export function construirCartaPublica(productosDB: ProductoCartaDB[]): ItemCartaPublica[] {
   const resultado: ItemCartaPublica[] = ITEMS_CARTA_OFICIAL.map((item) => ({ ...item }));
@@ -605,9 +592,17 @@ export function construirCartaPublica(productosDB: ProductoCartaDB[]): ItemCarta
     if (dbProd.activo !== true) continue;
     const nombreDB = String(dbProd.nombre || '').trim();
     if (!nombreDB) continue;
-    const nombreNorm = normalizar(nombreDB);
+    const nombreNormRaw = normalizar(nombreDB);
+    const nombreNorm = ALIAS_NOMBRE_DB[nombreNormRaw] || nombreNormRaw;
     const catNorm = normalizar(String(dbProd.categoria || ''));
-    if (catNorm === 'libre' || nombreNorm.includes('articulo libre')) continue;
+    if (
+      catNorm === 'libre' ||
+      catNorm.includes('materia prima') ||
+      nombreNorm.includes('articulo libre') ||
+      nombreNorm === 'tostada'
+    ) {
+      continue;
+    }
 
     const alergenosDB = Array.isArray(dbProd.alergenos) ? dbProd.alergenos : undefined;
     const trazasDB = Array.isArray(dbProd.trazas) ? dbProd.trazas : undefined;
@@ -620,27 +615,10 @@ export function construirCartaPublica(productosDB: ProductoCartaDB[]): ItemCarta
     if (match) {
       if (alergenosDB && alergenosDB.length > 0) match.alergenos = alergenosDB;
       if (trazasDB && trazasDB.length > 0) match.trazas = trazasDB;
-      if (typeof dbProd.precio === 'number' && match.precio !== undefined && match.precio1 === undefined) {
-        match.precio = dbProd.precio;
-      }
       if (typeof dbProd.imagen_url === 'string' && dbProd.imagen_url.trim()) {
         match.imagenUrl = dbProd.imagen_url.trim();
       }
       match.desdeDB = true;
-    } else {
-      const familia = inferirFamiliaDesdeProducto(nombreDB, String(dbProd.categoria || ''));
-      const famDef = FAMILIAS_OFICIALES.find((f) => f.id === familia);
-      resultado.push({
-        id: `db-${dbProd.id}`,
-        nombre: nombreDB,
-        familia,
-        categoriaNombre: famDef?.nombre || String(dbProd.categoria || 'Carta'),
-        precio: Number(dbProd.precio || 0),
-        imagenUrl: typeof dbProd.imagen_url === 'string' && dbProd.imagen_url.trim() ? dbProd.imagen_url.trim() : undefined,
-        alergenos: alergenosDB || [],
-        trazas: trazasDB || [],
-        desdeDB: true
-      });
     }
   }
 

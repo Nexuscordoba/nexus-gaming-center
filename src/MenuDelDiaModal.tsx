@@ -171,14 +171,14 @@ export default function MenuDelDiaModal({
   const precioMenuCompleto =
     menuDiaInfo?.precio !== undefined
       ? formatearPrecioEuro(menuDiaInfo.precio)
-      : menuDiaInfo?.precioTexto || '13,00 €';
+      : menuDiaInfo?.precioTexto || '12,00 €';
   const condicionesMenuCompleto =
     menuDiaInfo?.descripcion || '1º + 2º + pan + postre o café + bebida';
 
   const precioMedioMenu =
     medioMenuInfo?.precio !== undefined
       ? formatearPrecioEuro(medioMenuInfo.precio)
-      : medioMenuInfo?.precioTexto || '9,00 €';
+      : medioMenuInfo?.precioTexto || '8,00 €';
   const condicionesMedioMenu =
     medioMenuInfo?.descripcion || '1 plato + postre o café + bebida';
 

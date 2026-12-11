@@ -134,6 +134,10 @@ export default function CartaBarPublicView({
       if (!precioTexto) {
         if (item.precio1 !== undefined && item.precio2 !== undefined) {
           precioTexto = `${formatearPrecioEuro(item.precio1)} / ${formatearPrecioEuro(item.precio2)}`;
+        } else if (item.precio2 !== undefined) {
+          precioTexto = formatearPrecioEuro(item.precio2);
+        } else if (item.precio1 !== undefined) {
+          precioTexto = formatearPrecioEuro(item.precio1);
         } else if (item.precio !== undefined) {
           precioTexto = formatearPrecioEuro(item.precio);
         }
@@ -385,85 +389,102 @@ export default function CartaBarPublicView({
                   </div>
                 ) : (
                   <div className="divide-y divide-white/[0.07]">
-                    {itemsFamilia.map((item: ItemCartaPublica) => (
-                      <div
-                        key={item.id}
-                        className="px-6 py-4 sm:py-5 hover:bg-white/[0.03] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5"
-                      >
-                        <div className="flex items-start gap-4 flex-1 min-w-0">
-                          {item.imagenUrl && (
-                            <img
-                              src={item.imagenUrl}
-                              alt={item.nombre}
-                              loading="lazy"
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none';
-                              }}
-                              className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-white/10 shadow-md shrink-0 bg-slate-900"
-                            />
+                    {itemsFamilia.map((item: ItemCartaPublica, idx: number) => {
+                      const prevSubgrupo = idx > 0 ? itemsFamilia[idx - 1].subgrupo : undefined;
+                      const mostrarSubgrupo = Boolean(item.subgrupo && item.subgrupo !== prevSubgrupo);
+
+                      return (
+                        <div key={item.id}>
+                          {mostrarSubgrupo && (
+                            <div className="px-6 py-2.5 bg-white/[0.03] border-b border-white/[0.07] text-[11px] font-black uppercase tracking-widest text-amber-300/90">
+                              {item.subgrupo}
+                            </div>
                           )}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2.5">
-                              <span className="font-bold text-base sm:text-[17px] text-slate-50 tracking-tight leading-snug">
-                                {item.nombre}
-                              </span>
-                              {item.esGuisosLink && (
-                                <button
-                                  type="button"
-                                  onClick={onIrAGuisos}
-                                  className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30 cursor-pointer transition-colors"
-                                >
-                                  <span>🍲 Ver calendario semanal</span>
-                                  <ArrowRight className="h-3 w-3" />
-                                </button>
+                          <div className="px-6 py-4 sm:py-5 hover:bg-white/[0.03] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5">
+                            <div className="flex items-start gap-4 flex-1 min-w-0">
+                              {item.imagenUrl && (
+                                <img
+                                  src={item.imagenUrl}
+                                  alt={item.nombre}
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = 'none';
+                                  }}
+                                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-white/10 shadow-md shrink-0 bg-slate-900"
+                                />
+                              )}
+                              <div className="flex-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                  <span className="font-bold text-base sm:text-[17px] text-slate-50 tracking-tight leading-snug">
+                                    {item.nombre}
+                                  </span>
+                                  {item.esGuisosLink && (
+                                    <button
+                                      type="button"
+                                      onClick={onIrAGuisos}
+                                      className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30 cursor-pointer transition-colors"
+                                    >
+                                      <span>🍲 Ver calendario semanal</span>
+                                      <ArrowRight className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
+                                {item.descripcion && (
+                                  <p className="text-xs sm:text-[13px] text-slate-400 mt-1 leading-relaxed">
+                                    {item.descripcion}
+                                  </p>
+                                )}
+                                <AlergenosBadges alergenos={item.alergenos} trazas={item.trazas} />
+                              </div>
+                            </div>
+
+                            {/* Precios */}
+                            <div className="flex items-center justify-end gap-4 sm:gap-5 shrink-0 pt-1 sm:pt-0">
+                              {item.precio1 !== undefined || item.precio2 !== undefined ? (
+                                <>
+                                  {item.precio1 !== undefined ? (
+                                    <div className="w-20 text-right">
+                                      {fam.columnaPrecio1 && (
+                                        <span className="sm:hidden block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">
+                                          {fam.columnaPrecio1}
+                                        </span>
+                                      )}
+                                      <span className="font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
+                                        {formatearPrecioEuro(item.precio1)}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <div className="hidden sm:block w-20 text-right text-slate-600 text-sm font-semibold">
+                                      —
+                                    </div>
+                                  )}
+                                  {item.precio2 !== undefined && (
+                                    <div className="w-20 text-right">
+                                      {fam.columnaPrecio2 && (
+                                        <span className="sm:hidden block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">
+                                          {fam.columnaPrecio2}
+                                        </span>
+                                      )}
+                                      <span className="font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
+                                        {formatearPrecioEuro(item.precio2)}
+                                      </span>
+                                    </div>
+                                  )}
+                                </>
+                              ) : item.precioTexto ? (
+                                <span className="inline-flex items-center rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-1 font-display font-extrabold text-sm sm:text-base text-amber-300 tabular-nums">
+                                  {item.precioTexto}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-1 font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
+                                  {formatearPrecioEuro(item.precio)}
+                                </span>
                               )}
                             </div>
-                            {item.descripcion && (
-                              <p className="text-xs sm:text-[13px] text-slate-400 mt-1 leading-relaxed">
-                                {item.descripcion}
-                              </p>
-                            )}
-                            <AlergenosBadges alergenos={item.alergenos} trazas={item.trazas} />
                           </div>
                         </div>
-
-                        {/* Precios */}
-                        <div className="flex items-center justify-end gap-4 sm:gap-5 shrink-0 pt-1 sm:pt-0">
-                          {item.precio1 !== undefined && item.precio2 !== undefined ? (
-                            <>
-                              <div className="w-20 text-right">
-                                {fam.columnaPrecio1 && (
-                                  <span className="sm:hidden block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">
-                                    {fam.columnaPrecio1}
-                                  </span>
-                                )}
-                                <span className="font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
-                                  {formatearPrecioEuro(item.precio1)}
-                                </span>
-                              </div>
-                              <div className="w-20 text-right">
-                                {fam.columnaPrecio2 && (
-                                  <span className="sm:hidden block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">
-                                    {fam.columnaPrecio2}
-                                  </span>
-                                )}
-                                <span className="font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
-                                  {formatearPrecioEuro(item.precio2)}
-                                </span>
-                              </div>
-                            </>
-                          ) : item.precioTexto ? (
-                            <span className="inline-flex items-center rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-1 font-display font-extrabold text-sm sm:text-base text-amber-300 tabular-nums">
-                              {item.precioTexto}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-1 font-display font-extrabold text-base sm:text-lg text-amber-300 tabular-nums">
-                              {formatearPrecioEuro(item.precio)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
