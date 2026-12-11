@@ -2,7 +2,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
   Clock,
-  FileText,
   Download,
   UtensilsCrossed,
   ArrowRight,
@@ -179,96 +178,150 @@ export default function CartaBarPublicView({
   return (
     <main className="flex-grow">
       {/* CABECERA COMPACTA DE ACCESO DIRECTO QR */}
-      <section className="relative overflow-hidden py-12 sm:py-16 border-b border-white/10">
+      <section className="relative overflow-hidden py-14 sm:py-20 border-b border-white/10">
         <div className="absolute inset-0 z-0">
           <img
             src="https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=2000&q=85"
             alt="Café Bar Nexus"
             className="w-full h-full object-cover object-center opacity-55 brightness-95 contrast-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/65 to-[#0b0f17]/35" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(245,158,11,0.14),_transparent_55%)]" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/70 to-[#0b0f17]/40" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(245,158,11,0.16),_transparent_55%)]" />
         </div>
 
         <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
-          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-7">
-            <div className="lg:max-w-md xl:max-w-lg">
-              <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#181410]/85 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-amber-200 mb-4 shadow-[0_0_20px_rgba(245,158,11,0.18)]">
-                <Clock className="w-3.5 h-3.5 text-amber-400" />
-                <span>Lunes a Viernes de 7:00 a 17:00 · Polígono Chinales 45</span>
-              </div>
-
-              <h1 className="font-display text-3xl sm:text-5xl font-black text-white tracking-tight uppercase drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">
-                Café Bar{' '}
-                <span className="text-amber-400 drop-shadow-[0_0_25px_rgba(245,158,11,0.45)]">
-                  Nexus
-                </span>
-              </h1>
-              <p className="mt-3 text-sm sm:text-base text-slate-100/90 max-w-2xl leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
-                Carta oficial, desayunos, menú del día casero, tapas y guisos de la casa.
-              </p>
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#181410]/85 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-amber-200 mb-5 shadow-[0_0_20px_rgba(245,158,11,0.18)]">
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span>Lunes a Viernes de 7:00 a 17:00 · Polígono Chinales 45</span>
             </div>
 
-            {/* ACCESOS DIRECTOS VISIBLES SIN SCROLL EN MÓVIL (QR) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:justify-end gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  document.getElementById('comidas-navidad')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                }
-                className="rounded-xl bg-gradient-to-r from-red-600 via-amber-500 to-amber-400 px-5 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(245,158,11,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Sparkles className="h-4 w-4 shrink-0" />
-                <span>Comidas Empresa & Navidad</span>
-              </button>
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight uppercase drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">
+              Café Bar{' '}
+              <span className="text-amber-400 drop-shadow-[0_0_25px_rgba(245,158,11,0.45)]">
+                Nexus
+              </span>
+            </h1>
+            <p className="mt-3.5 text-sm sm:text-base text-slate-100/90 max-w-xl leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+              Carta oficial, desayunos, menú del día casero, tapas y guisos de la casa.
+            </p>
 
+            {/* ÚNICAMENTE 2 ACCIONES PRINCIPALES BIEN EQUILIBRADAS */}
+            <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-3.5">
               <button
                 type="button"
                 onClick={() => setModalReservaAbierto(true)}
-                className="rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 px-5 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(16,185,129,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-6 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(245,158,11,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <CalendarDays className="h-4 w-4 shrink-0" />
                 <span>Reservar Mesa / Menú del Día</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setModalMenuDiaAbierto(true)}
-                className="rounded-xl bg-[#121824]/90 backdrop-blur-md hover:bg-[#1a2233] border border-amber-400/45 hover:border-amber-300/80 text-amber-200 hover:text-amber-100 px-5 py-3.5 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-black/25 hover:-translate-y-0.5"
-              >
-                <Soup className="h-4 w-4 text-amber-400 shrink-0" />
-                <span>Menú del Día</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onIrAGuisos}
-                className="rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-5 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(245,158,11,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <ChefHat className="h-4 w-4 shrink-0" />
-                <span>Platos del Día y Guisos</span>
-                <ArrowRight className="h-4 w-4 shrink-0" />
               </button>
 
               <a
                 href="/carta-cafe-bar-nexus.pdf?v=2"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-xl bg-[#121824]/90 backdrop-blur-md hover:bg-[#1a2233] border border-white/20 text-slate-100 px-5 py-3.5 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg shadow-black/25 hover:-translate-y-0.5"
+                className="rounded-xl bg-[#0d121c]/65 backdrop-blur-md hover:bg-[#151d2c]/80 border border-white/20 hover:border-amber-300/45 text-slate-100 px-6 py-3.5 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 shadow-lg shadow-black/25 hover:-translate-y-0.5"
               >
-                <FileText className="h-4 w-4 text-cyan-400 shrink-0" />
-                <span>Carta Oficial PDF</span>
-                <Download className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <Download className="h-4 w-4 text-amber-300 shrink-0" />
+                <span>Descargar Carta PDF</span>
               </a>
             </div>
           </div>
         </div>
       </section>
 
+      {/* BANNER EDITORIAL: COMIDAS DE EMPRESA Y GRUPOS */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
+        <div className="relative overflow-hidden rounded-2xl border border-amber-400/35 bg-gradient-to-r from-[#1a1316] via-[#141925] to-[#121824] px-6 py-5 sm:px-8 sm:py-6 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-amber-500/10 blur-3xl" />
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-0.5 text-[10px] font-black uppercase tracking-widest text-amber-300">
+                <Sparkles className="h-3 w-3 text-amber-400" />
+                <span>Especial Navidad</span>
+              </div>
+              <h2 className="font-display text-xl sm:text-2xl font-black text-white tracking-tight">
+                Comidas de Empresa y Grupos
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300">
+                Menús especiales de 29 € y 32 € por persona · Salón hasta 50 plazas
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById('comidas-navidad')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="rounded-xl bg-amber-400/15 hover:bg-amber-400 text-amber-200 hover:text-slate-950 border border-amber-400/45 px-5 py-3 text-xs sm:text-sm font-black uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            >
+              <span>Ver menús y solicitar fecha</span>
+              <ArrowRight className="h-4 w-4 shrink-0" />
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* CUERPO PRINCIPAL DE LA CARTA */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
-        {/* SECCIÓN COMIDAS DE EMPRESA Y NAVIDAD */}
-        <ComidasNavidadSection />
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+        {/* BARRA DE NAVEGACIÓN DE LA CARTA (MENÚ DEL DÍA, GUISOS Y FAMILIAS) */}
+        <div className="rounded-2xl border border-slate-700/60 bg-[#121824]/90 backdrop-blur-md p-3 sm:p-4 space-y-3 shadow-lg shadow-black/25">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
+            <span className="text-[11px] font-black uppercase tracking-widest text-slate-400 px-1">
+              Secciones de Cafetería
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setModalMenuDiaAbierto(true)}
+                className="rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 px-3.5 py-2 text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Soup className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span>Menú del Día</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onIrAGuisos}
+                className="rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-400/40 text-orange-200 px-3.5 py-2 text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ChefHat className="h-3.5 w-3.5 text-orange-400 shrink-0" />
+                <span>Platos del Día y Guisos</span>
+                <ArrowRight className="h-3 w-3 shrink-0" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => setFamiliaActiva('TODAS')}
+              className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold border transition-all cursor-pointer ${
+                familiaActiva === 'TODAS'
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/20'
+                  : 'bg-[#0e131d] text-slate-300 border-slate-700/60 hover:border-slate-500 hover:text-white'
+              }`}
+            >
+              Todas las Familias ({FAMILIAS_OFICIALES.length})
+            </button>
+            {FAMILIAS_OFICIALES.map((fam) => (
+              <button
+                key={fam.id}
+                type="button"
+                onClick={() => setFamiliaActiva(fam.id)}
+                className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  familiaActiva === fam.id
+                    ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/20'
+                    : 'bg-[#0e131d] text-slate-300 border-slate-700/60 hover:border-slate-500 hover:text-white'
+                }`}
+              >
+                {renderIconoFamilia(fam.id)}
+                <span>{fam.nombre}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         {/* FILTROS RÁPIDOS DE ALÉRGENOS */}
         <FiltroAlergenosBar
@@ -283,36 +336,6 @@ export default function CartaBarPublicView({
           onAbrirTablaAlergenos={() => setModalAlergenosAbierto(true)}
           totalOcultos={totalOcultos}
         />
-
-        {/* PESTAÑAS DE LAS FAMILIAS */}
-        <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setFamiliaActiva('TODAS')}
-            className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold border transition-all cursor-pointer ${
-              familiaActiva === 'TODAS'
-                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/20'
-                : 'bg-[#121824] text-slate-300 border-slate-700/60 hover:border-slate-500 hover:text-white'
-            }`}
-          >
-            Todas las Familias ({FAMILIAS_OFICIALES.length})
-          </button>
-          {FAMILIAS_OFICIALES.map((fam) => (
-            <button
-              key={fam.id}
-              type="button"
-              onClick={() => setFamiliaActiva(fam.id)}
-              className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                familiaActiva === fam.id
-                  ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/20'
-                  : 'bg-[#121824] text-slate-300 border-slate-700/60 hover:border-slate-500 hover:text-white'
-              }`}
-            >
-              {renderIconoFamilia(fam.id)}
-              <span>{fam.nombre}</span>
-            </button>
-          ))}
-        </div>
 
         {loading && (
           <div className="text-xs text-slate-400 flex items-center gap-2">
@@ -447,6 +470,9 @@ export default function CartaBarPublicView({
             );
           })}
         </div>
+
+        {/* SECCIÓN COMIDAS DE EMPRESA Y NAVIDAD */}
+        <ComidasNavidadSection />
 
         {/* AVISO LEGAL EXACTA CARTA */}
         <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
