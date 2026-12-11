@@ -39,9 +39,10 @@ import FidelidadPublicView from './FidelidadPublicView';
 export default function App() {
   const [currentView, setCurrentView] = useState<'home' | 'bar' | 'guisos'>('home');
   const [abrirAlergenosEnBar, setAbrirAlergenosEnBar] = useState(false);
+  const [irANavidadEnBar, setIrANavidadEnBar] = useState(false);
   const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
   const [fidelidadToken, setFidelidadToken] = useState<string>('');
-  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
+  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
 
   const [adminDesbloqueado, setAdminDesbloqueado] = useState(false);
@@ -522,10 +523,16 @@ export default function App() {
 
       if (hashBase === '#bar' || hashBase === '#/bar') {
         setAbrirAlergenosEnBar(quiereAlergenos);
+        setIrANavidadEnBar(hashParams.get('tab') === 'navidad');
         setCurrentView('bar');
         window.scrollTo(0, 0);
+      } else if (hashBase === '#navidad' || hashBase === '#/navidad' || hashBase === '#comidas-navidad' || hashBase === '#comidas-empresa') {
+        setAbrirAlergenosEnBar(false);
+        setIrANavidadEnBar(true);
+        setCurrentView('bar');
       } else if (hashBase === '#guisos' || hashBase === '#/guisos') {
         setAbrirAlergenosEnBar(false);
+        setIrANavidadEnBar(false);
         setCurrentView('guisos');
         window.scrollTo(0, 0);
       } else if (hash === '#staff' || hash === '#equipo') {
@@ -539,6 +546,11 @@ export default function App() {
         setShowCafeteriaMenu(true);
       } else if (hash === '#mesas' || hash === '#/mesas' || hash === '#reservas' || hash === '#backoffice-mesas') {
         setBackofficeTab('mesas');
+        setSubdomainRoute('ventas');
+        setAdminDesbloqueado(true);
+        setShowCafeteriaMenu(true);
+      } else if (hash === '#backoffice-navidad' || hash === '#/backoffice-navidad') {
+        setBackofficeTab('navidad');
         setSubdomainRoute('ventas');
         setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
@@ -895,6 +907,14 @@ export default function App() {
                   <span className="sm:hidden">Menú</span>
                 </button>
                 <button
+                  onClick={() => {
+                    window.location.hash = 'navidad';
+                  }}
+                  className="rounded-xl bg-[#1a1316]/90 backdrop-blur-md border border-red-400/45 text-amber-200 px-6 py-3.5 font-bold hover:bg-[#26181c] hover:border-amber-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
+                >
+                  <span>🎄 Comidas Empresa & Navidad</span>
+                </button>
+                <button
                   onClick={() => navigateTo('guisos')}
                   className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs sm:text-sm font-bold transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
                     currentView === 'guisos'
@@ -957,9 +977,10 @@ export default function App() {
         <GuisosPublicView onIrACartaBar={() => navigateTo('bar')} />
       ) : currentView === 'bar' ? (
         <CartaBarPublicView
-          key={abrirAlergenosEnBar ? 'bar-alergenos' : 'bar'}
+          key={abrirAlergenosEnBar ? 'bar-alergenos' : irANavidadEnBar ? 'bar-navidad' : 'bar'}
           onIrAGuisos={() => navigateTo('guisos')}
           abrirAlergenosInicial={abrirAlergenosEnBar}
+          irANavidadInicial={irANavidadEnBar}
         />
       ) : (
         /* VISTA PRINCIPAL / PORTAL GENERAL */
@@ -999,6 +1020,14 @@ export default function App() {
                 >
                   <Coffee className="h-4 w-4" />
                   Ir a Cafetería & Menús
+                </button>
+                <button
+                  onClick={() => {
+                    window.location.hash = 'navidad';
+                  }}
+                  className="rounded-xl bg-[#1a1316]/90 backdrop-blur-md border border-red-400/45 text-amber-200 px-6 py-3.5 font-bold hover:bg-[#26181c] hover:border-amber-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
+                >
+                  <span>🎄 Comidas Empresa & Navidad</span>
                 </button>
                 <button
                   onClick={() => navigateTo('guisos')}

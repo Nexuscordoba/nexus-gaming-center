@@ -14,6 +14,7 @@ import {
 } from './FiltroFechaVentasBar';
 import GuisosAdminPanel from './GuisosAdminPanel';
 import MesasReservasPanel from './MesasReservasPanel';
+import ComidasNavidadBackofficePanel from './ComidasNavidadBackofficePanel';
 import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
 import FidelidadBackofficePanel from './FidelidadBackofficePanel';
 import BackupBackofficePanel from './BackupBackofficePanel';
@@ -80,7 +81,7 @@ import {
 
 interface BackofficeProps {
   onBack?: () => void;
-  initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos';
+  initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos';
 }
 
 const LIMITE_SUPABASE_DB_MB = 500;
@@ -495,7 +496,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [errorPin, setErrorPin] = useState('');
 
   const [tabActiva, setTabActiva] = useState<
-    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'
+    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'
   >(initialTab);
 
   const [temaBackoffice, setTemaBackoffice] = useState<'claro' | 'oscuro'>(() => {
@@ -4895,6 +4896,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               { id: 'inventario', label: '📦 Stock' },
               { id: 'guisos', label: '🍲 Guisos' },
               { id: 'mesas', label: '🪑 Mesas' },
+              { id: 'navidad', label: '🎄 Navidad' },
               { id: 'fidelidad', label: '🎁 Fidelidad' },
               { id: 'empleados', label: '👥 Empleados' },
               { id: 'configuracion', label: '⚙️ Fiscal y Backup' }
@@ -9423,6 +9425,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         {/* ================= PESTAÑA 8: MESAS Y RESERVAS ================= */}
         {tabActiva === 'mesas' && (
           <MesasReservasPanel notificar={notificar} />
+        )}
+
+        {/* ================= PESTAÑA 8B: COMIDAS DE EMPRESA Y NAVIDAD ================= */}
+        {tabActiva === 'navidad' && (
+          <ComidasNavidadBackofficePanel notificar={notificar} />
         )}
 
         {/* ================= PESTAÑA 9: TARJETAS DE FIDELIZACIÓN ================= */}

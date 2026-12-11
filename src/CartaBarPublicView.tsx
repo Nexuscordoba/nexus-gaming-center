@@ -12,11 +12,13 @@ import {
   CupSoda,
   Sandwich,
   Soup,
-  CalendarDays
+  CalendarDays,
+  Sparkles
 } from 'lucide-react';
 import { supabase } from './supabase';
 import ReservaWebModal from './ReservaWebModal';
 import MenuDelDiaModal from './MenuDelDiaModal';
+import ComidasNavidadSection from './ComidasNavidadSection';
 import {
   FAMILIAS_OFICIALES,
   construirCartaPublica,
@@ -36,11 +38,13 @@ import {
 interface CartaBarPublicViewProps {
   onIrAGuisos: () => void;
   abrirAlergenosInicial?: boolean;
+  irANavidadInicial?: boolean;
 }
 
 export default function CartaBarPublicView({
   onIrAGuisos,
-  abrirAlergenosInicial = false
+  abrirAlergenosInicial = false,
+  irANavidadInicial = false
 }: CartaBarPublicViewProps) {
   const [productosDB, setProductosDB] = useState<ProductoCartaDB[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +54,15 @@ export default function CartaBarPublicView({
   const [modalReservaAbierto, setModalReservaAbierto] = useState(false);
   const [modalMenuDiaAbierto, setModalMenuDiaAbierto] = useState(false);
   const [familiaActiva, setFamiliaActiva] = useState<'TODAS' | FamiliaCartaId>('TODAS');
+
+  useEffect(() => {
+    if (irANavidadInicial) {
+      const timer = setTimeout(() => {
+        document.getElementById('comidas-navidad')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [irANavidadInicial]);
 
   useEffect(() => {
     let mounted = true;
@@ -200,6 +213,17 @@ export default function CartaBarPublicView({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:justify-end gap-2.5 sm:gap-3">
               <button
                 type="button"
+                onClick={() =>
+                  document.getElementById('comidas-navidad')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                className="rounded-xl bg-gradient-to-r from-red-600 via-amber-500 to-amber-400 px-5 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(245,158,11,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Sparkles className="h-4 w-4 shrink-0" />
+                <span>Comidas Empresa & Navidad</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setModalReservaAbierto(true)}
                 className="rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 px-5 py-3.5 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_8px_28px_rgba(16,185,129,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
@@ -243,6 +267,9 @@ export default function CartaBarPublicView({
 
       {/* CUERPO PRINCIPAL DE LA CARTA */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
+        {/* SECCIÓN COMIDAS DE EMPRESA Y NAVIDAD */}
+        <ComidasNavidadSection />
+
         {/* FILTROS RÁPIDOS DE ALÉRGENOS */}
         <FiltroAlergenosBar
           excluidos={excluidos}
