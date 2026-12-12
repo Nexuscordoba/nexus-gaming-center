@@ -17,21 +17,19 @@ import {
 import {
   obtenerConfiguracionFiscal,
   calcularDesgloseImpuestosLineas,
-  obtenerFactorConversion,
   imprimirDocumentoFiscalHTML,
   abrirCajonPortamonedasRawBT,
   redondearMoneda,
   type ConfiguracionFiscal,
-  type LineaTicketFiscal,
-  type UnidadMedida
+  type LineaTicketFiscal
 } from './fiscalService';
 import {
-  descontarStockConCAS,
   actualizarCajaDiariaAtomica,
   obtenerCajaAbiertaUnica,
   esErrorDeRed,
   formatearErrorSupabase
 } from './concurrencyHelpers';
+import { descontarStockVenta } from './stockService';
 import {
   Utensils,
   Plus,
@@ -1443,14 +1441,21 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 }
               }
 
-              const existente = mapMesas[mKey].items.find((x) => x.nombre === it.nombre);
+              const saborIdItem = it.sabor_articulo_id || it.saborArticuloId || undefined;
+              const stockYaDesc = Boolean(it.stock_descontado);
+              const existente = mapMesas[mKey].items.find(
+                (x) =>
+                  x.nombre === it.nombre &&
+                  Boolean(x.stock_descontado) === stockYaDesc &&
+                  (x.sabor_articulo_id || undefined) === saborIdItem
+              );
               if (existente) {
                 existente.cantidad += Number(it.cantidad) || 1;
-                if (it.stock_descontado) existente.stock_descontado = true;
               } else {
                 mapMesas[mKey].items.push({
                   producto_id: it.producto_id,
                   articulo_inventario_id: it.articulo_inventario_id,
+                  sabor_articulo_id: saborIdItem,
                   nombre: it.nombre,
                   precio: Number(it.precio || 0),
                   cantidad: Number(it.cantidad) || 1,
@@ -1459,7 +1464,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                   tipo_iva: it.porcentaje_iva ?? it.tipo_iva,
                   estado_cocina: row.tipo_destino === 'cocina' ? estadoPlato : undefined,
                   listo: row.tipo_destino === 'cocina' ? esPlatoListo : undefined,
-                  stock_descontado: Boolean(it.stock_descontado)
+                  stock_descontado: stockYaDesc
                 });
               }
             });
@@ -2534,7 +2539,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         destino: prodBase?.destino || 'cocina',
         porcentaje_iva: prodBase?.porcentaje_iva ?? 10,
         tipo_iva: prodBase?.tipo_iva ?? 10,
-        id: baseId,
+        id: prodBase?.id ?? baseId,
         idCarritoUnico: baseId,
         cantidad: 1,
         notaExtra: notaLimpia
@@ -2578,7 +2583,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     itemsNuevos.push({
       ...comboActivo,
       nombre: nombrePadre,
-      id: baseId,
+      id: comboActivo.id,
       idCarritoUnico: baseId,
       cantidad: 1
     });
@@ -2846,205 +2851,27 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       producto_id?: number | string;
       articulo_id?: string;
       articulo_inventario_id?: string;
+      sabor_articulo_id?: string | number;
+      saborArticuloId?: string | number;
       nombre: string;
+      precio?: number;
       cantidad: number;
       stock_descontado?: boolean;
     }>
   ) => {
     try {
-      const itemsValidos = (itemsCarrito || []).filter(
-        (item) =>
-          item &&
-          !String(item.nombre || '').includes('├─') &&
-          Number(item.cantidad) > 0 &&
-          !item.stock_descontado
+      const res = await descontarStockVenta(
+        (itemsCarrito || []).map((it) => ({
+          ...it,
+          sabor_articulo_id: it.sabor_articulo_id ? String(it.sabor_articulo_id) : it.saborArticuloId ? String(it.saborArticuloId) : null
+        })),
+        {
+          usuario: camareroActivo?.nombre || 'Camarero',
+          origen: 'Mesa'
+        }
       );
-
-      // Iteración secuencial para evitar condiciones de carrera cuando dos líneas comparten artículo o ingrediente
-      for (const item of itemsValidos) {
-        const cantidadVendida = Number(item.cantidad || 0);
-        if (cantidadVendida <= 0) continue;
-
-        const prodLocal = productosCarta.find(
-          (p) =>
-            (item.producto_id && p.id === item.producto_id) ||
-            (item.id && p.id === item.id) ||
-            p.nombre.trim().toLowerCase() === item.nombre.trim().toLowerCase()
-        );
-
-        const prodId = prodLocal?.id || item.producto_id || item.id;
-        const artIdItem = item.articulo_inventario_id || item.articulo_id || prodLocal?.articulo_inventario_id;
-
-        let productoDB: {
-          id: number;
-          nombre?: string;
-          stock_actual: number | null;
-          controla_stock?: boolean | null;
-          es_compuesto?: boolean | null;
-          escandallo_json?: any[] | null;
-          articulo_inventario_id?: string | null;
-        } | null = null;
-
-        if (prodId && typeof prodId === 'number') {
-          const { data, error } = await supabase
-            .from('productos_carta')
-            .select('id, nombre, stock_actual, controla_stock, es_compuesto, escandallo_json, articulo_inventario_id')
-            .eq('id', prodId)
-            .maybeSingle();
-
-          if (error) throw error;
-          productoDB = data;
-        }
-
-        if (!productoDB && artIdItem) {
-          const { data } = await supabase
-            .from('productos_carta')
-            .select('id, nombre, stock_actual, controla_stock, es_compuesto, escandallo_json, articulo_inventario_id')
-            .eq('articulo_inventario_id', artIdItem)
-            .maybeSingle();
-          productoDB = data;
-        }
-
-        if (!productoDB) {
-          const { data, error } = await supabase
-            .from('productos_carta')
-            .select('id, nombre, stock_actual, controla_stock, es_compuesto, escandallo_json, articulo_inventario_id')
-            .eq('nombre', item.nombre.trim())
-            .maybeSingle();
-
-          if (error) throw error;
-          productoDB = data;
-        }
-
-        let artInvId: string | null = artIdItem || productoDB?.articulo_inventario_id || null;
-        let articuloMaestroDB: {
-          id: string;
-          nombre: string;
-          stock_actual: number | null;
-          controla_stock?: boolean | null;
-          es_compuesto?: boolean | null;
-          unidad_medida?: string | null;
-          coste_unitario?: number | null;
-        } | null = null;
-
-        if (artInvId) {
-          const { data } = await supabase
-            .from('articulos_cafeteria')
-            .select('id, nombre, stock_actual, controla_stock, es_compuesto, unidad_medida, coste_unitario')
-            .eq('id', artInvId)
-            .maybeSingle();
-          articuloMaestroDB = data;
-        }
-
-        if (!articuloMaestroDB && item.nombre) {
-          const { data } = await supabase
-            .from('articulos_cafeteria')
-            .select('id, nombre, stock_actual, controla_stock, es_compuesto, unidad_medida, coste_unitario')
-            .eq('nombre', item.nombre.trim())
-            .maybeSingle();
-          articuloMaestroDB = data;
-          if (articuloMaestroDB && !artInvId) {
-            artInvId = articuloMaestroDB.id;
-          }
-        }
-
-        // 1. Descontar stock del artículo directo de forma atómica (CAS)
-        if (productoDB) {
-          await descontarStockConCAS({
-            tabla: 'productos_carta',
-            id: productoDB.id,
-            cantidad: cantidadVendida,
-            permitirNegativo: false
-          });
-
-          if (artInvId) {
-            await descontarStockConCAS({
-              tabla: 'articulos_cafeteria',
-              id: artInvId,
-              cantidad: cantidadVendida,
-              permitirNegativo: false
-            });
-          }
-        } else if (articuloMaestroDB) {
-          await descontarStockConCAS({
-            tabla: 'articulos_cafeteria',
-            id: articuloMaestroDB.id,
-            cantidad: cantidadVendida,
-            permitirNegativo: false
-          });
-        }
-
-        const saborArtId = (item as any).sabor_articulo_id || (item as any).saborArticuloId;
-        if (saborArtId) {
-          await descontarStockConCAS({
-            tabla: 'articulos_cafeteria',
-            id: saborArtId,
-            cantidad: cantidadVendida,
-            permitirNegativo: false
-          });
-        }
-
-        // 2. Descontar stock de los ingredientes del escandallo / receta si existen
-        let lineasEscandallo: Array<{
-          ingrediente_id: string;
-          cantidad: number;
-          unidad_uso?: string;
-          merma_porcentaje?: number;
-        }> = [];
-
-        if (artInvId) {
-          const { data: escData } = await supabase
-            .from('escandallos_cafeteria')
-            .select('ingrediente_id, cantidad, unidad_uso, merma_porcentaje')
-            .eq('articulo_padre_id', artInvId);
-          if (escData && escData.length > 0) {
-            lineasEscandallo = escData;
-          }
-        }
-
-        if (
-          lineasEscandallo.length === 0 &&
-          Array.isArray(productoDB?.escandallo_json) &&
-          productoDB.escandallo_json.length > 0
-        ) {
-          lineasEscandallo = productoDB.escandallo_json;
-        }
-
-        for (const lineaIng of lineasEscandallo) {
-          if (!lineaIng?.ingrediente_id) continue;
-
-          const { data: ingDB } = await supabase
-            .from('articulos_cafeteria')
-            .select('id, nombre, stock_actual, unidad_medida, controla_stock, coste_unitario')
-            .eq('id', lineaIng.ingrediente_id)
-            .maybeSingle();
-
-          if (!ingDB || ingDB.controla_stock === false) continue;
-
-          const unidadBase = (ingDB.unidad_medida || 'ud') as UnidadMedida;
-          const unidadUso = (lineaIng.unidad_uso || unidadBase) as UnidadMedida;
-          const factorConversion = obtenerFactorConversion(unidadBase, unidadUso);
-          const factorMerma = 1 + Number(lineaIng.merma_porcentaje || 0) / 100;
-          const consumoTotalIngrediente = Number(
-            (cantidadVendida * Number(lineaIng.cantidad || 0) * factorConversion * factorMerma).toFixed(4)
-          );
-
-          if (consumoTotalIngrediente <= 0) continue;
-
-          const resIngCAS = await descontarStockConCAS({
-            tabla: 'articulos_cafeteria',
-            id: ingDB.id,
-            cantidad: consumoTotalIngrediente,
-            permitirNegativo: false
-          });
-
-          if (resIngCAS.ok && resIngCAS.nuevoStock !== undefined) {
-            await supabase
-              .from('productos_carta')
-              .update({ stock_actual: resIngCAS.nuevoStock })
-              .eq('articulo_inventario_id', ingDB.id);
-          }
-        }
+      if (!res.ok) {
+        console.error('Errores al descontar inventario en Supabase:', res.errores);
       }
     } catch (invError) {
       console.error('Error al descontar inventario en Supabase:', invError);
@@ -3251,25 +3078,32 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     const itemsCarritoNormalizados: ItemPedido[] = carritoActual.map((c) => ({
       producto_id: c.id,
       articulo_inventario_id: c.articulo_inventario_id,
+      sabor_articulo_id: c.saborArticuloId,
       nombre: c.nombre,
       precio: Number(c.precio),
       cantidad: c.cantidad,
       destino: c.destino,
       porcentaje_iva: c.porcentaje_iva ?? c.tipo_iva,
-      tipo_iva: c.porcentaje_iva ?? c.tipo_iva
+      tipo_iva: c.porcentaje_iva ?? c.tipo_iva,
+      stock_descontado: false
     }));
 
     // Combinar cuenta acumulada previa con el carrito actual para el cobro 1-Tap
     const itemsCombinados: ItemPedido[] = [];
     cuentaMesaActual.concat(itemsCarritoNormalizados).forEach((it) => {
+      const stockYaDesc = Boolean(it.stock_descontado);
+      const saborId = it.sabor_articulo_id || undefined;
       const existente = itemsCombinados.find(
-        (x) => x.nombre === it.nombre && Number(x.precio) === Number(it.precio)
+        (x) =>
+          x.nombre === it.nombre &&
+          Number(x.precio) === Number(it.precio) &&
+          Boolean(x.stock_descontado) === stockYaDesc &&
+          (x.sabor_articulo_id || undefined) === saborId
       );
       if (existente) {
         existente.cantidad += Number(it.cantidad) || 1;
-        if (it.stock_descontado) existente.stock_descontado = true;
       } else {
-        itemsCombinados.push({ ...it });
+        itemsCombinados.push({ ...it, stock_descontado: stockYaDesc });
       }
     });
 

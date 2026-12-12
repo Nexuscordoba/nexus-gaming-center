@@ -607,7 +607,6 @@ export default function BarraView({
       if (sel) {
         itemsNuevos.push({
           idCarritoUnico: baseId + idx + 1,
-          producto_id: baseId + idx + 1,
           nombre: ` ├─ ${sel.nombre}`,
           precio: 0,
           cantidad: 1,

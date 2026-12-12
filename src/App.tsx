@@ -22,7 +22,8 @@ import {
   WifiOff
 } from 'lucide-react';
 import { supabase } from './supabase';
-import { obtenerFactorConversion, redondearMoneda, type UnidadMedida } from './fiscalService';
+import { redondearMoneda } from './fiscalService';
+import { descontarStockVenta } from './stockService';
 import { formatearErrorSupabase } from './concurrencyHelpers';
 import StaffPortal from './StaffPortal';
 import EscapeRooms from './EscapeRooms';
@@ -83,170 +84,12 @@ export default function App() {
 
     const descontarStockPedidoOffline = async (itemsPedido: any[]) => {
       try {
-        const itemsValidos = (itemsPedido || []).filter(
-          (item) =>
-            item &&
-            !String(item.nombre || '').includes('├─') &&
-            Number(item.cantidad) > 0 &&
-            !item.stock_descontado
-        );
-
-        // Procesar secuencialmente para evitar condiciones de carrera si dos líneas comparten artículo o ingrediente
-        for (const item of itemsValidos) {
-          const cantidadVendida = Number(item.cantidad || 0);
-          if (cantidadVendida <= 0) continue;
-
-          const prodId = item.producto_id || item.id;
-          const artIdItem = item.articulo_inventario_id || item.articulo_id;
-          let productoDB: {
-            id: number;
-            nombre?: string;
-            stock_actual: number | null;
-            controla_stock?: boolean | null;
-            es_compuesto?: boolean | null;
-            escandallo_json?: any[] | null;
-            articulo_inventario_id?: string | null;
-          } | null = null;
-
-          if (prodId && typeof prodId === 'number') {
-            const { data } = await supabase
-              .from('productos_carta')
-              .select('id, nombre, stock_actual, controla_stock, es_compuesto, escandallo_json, articulo_inventario_id')
-              .eq('id', prodId)
-              .maybeSingle();
-            productoDB = data;
-          }
-
-          if (!productoDB && artIdItem) {
-            const { data } = await supabase
-              .from('productos_carta')
-              .select('id, nombre, stock_actual, controla_stock, es_compuesto, escandallo_json, articulo_inventario_id')
-              .eq('articulo_inventario_id', artIdItem)
-              .maybeSingle();
-            productoDB = data;
-          }
-
-          if (!productoDB && item.nombre) {
-            const { data } = await supabase
-              .from('productos_carta')
-              .select('id, nombre, stock_actual, controla_stock, es_compuesto, escandallo_json, articulo_inventario_id')
-              .eq('nombre', String(item.nombre).trim())
-              .maybeSingle();
-            productoDB = data;
-          }
-
-          let artInvId: string | null = artIdItem || productoDB?.articulo_inventario_id || null;
-          let articuloMaestroDB: {
-            id: string;
-            nombre: string;
-            stock_actual: number | null;
-            controla_stock?: boolean | null;
-            es_compuesto?: boolean | null;
-            unidad_medida?: string | null;
-            coste_unitario?: number | null;
-          } | null = null;
-
-          if (artInvId) {
-            const { data } = await supabase
-              .from('articulos_cafeteria')
-              .select('id, nombre, stock_actual, controla_stock, es_compuesto, unidad_medida, coste_unitario')
-              .eq('id', artInvId)
-              .maybeSingle();
-            articuloMaestroDB = data;
-          }
-
-          if (!articuloMaestroDB && item.nombre) {
-            const { data } = await supabase
-              .from('articulos_cafeteria')
-              .select('id, nombre, stock_actual, controla_stock, es_compuesto, unidad_medida, coste_unitario')
-              .eq('nombre', String(item.nombre).trim())
-              .maybeSingle();
-            articuloMaestroDB = data;
-            if (articuloMaestroDB && !artInvId) {
-              artInvId = articuloMaestroDB.id;
-            }
-          }
-
-          // 1. Descontar el stock del artículo directo en productos_carta y articulos_cafeteria
-          if (productoDB) {
-            const stockBaseCarta = Number(productoDB.stock_actual ?? articuloMaestroDB?.stock_actual ?? 0);
-            const nuevoStockCarta = Number((stockBaseCarta - cantidadVendida).toFixed(4));
-            await supabase
-              .from('productos_carta')
-              .update({ stock_actual: nuevoStockCarta })
-              .eq('id', productoDB.id);
-
-            if (artInvId) {
-              const stockBaseMaestro = Number(articuloMaestroDB?.stock_actual ?? productoDB.stock_actual ?? 0);
-              const nuevoStockMaestro = Number((stockBaseMaestro - cantidadVendida).toFixed(4));
-              await supabase
-                .from('articulos_cafeteria')
-                .update({ stock_actual: nuevoStockMaestro })
-                .eq('id', artInvId);
-            }
-          } else if (articuloMaestroDB) {
-            const nuevoStockMaestro = Number((Number(articuloMaestroDB.stock_actual ?? 0) - cantidadVendida).toFixed(4));
-            await supabase
-              .from('articulos_cafeteria')
-              .update({ stock_actual: nuevoStockMaestro })
-              .eq('id', articuloMaestroDB.id);
-          }
-
-          // 2. Descontar el stock de los ingredientes asociados (escandallos / recetas) si existen
-          let lineasEscandallo: Array<{
-            ingrediente_id: string;
-            cantidad: number;
-            unidad_uso?: string;
-            merma_porcentaje?: number;
-          }> = [];
-
-          if (artInvId) {
-            const { data: escData } = await supabase
-              .from('escandallos_cafeteria')
-              .select('ingrediente_id, cantidad, unidad_uso, merma_porcentaje')
-              .eq('articulo_padre_id', artInvId);
-            if (escData && escData.length > 0) {
-              lineasEscandallo = escData;
-            }
-          }
-
-          if (lineasEscandallo.length === 0 && Array.isArray(productoDB?.escandallo_json) && productoDB.escandallo_json.length > 0) {
-            lineasEscandallo = productoDB.escandallo_json;
-          }
-
-          for (const lineaIng of lineasEscandallo) {
-            if (!lineaIng?.ingrediente_id) continue;
-
-            const { data: ingDB } = await supabase
-              .from('articulos_cafeteria')
-              .select('id, nombre, stock_actual, unidad_medida, controla_stock, coste_unitario')
-              .eq('id', lineaIng.ingrediente_id)
-              .maybeSingle();
-
-            if (!ingDB || ingDB.controla_stock === false) continue;
-
-            const unidadBase = (ingDB.unidad_medida || 'ud') as UnidadMedida;
-            const unidadUso = (lineaIng.unidad_uso || unidadBase) as UnidadMedida;
-            const factorConversion = obtenerFactorConversion(unidadBase, unidadUso);
-            const factorMerma = 1 + Number(lineaIng.merma_porcentaje || 0) / 100;
-            const consumoTotalIngrediente = Number(
-              (cantidadVendida * Number(lineaIng.cantidad || 0) * factorConversion * factorMerma).toFixed(4)
-            );
-
-            if (consumoTotalIngrediente <= 0) continue;
-
-            const nuevoStockIng = Number((Number(ingDB.stock_actual ?? 0) - consumoTotalIngrediente).toFixed(4));
-
-            await supabase
-              .from('articulos_cafeteria')
-              .update({ stock_actual: nuevoStockIng })
-              .eq('id', ingDB.id);
-
-            await supabase
-              .from('productos_carta')
-              .update({ stock_actual: nuevoStockIng })
-              .eq('articulo_inventario_id', ingDB.id);
-          }
+        const res = await descontarStockVenta(itemsPedido || [], {
+          usuario: 'Sync Offline',
+          origen: 'Cola Offline'
+        });
+        if (!res.ok) {
+          console.error('Errores al descontar stock de pedido offline:', res.errores);
         }
       } catch (stockErr) {
         console.error('Error al descontar stock de pedido offline:', stockErr);

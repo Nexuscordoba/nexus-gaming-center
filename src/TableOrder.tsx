@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from './supabase';
 import { redondearMoneda } from './fiscalService';
-import { descontarStockConCAS } from './concurrencyHelpers';
+import { descontarStockVenta } from './stockService';
 import { Plus, Minus, Send, MapPin, ReceiptText, CheckCircle2, ShoppingCart, X, Lock, Mail, Receipt, Info, PenLine, Zap } from 'lucide-react';
 import { AVISO_LEGAL_CARTA, cumpleFiltroAlergenos, normalizarListaAlergenos } from './alergenos';
 import { AlergenosBadges, FiltroAlergenosBar, TablaAlergenosModal } from './AlergenosUI';
@@ -767,7 +767,7 @@ export default function TableOrder() {
     const itemsBarra = carritoActual.filter(i => !esDestinoCocina(i));
     const ticketNum = Math.floor(1000 + Math.random() * 9000).toString();
 
-    const mapearItem = (i: Producto & { cantidad: number }, destinoForzado: 'cocina' | 'barra') => {
+    const mapearItem = (i: Producto & { cantidad: number }, destinoForzado: 'cocina' | 'barra', stockDescontado = false) => {
       const ivaProd = Number(i.porcentaje_iva ?? i.tipo_iva ?? 10) === 21 ? 21 : 10;
       return {
         producto_id: i.id,
@@ -783,7 +783,8 @@ export default function TableOrder() {
         tipo_iva: ivaProd,
         notas: i.notaExtra || '',
         comentarios: i.notaExtra ? `Pedido desde QR mesa | NOTA: ${i.notaExtra}` : 'Pedido desde QR mesa',
-        es_menu: (i.categoria || '').toLowerCase().includes('menu')
+        es_menu: (i.categoria || '').toLowerCase().includes('menu'),
+        stock_descontado: stockDescontado
       };
     };
 
@@ -802,7 +803,7 @@ export default function TableOrder() {
             tipo_destino: 'cocina',
             estado: 'pendiente',
             pagado: false,
-            items: itemsCocina.map(i => mapearItem(i, 'cocina'))
+            items: itemsCocina.map(i => mapearItem(i, 'cocina', true))
           }])
         );
       }
@@ -815,7 +816,7 @@ export default function TableOrder() {
             tipo_destino: 'barra',
             estado: 'pendiente',
             pagado: false,
-            items: itemsBarra.map(i => mapearItem(i, esDestinoCocina(i) ? 'cocina' : 'barra'))
+            items: itemsBarra.map(i => mapearItem(i, esDestinoCocina(i) ? 'cocina' : 'barra', true))
           }])
         );
       }
@@ -824,19 +825,18 @@ export default function TableOrder() {
       const errorInsercion = resultados.find(r => r.error)?.error;
       if (errorInsercion) throw errorInsercion;
 
-      // Descontar stock de forma atómica (CAS) para pedidos QR sin bloquear la respuesta al cliente
-      await Promise.all(
-        carritoActual.map(async (item) => {
-          if (item.id && !item.nombre.includes('├─')) {
-            await descontarStockConCAS({ tabla: 'productos_carta', id: item.id, cantidad: item.cantidad, permitirNegativo: false });
-          }
-          if (item.articulo_inventario_id) {
-            await descontarStockConCAS({ tabla: 'articulos_cafeteria', id: item.articulo_inventario_id, cantidad: item.cantidad, permitirNegativo: false });
-          }
-          if (item.saborArticuloId) {
-            await descontarStockConCAS({ tabla: 'articulos_cafeteria', id: item.saborArticuloId, cantidad: item.cantidad, permitirNegativo: false });
-          }
-        })
+      // Descontar stock de forma atómica (CAS), incluyendo escandallos y Kardex
+      await descontarStockVenta(
+        carritoActual.map(i => ({
+          id: i.id,
+          producto_id: i.id,
+          articulo_inventario_id: i.articulo_inventario_id,
+          sabor_articulo_id: i.saborArticuloId ? String(i.saborArticuloId) : null,
+          nombre: i.nombre,
+          precio: Number(i.precio),
+          cantidad: i.cantidad
+        })),
+        { usuario: 'Cliente QR', origen: `QR ${mesaNombre}` }
       );
       
       setCarritoActual([]);

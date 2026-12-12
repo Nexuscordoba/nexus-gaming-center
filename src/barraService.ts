@@ -9,10 +9,10 @@ import {
 } from './fiscalService';
 import {
   actualizarCajaDiariaAtomica,
-  descontarStockConCAS,
   esErrorDeRed,
   formatearErrorSupabase
 } from './concurrencyHelpers';
+import { descontarStockVenta } from './stockService';
 
 export interface TicketBarraItem {
   idCarritoUnico?: number;
@@ -500,38 +500,17 @@ export async function cobrarTicketBarra(params: {
     console.warn('Aviso marcando comanda cocina de barra pagada:', errCom);
   }
 
-  // 4b. Descontar stock de productos, inventario y sabor Monster (si aplica)
+  // 4b. Descontar stock de productos, inventario, variedades y escandallos (con Kardex)
   try {
-    await Promise.all(
-      (ticket.items || []).map(async (it) => {
-        if (it.producto_id) {
-          await descontarStockConCAS({
-            tabla: 'productos_carta',
-            id: it.producto_id,
-            cantidad: it.cantidad,
-            permitirNegativo: false
-          });
-        }
-        if (it.articulo_inventario_id) {
-          await descontarStockConCAS({
-            tabla: 'articulos_cafeteria',
-            id: it.articulo_inventario_id,
-            cantidad: it.cantidad,
-            permitirNegativo: false
-          });
-        }
-        if (it.sabor_articulo_id) {
-          await descontarStockConCAS({
-            tabla: 'articulos_cafeteria',
-            id: it.sabor_articulo_id,
-            cantidad: it.cantidad,
-            permitirNegativo: false
-          });
-        }
-      })
-    );
+    const resStock = await descontarStockVenta(ticket.items || [], {
+      usuario: camareroNombre,
+      origen: `Barra ${ticket.numero_ticket}`
+    });
+    if (!resStock.ok) {
+      console.error('Errores descontando stock en ticket de barra:', resStock.errores);
+    }
   } catch (errStock) {
-    console.warn('Aviso descontando stock en ticket de barra:', errStock);
+    console.error('Error inesperado descontando stock en ticket de barra:', errStock);
   }
 
   // 5. Imprimir ticket fiscal definitivo con Raw Print

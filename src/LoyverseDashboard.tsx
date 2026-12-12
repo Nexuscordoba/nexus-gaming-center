@@ -3850,15 +3850,24 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       // Devolver stock al anular / rectificar factura
       for (const linea of (orig.lineas || [])) {
-        if (linea.articulo_id || linea.producto_id) {
-          const artId = linea.articulo_id || linea.producto_id;
-          const cantVendida = Math.abs(Number(linea.cantidad || 0));
-          const artRef = articulosMaestro.find(a => a.id === artId);
-          if (artRef && artRef.controla_stock) {
-            const nuevoStock = Number(artRef.stock_actual || 0) + cantVendida;
-            await supabase.from('articulos_cafeteria').update({ stock_actual: nuevoStock }).eq('id', artId);
-            await supabase.from('productos_carta').update({ stock_actual: nuevoStock }).eq('articulo_inventario_id', artId);
-          }
+        const cantVendida = Math.abs(Number(linea.cantidad || 0));
+        if (cantVendida <= 0) continue;
+        const artId = linea.articulo_id || linea.articulo_inventario_id || linea.producto_id;
+        const artRef = artId
+          ? articulosMaestro.find(a => a.id === artId)
+          : articulosMaestro.find(a => a.nombre?.trim().toLowerCase() === String(linea.nombre || '').trim().toLowerCase());
+        if (artRef && artRef.controla_stock !== false) {
+          const nuevoStock = Number((Number(artRef.stock_actual || 0) + cantVendida).toFixed(4));
+          const { error: errStockDev } = await supabase.from('articulos_cafeteria').update({ stock_actual: nuevoStock }).eq('id', artRef.id);
+          if (errStockDev) console.error('Error devolviendo stock en rectificativa:', errStockDev);
+          await supabase.from('productos_carta').update({ stock_actual: nuevoStock }).eq('articulo_inventario_id', artRef.id);
+          await supabase.from('movimientos_stock').insert([{
+            articulo_id: artRef.id,
+            tipo_movimiento: 'DEVOLUCION',
+            cantidad: cantVendida,
+            usuario_nombre: adminVerificado?.nombre || 'Administrador',
+            observaciones: `Rectificativa ${docRect?.numero_completo || orig.numero_completo}: ${linea.nombre || artRef.nombre}`
+          }]);
         }
       }
 
