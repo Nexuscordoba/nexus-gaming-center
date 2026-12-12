@@ -208,10 +208,18 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
     [mesas]
   );
 
-  const mesasTerraza = useMemo(
+  const mesasTerrazaFumadores = useMemo(
     () =>
       mesas
-        .filter((m) => normalizarZona(m.zona) === 'terraza')
+        .filter((m) => normalizarZona(m.zona) === 'terraza_fumadores')
+        .sort((a, b) => extraerNumeroMesa(a.nombre) - extraerNumeroMesa(b.nombre)),
+    [mesas]
+  );
+
+  const mesasTerrazaNoFumadores = useMemo(
+    () =>
+      mesas
+        .filter((m) => normalizarZona(m.zona) === 'terraza_no_fumadores')
         .sort((a, b) => extraerNumeroMesa(a.nombre) - extraerNumeroMesa(b.nombre)),
     [mesas]
   );
@@ -375,16 +383,64 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
         )}
       </div>
 
-      {/* TERRAZA */}
+      {/* TERRAZA FUMADORES */}
       <div className="bg-slate-900/70 border border-white/10 rounded-2xl p-4 space-y-2.5">
         <div className="flex items-center gap-2 text-xs font-black uppercase text-amber-300">
-          <Sun className="h-4 w-4" /> Terraza Exterior
+          <Sun className="h-4 w-4" /> Terraza Fumadores
         </div>
-        {mesasTerraza.length === 0 ? (
-          <p className="text-xs text-slate-500">No hay mesas activas en Terraza para esta fecha.</p>
+        {mesasTerrazaFumadores.length === 0 ? (
+          <p className="text-xs text-slate-500">No hay mesas activas en Terraza Fumadores para esta fecha.</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {mesasTerraza.map((m) => {
+            {mesasTerrazaFumadores.map((m) => {
+              const idStr = String(m.id);
+              const ocupada = mesasOcupadasIds.has(idStr);
+              const esPrincipal = mesaId === idStr;
+              const esAdicional = mesaAdicionalId === idStr;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  disabled={ocupada}
+                  onClick={() => handleSeleccionarMesaMapa(m)}
+                  className={`p-3 rounded-xl border text-left transition-all ${
+                    ocupada
+                      ? 'bg-rose-950/30 border-rose-500/30 text-rose-300/60 cursor-not-allowed'
+                      : esPrincipal || esAdicional
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-200 ring-2 ring-amber-400/50 cursor-pointer'
+                      : 'bg-emerald-950/25 border-emerald-500/30 text-emerald-200 hover:border-emerald-400 cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs font-black">
+                    <span>{m.nombre}</span>
+                    <span className="text-[10px] opacity-80">{m.capacidad}p</span>
+                  </div>
+                  <div className="text-[10px] font-bold mt-1">
+                    {ocupada
+                      ? 'Reservada'
+                      : esPrincipal
+                      ? '1ª Mesa elegida'
+                      : esAdicional
+                      ? '2ª Mesa elegida'
+                      : 'Libre'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* TERRAZA NO FUMADORES */}
+      <div className="bg-slate-900/70 border border-white/10 rounded-2xl p-4 space-y-2.5">
+        <div className="flex items-center gap-2 text-xs font-black uppercase text-emerald-300">
+          <Sun className="h-4 w-4" /> Terraza No Fumadores
+        </div>
+        {mesasTerrazaNoFumadores.length === 0 ? (
+          <p className="text-xs text-slate-500">No hay mesas activas en Terraza No Fumadores para esta fecha.</p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {mesasTerrazaNoFumadores.map((m) => {
               const idStr = String(m.id);
               const ocupada = mesasOcupadasIds.has(idStr);
               const esPrincipal = mesaId === idStr;

@@ -201,7 +201,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
   const [racionesReserva, setRacionesReserva] = useState<number>(1);
   const [modalidadReserva, setModalidadReserva] = useState<ModalidadReservaGuiso>('barra');
   const [horaServicio, setHoraServicio] = useState<string>('14:00');
-  const [zonaPreferida, setZonaPreferida] = useState<'interior' | 'terraza'>('interior');
+  const [zonaPreferida, setZonaPreferida] = useState<'interior' | 'terraza_fumadores' | 'terraza_no_fumadores'>('interior');
   const [comensalesMesa, setComensalesMesa] = useState<number>(1);
   const [enviandoReserva, setEnviandoReserva] = useState<boolean>(false);
   const [errorReserva, setErrorReserva] = useState<string | null>(null);
@@ -367,8 +367,10 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
       return {
         interiorLibres: 0,
         interiorTotal: 0,
-        terrazaLibres: 0,
-        terrazaTotal: 0,
+        terrazaFumadoresLibres: 0,
+        terrazaFumadoresTotal: 0,
+        terrazaNoFumadoresLibres: 0,
+        terrazaNoFumadoresTotal: 0,
         hayMesasEnZonaElegida: false,
         hayAlgunaMesaEnLocal: false
       };
@@ -381,21 +383,37 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
     );
     const mesasOcupadasIds = new Set(reservasEnTurno.map((r) => r.mesa_id).filter(Boolean));
 
-    const activasInterior = mesasLocal.filter((m) => m.zona === 'interior' && m.activa);
-    const activasTerraza = mesasLocal.filter((m) => m.zona === 'terraza' && m.activa);
+    const normZonaGuiso = (z?: string | null) =>
+      z === 'terraza_fumadores'
+        ? 'terraza_fumadores'
+        : z === 'terraza_no_fumadores' || z === 'terraza'
+        ? 'terraza_no_fumadores'
+        : 'interior';
+
+    const activasInterior = mesasLocal.filter((m) => normZonaGuiso(m.zona) === 'interior' && m.activa);
+    const activasTerrazaFum = mesasLocal.filter((m) => normZonaGuiso(m.zona) === 'terraza_fumadores' && m.activa);
+    const activasTerrazaNoFum = mesasLocal.filter((m) => normZonaGuiso(m.zona) === 'terraza_no_fumadores' && m.activa);
 
     const interiorLibres = activasInterior.filter((m) => !mesasOcupadasIds.has(m.id)).length;
-    const terrazaLibres = activasTerraza.filter((m) => !mesasOcupadasIds.has(m.id)).length;
+    const terrazaFumadoresLibres = activasTerrazaFum.filter((m) => !mesasOcupadasIds.has(m.id)).length;
+    const terrazaNoFumadoresLibres = activasTerrazaNoFum.filter((m) => !mesasOcupadasIds.has(m.id)).length;
 
-    const hayAlgunaMesaEnLocal = interiorLibres > 0 || terrazaLibres > 0;
+    const hayAlgunaMesaEnLocal =
+      interiorLibres > 0 || terrazaFumadoresLibres > 0 || terrazaNoFumadoresLibres > 0;
     const hayMesasEnZonaElegida =
-      zonaPreferida === 'interior' ? interiorLibres > 0 : terrazaLibres > 0;
+      zonaPreferida === 'interior'
+        ? interiorLibres > 0
+        : zonaPreferida === 'terraza_fumadores'
+        ? terrazaFumadoresLibres > 0
+        : terrazaNoFumadoresLibres > 0;
 
     return {
       interiorLibres,
       interiorTotal: activasInterior.length,
-      terrazaLibres,
-      terrazaTotal: activasTerraza.length,
+      terrazaFumadoresLibres,
+      terrazaFumadoresTotal: activasTerrazaFum.length,
+      terrazaNoFumadoresLibres,
+      terrazaNoFumadoresTotal: activasTerrazaNoFum.length,
       hayMesasEnZonaElegida,
       hayAlgunaMesaEnLocal
     };
@@ -508,7 +526,11 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         );
         const ocupadasIds = new Set(reservasEnTurno.map((r) => r.mesa_id).filter(Boolean));
         const mesasLibresEnZona = mesasLocal.filter(
-          (m) => m.activa && m.zona === zonaPreferida && !ocupadasIds.has(m.id)
+          (m) =>
+            m.activa &&
+            (m.zona === zonaPreferida ||
+              (zonaPreferida === 'terraza_no_fumadores' && m.zona === 'terraza')) &&
+            !ocupadasIds.has(m.id)
         );
 
         if (mesasLibresEnZona.length > 0) {
@@ -657,7 +679,13 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         enlaceGestion: enlaceGestionFinal,
         zonaMesa:
           modalidadReserva === 'barra'
-            ? `${zonaPreferida === 'terraza' ? '☀️ Terraza' : '🏠 Salón Interior'} (Mesa asignada)`
+            ? `${
+                zonaPreferida === 'terraza_fumadores'
+                  ? '🚬 Terraza Fumadores'
+                  : zonaPreferida === 'terraza_no_fumadores'
+                  ? '☀️ Terraza No Fumadores'
+                  : '🏠 Salón Interior'
+              } (Mesa asignada)`
             : `🛍️ Para llevar (Recogida ${horaServicio})`
       }).catch((err) => console.warn('Aviso notificación email:', err));
 
@@ -797,7 +825,14 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
           enlaceGestion: enlaceGestionFinal,
           zonaMesa:
             reservaExistente.modalidad === 'barra'
-              ? `${reservaExistente.zona_preferida === 'terraza' ? '☀️ Terraza' : '🏠 Salón Interior'} (Reserva ampliada)`
+              ? `${
+                  reservaExistente.zona_preferida === 'terraza_fumadores'
+                    ? '🚬 Terraza Fumadores'
+                    : reservaExistente.zona_preferida === 'terraza_no_fumadores' ||
+                      reservaExistente.zona_preferida === 'terraza'
+                    ? '☀️ Terraza No Fumadores'
+                    : '🏠 Salón Interior'
+                } (Reserva ampliada)`
               : `🛍️ Para llevar (Recogida ${reservaExistente.hora_servicio || '14:00'})`
         }).catch((err) => console.warn('Aviso email ampliación reserva:', err));
       }
@@ -2123,29 +2158,56 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                           </span>
                         </button>
 
-                        {/* BOTÓN TERRAZA */}
+                        {/* BOTÓN TERRAZA FUMADORES */}
                         <button
                           type="button"
-                          disabled={disponibilidadMesasModal.terrazaLibres === 0}
-                          onClick={() => setZonaPreferida('terraza')}
+                          disabled={disponibilidadMesasModal.terrazaFumadoresLibres === 0}
+                          onClick={() => setZonaPreferida('terraza_fumadores')}
                           className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                            zonaPreferida === 'terraza'
+                            zonaPreferida === 'terraza_fumadores'
                               ? 'bg-amber-500/30 border-amber-400 text-white font-black shadow-md'
-                              : disponibilidadMesasModal.terrazaLibres === 0
+                              : disponibilidadMesasModal.terrazaFumadoresLibres === 0
                               ? 'bg-slate-950/40 border-slate-800 text-slate-600 opacity-60 cursor-not-allowed'
                               : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                           }`}
                         >
-                          <span className="text-xs sm:text-sm font-bold block">☀️ Terraza</span>
+                          <span className="text-xs sm:text-sm font-bold block">🚬 Terraza Fumadores</span>
                           <span
                             className={`text-xs block mt-1 ${
-                              disponibilidadMesasModal.terrazaLibres > 0
+                              disponibilidadMesasModal.terrazaFumadoresLibres > 0
                                 ? 'text-amber-400'
                                 : 'text-rose-400'
                             }`}
                           >
-                            {disponibilidadMesasModal.terrazaLibres > 0
-                              ? `🟢 ${disponibilidadMesasModal.terrazaLibres} mesas libres`
+                            {disponibilidadMesasModal.terrazaFumadoresLibres > 0
+                              ? `🟢 ${disponibilidadMesasModal.terrazaFumadoresLibres} mesas libres`
+                              : '🔴 Zona llena / cerrada'}
+                          </span>
+                        </button>
+
+                        {/* BOTÓN TERRAZA NO FUMADORES */}
+                        <button
+                          type="button"
+                          disabled={disponibilidadMesasModal.terrazaNoFumadoresLibres === 0}
+                          onClick={() => setZonaPreferida('terraza_no_fumadores')}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            zonaPreferida === 'terraza_no_fumadores'
+                              ? 'bg-emerald-500/30 border-emerald-400 text-white font-black shadow-md'
+                              : disponibilidadMesasModal.terrazaNoFumadoresLibres === 0
+                              ? 'bg-slate-950/40 border-slate-800 text-slate-600 opacity-60 cursor-not-allowed'
+                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
+                        >
+                          <span className="text-xs sm:text-sm font-bold block">☀️ Terraza No Fumadores</span>
+                          <span
+                            className={`text-xs block mt-1 ${
+                              disponibilidadMesasModal.terrazaNoFumadoresLibres > 0
+                                ? 'text-emerald-400'
+                                : 'text-rose-400'
+                            }`}
+                          >
+                            {disponibilidadMesasModal.terrazaNoFumadoresLibres > 0
+                              ? `🟢 ${disponibilidadMesasModal.terrazaNoFumadoresLibres} mesas libres`
                               : '🔴 Zona llena / cerrada'}
                           </span>
                         </button>
@@ -2408,7 +2470,15 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                 <span className="text-slate-400">Modalidad y Turno:</span>
                 <span className="font-bold text-white">
                   {reservaDuplicadaAviso.reservaExistente.modalidad === 'barra'
-                    ? `🏠 En el local (${reservaDuplicadaAviso.reservaExistente.zona_preferida === 'terraza' ? 'Terraza' : 'Salón'})`
+                    ? `🏠 En el local (${
+                        reservaDuplicadaAviso.reservaExistente.zona_preferida === 'terraza_fumadores'
+                          ? 'Terraza Fumadores'
+                          : reservaDuplicadaAviso.reservaExistente.zona_preferida ===
+                              'terraza_no_fumadores' ||
+                            reservaDuplicadaAviso.reservaExistente.zona_preferida === 'terraza'
+                          ? 'Terraza No Fumadores'
+                          : 'Salón'
+                      })`
                     : '🛍️ Para llevar'}{' '}
                   · {reservaDuplicadaAviso.reservaExistente.hora_servicio || '14:00'}
                 </span>

@@ -119,32 +119,56 @@ export default function TableOrder() {
     const hash = window.location.hash;
     const params = new URLSearchParams(window.location.search);
 
-    let zonaDetectada: 'interior' | 'terraza' = 'interior';
+    let zonaDetectada: 'interior' | 'terraza_fumadores' | 'terraza_no_fumadores' = 'interior';
     let mNum = '1';
 
+    const matchTerrazaFum = hash.match(/terraza-fumadores\/(\d+)/i);
+    const matchTerrazaNoFum = hash.match(/terraza-no-fumadores\/(\d+)/i);
     const matchTerraza = hash.match(/terraza\/(\d+)/i);
     const matchMesa = hash.match(/mesa\/(\d+)/i);
 
-    if (matchTerraza && matchTerraza[1]) {
-      zonaDetectada = 'terraza';
+    if (matchTerrazaFum && matchTerrazaFum[1]) {
+      zonaDetectada = 'terraza_fumadores';
+      mNum = matchTerrazaFum[1];
+    } else if (matchTerrazaNoFum && matchTerrazaNoFum[1]) {
+      zonaDetectada = 'terraza_no_fumadores';
+      mNum = matchTerrazaNoFum[1];
+    } else if (matchTerraza && matchTerraza[1]) {
+      zonaDetectada = 'terraza_no_fumadores';
       mNum = matchTerraza[1];
     } else if (matchMesa && matchMesa[1]) {
       zonaDetectada = 'interior';
       mNum = matchMesa[1];
+    } else if (params.get('terraza_fumadores')) {
+      zonaDetectada = 'terraza_fumadores';
+      mNum = params.get('terraza_fumadores')!.replace(/\D+/g, '') || '1';
+    } else if (params.get('terraza_no_fumadores')) {
+      zonaDetectada = 'terraza_no_fumadores';
+      mNum = params.get('terraza_no_fumadores')!.replace(/\D+/g, '') || '1';
     } else if (params.get('terraza')) {
-      zonaDetectada = 'terraza';
+      zonaDetectada = 'terraza_no_fumadores';
       mNum = params.get('terraza')!.replace(/\D+/g, '') || '1';
     } else if (params.get('mesa')) {
       const mParam = params.get('mesa')!.trim();
-      if (/terraza/i.test(mParam)) {
-        zonaDetectada = 'terraza';
+      if (/no.?fumadores/i.test(mParam)) {
+        zonaDetectada = 'terraza_no_fumadores';
+      } else if (/fumadores/i.test(mParam)) {
+        zonaDetectada = 'terraza_fumadores';
+      } else if (/terraza/i.test(mParam)) {
+        zonaDetectada = 'terraza_no_fumadores';
       }
       mNum = mParam.replace(/\D+/g, '') || '1';
     }
 
-    const nombreFallback = zonaDetectada === 'terraza' ? `Terraza ${mNum}` : `Mesa ${mNum}`;
+    const esZonaTerraza = zonaDetectada !== 'interior';
+    const nombreFallback =
+      zonaDetectada === 'terraza_fumadores'
+        ? `Terraza Fumadores ${mNum}`
+        : zonaDetectada === 'terraza_no_fumadores'
+        ? `Terraza No Fumadores ${mNum}`
+        : `Mesa ${mNum}`;
     setMesaNum(mNum);
-    setEsTerraza(zonaDetectada === 'terraza');
+    setEsTerraza(esZonaTerraza);
     setMesaNombre(nombreFallback);
 
     let activo = true;
@@ -152,10 +176,14 @@ export default function TableOrder() {
 
     const inicializarMesa = async () => {
       try {
+        const zonasConsulta =
+          zonaDetectada === 'terraza_no_fumadores'
+            ? ['terraza_no_fumadores', 'terraza']
+            : [zonaDetectada];
         const { data: mesasData } = await supabase
           .from('mesas_local')
           .select('id, nombre, zona, activa')
-          .eq('zona', zonaDetectada);
+          .in('zona', zonasConsulta);
 
         if (activo && mesasData && mesasData.length > 0) {
           const encontrada = mesasData.find((m: any) => {

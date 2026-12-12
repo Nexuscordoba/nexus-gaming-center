@@ -61,13 +61,13 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
 
   const hoyISO = useMemo(() => obtenerFechaHoyISO(), []);
   const [fechaFiltro, setFechaFiltro] = useState<string>(hoyISO);
-  const [zonaFiltro, setZonaFiltro] = useState<'todas' | 'interior' | 'terraza'>('todas');
+  const [zonaFiltro, setZonaFiltro] = useState<'todas' | 'interior' | 'terraza_fumadores' | 'terraza_no_fumadores'>('todas');
   const [busquedaCliente, setBusquedaCliente] = useState<string>('');
 
   // Formulario rápido para camarero/backoffice
   const [camareroFecha, setCamareroFecha] = useState<string>(hoyISO);
   const [camareroHora, setCamareroHora] = useState<string>('14:00');
-  const [camareroZona, setCamareroZona] = useState<'interior' | 'terraza'>('interior');
+  const [camareroZona, setCamareroZona] = useState<'interior' | 'terraza_fumadores' | 'terraza_no_fumadores'>('interior');
   const [camareroMesaId, setCamareroMesaId] = useState<string>('');
   const [camareroMesaAdicionalId, setCamareroMesaAdicionalId] = useState<string>('');
   const [camareroComensales, setCamareroComensales] = useState<number>(2);
@@ -176,7 +176,7 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
     }
   };
 
-  // Mesas separadas por zona (Salón y Terraza)
+  // Mesas separadas por zona (Salón, Terraza Fumadores y Terraza No Fumadores)
   const mesasSalon = useMemo(
     () =>
       mesas
@@ -184,20 +184,44 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
         .sort((a, b) => extraerNumeroMesa(a.nombre) - extraerNumeroMesa(b.nombre)),
     [mesas]
   );
-  const mesasTerraza = useMemo(
+  const mesasTerrazaFumadores = useMemo(
     () =>
       mesas
-        .filter((m) => normalizarZona(m.zona) === 'terraza')
+        .filter((m) => normalizarZona(m.zona) === 'terraza_fumadores')
+        .sort((a, b) => extraerNumeroMesa(a.nombre) - extraerNumeroMesa(b.nombre)),
+    [mesas]
+  );
+  const mesasTerrazaNoFumadores = useMemo(
+    () =>
+      mesas
+        .filter((m) => normalizarZona(m.zona) === 'terraza_no_fumadores')
         .sort((a, b) => extraerNumeroMesa(a.nombre) - extraerNumeroMesa(b.nombre)),
     [mesas]
   );
 
   const salonAbierto = useMemo(() => mesasSalon.some((m) => m.activa), [mesasSalon]);
-  const terrazaAbierta = useMemo(() => mesasTerraza.some((m) => m.activa), [mesasTerraza]);
+  const terrazaFumadoresAbierta = useMemo(
+    () => mesasTerrazaFumadores.some((m) => m.activa),
+    [mesasTerrazaFumadores]
+  );
+  const terrazaNoFumadoresAbierta = useMemo(
+    () => mesasTerrazaNoFumadores.some((m) => m.activa),
+    [mesasTerrazaNoFumadores]
+  );
 
-  const toggleZonaGlobal = async (zona: 'interior' | 'terraza', nuevoEstado: boolean) => {
+  const obtenerMesasDeZona = (zona: 'interior' | 'terraza_fumadores' | 'terraza_no_fumadores') =>
+    zona === 'interior'
+      ? mesasSalon
+      : zona === 'terraza_fumadores'
+      ? mesasTerrazaFumadores
+      : mesasTerrazaNoFumadores;
+
+  const toggleZonaGlobal = async (
+    zona: 'interior' | 'terraza_fumadores' | 'terraza_no_fumadores',
+    nuevoEstado: boolean
+  ) => {
     try {
-      const idsZona = (zona === 'interior' ? mesasSalon : mesasTerraza).map((m) => m.id);
+      const idsZona = obtenerMesasDeZona(zona).map((m) => m.id);
       if (idsZona.length === 0) return;
 
       const { error } = await supabase
@@ -206,10 +230,14 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
         .in('id', idsZona);
 
       if (error) throw error;
+      const etiqueta =
+        zona === 'interior'
+          ? '🏠 Salón'
+          : zona === 'terraza_fumadores'
+          ? '🚬 Terraza Fumadores'
+          : '☀️ Terraza No Fumadores';
       notificar(
-        `${zona === 'interior' ? '🏠 Salón' : '☀️ Terraza'} ${
-          nuevoEstado ? 'abierto' : 'cerrado'
-        } correctamente.`,
+        `${etiqueta} ${nuevoEstado ? 'abierta' : 'cerrada'} correctamente.`,
         'ok'
       );
       await cargarDatos();
@@ -218,14 +246,22 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
     }
   };
 
-  const ajustarCantidadMesasZona = async (zona: 'interior' | 'terraza', incremento: number) => {
-    const mesasDeZona = zona === 'interior' ? mesasSalon : mesasTerraza;
+  const ajustarCantidadMesasZona = async (
+    zona: 'interior' | 'terraza_fumadores' | 'terraza_no_fumadores',
+    incremento: number
+  ) => {
+    const mesasDeZona = obtenerMesasDeZona(zona);
     const totalActual = mesasDeZona.length;
     if (totalActual + incremento < 0) return;
 
     try {
       if (incremento > 0) {
-        const prefijo = zona === 'interior' ? 'Mesa' : 'Terraza';
+        const prefijo =
+          zona === 'interior'
+            ? 'Mesa'
+            : zona === 'terraza_fumadores'
+            ? 'Terraza Fumadores'
+            : 'Terraza No Fumadores';
         const maxNum = mesasDeZona.reduce(
           (acc, m) => Math.max(acc, extraerNumeroMesa(m.nombre)),
           0
@@ -564,8 +600,8 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
         </div>
       </div>
 
-      {/* ================= BLOQUE 1: MESAS POR ZONA (SALÓN Y TERRAZA) ================= */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* ================= BLOQUE 1: MESAS POR ZONA (SALÓN Y TERRAZAS) ================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* ZONA 1: SALÓN */}
         <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -666,46 +702,46 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
           </div>
         </div>
 
-        {/* ZONA 2: TERRAZA */}
+        {/* ZONA 2: TERRAZA FUMADORES */}
         <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2.5">
               <Sun className="h-5 w-5 text-amber-400" />
               <div>
-                <h3 className="text-base font-black text-white">☀️ Terraza</h3>
+                <h3 className="text-base font-black text-white">🚬 Terraza Fumadores</h3>
                 <p className="text-[11px] text-slate-400">
-                  {mesasTerraza.filter((m) => m.activa).length} de {mesasTerraza.length} mesas activas
+                  {mesasTerrazaFumadores.filter((m) => m.activa).length} de {mesasTerrazaFumadores.length} mesas activas
                 </p>
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => toggleZonaGlobal('terraza', !terrazaAbierta)}
+              onClick={() => toggleZonaGlobal('terraza_fumadores', !terrazaFumadoresAbierta)}
               className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all cursor-pointer border ${
-                terrazaAbierta
+                terrazaFumadoresAbierta
                   ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 hover:bg-amber-500/30'
                   : 'bg-rose-500/20 border-rose-500/50 text-rose-300 hover:bg-rose-500/30'
               }`}
             >
-              {terrazaAbierta ? '☀️ Terraza Abierta' : '🌧️ Terraza Cerrada'}
+              {terrazaFumadoresAbierta ? '🚬 Abierta' : '🌧️ Cerrada'}
             </button>
           </div>
 
           <div className="flex items-center justify-between bg-slate-950/80 border border-slate-800/80 rounded-2xl p-3">
-            <span className="text-xs font-bold text-slate-300">Nº Total de Mesas Terraza:</span>
+            <span className="text-xs font-bold text-slate-300">Nº Mesas Fumadores:</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => ajustarCantidadMesasZona('terraza', -1)}
+                onClick={() => ajustarCantidadMesasZona('terraza_fumadores', -1)}
                 className="h-8 w-8 rounded-lg bg-slate-900 hover:bg-rose-950/50 border border-slate-800 text-slate-300 hover:text-rose-300 flex items-center justify-center font-bold cursor-pointer"
               >
                 <Minus className="h-4 w-4" />
               </button>
-              <span className="w-10 text-center font-black text-base text-white">{mesasTerraza.length}</span>
+              <span className="w-10 text-center font-black text-base text-white">{mesasTerrazaFumadores.length}</span>
               <button
                 type="button"
-                onClick={() => ajustarCantidadMesasZona('terraza', 1)}
+                onClick={() => ajustarCantidadMesasZona('terraza_fumadores', 1)}
                 className="h-8 w-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center justify-center font-bold cursor-pointer shadow-md"
               >
                 <Plus className="h-4 w-4" />
@@ -713,8 +749,108 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {mesasTerraza.map((mesa) => {
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {mesasTerrazaFumadores.map((mesa) => {
+              const res = mapaOcupacionPorMesaId.get(String(mesa.id));
+              return (
+                <div
+                  key={mesa.id}
+                  className={`p-2.5 rounded-xl border text-center transition-all ${
+                    !mesa.activa
+                      ? 'bg-slate-950/40 border-slate-800/40 text-slate-500 opacity-60'
+                      : res
+                      ? 'bg-amber-950/30 border-amber-500/40 text-white'
+                      : 'bg-slate-950 border-slate-800 text-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                    <span className="font-bold truncate">{mesa.nombre}</span>
+                    <span className="font-mono text-amber-400 font-bold">{mesa.capacidad}p</span>
+                  </div>
+                  <div className="text-[11px] font-black">
+                    {!mesa.activa ? (
+                      <span className="text-slate-500">Inactiva</span>
+                    ) : res ? (
+                      <span className="text-amber-300 truncate block" title={res.nombre_cliente}>
+                        {res.estado === 'sentada' ? '🪑 Sentada' : `📅 ${res.hora}`}
+                      </span>
+                    ) : (
+                      <span className="text-emerald-400">🟢 Libre</span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-center gap-1 mt-2 pt-1 border-t border-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => setMesaAEditar(mesa)}
+                      className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                      title="Editar mesa"
+                    >
+                      <Edit2 className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEliminarMesa(mesa)}
+                      className="p-1 rounded hover:bg-rose-950 text-slate-400 hover:text-rose-400 cursor-pointer"
+                      title="Eliminar mesa"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ZONA 3: TERRAZA NO FUMADORES */}
+        <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2.5">
+              <Sun className="h-5 w-5 text-emerald-400" />
+              <div>
+                <h3 className="text-base font-black text-white">☀️ Terraza No Fumadores</h3>
+                <p className="text-[11px] text-slate-400">
+                  {mesasTerrazaNoFumadores.filter((m) => m.activa).length} de {mesasTerrazaNoFumadores.length} mesas activas
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => toggleZonaGlobal('terraza_no_fumadores', !terrazaNoFumadoresAbierta)}
+              className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all cursor-pointer border ${
+                terrazaNoFumadoresAbierta
+                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/30'
+                  : 'bg-rose-500/20 border-rose-500/50 text-rose-300 hover:bg-rose-500/30'
+              }`}
+            >
+              {terrazaNoFumadoresAbierta ? '☀️ Abierta' : '🌧️ Cerrada'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between bg-slate-950/80 border border-slate-800/80 rounded-2xl p-3">
+            <span className="text-xs font-bold text-slate-300">Nº Mesas No Fumadores:</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => ajustarCantidadMesasZona('terraza_no_fumadores', -1)}
+                className="h-8 w-8 rounded-lg bg-slate-900 hover:bg-rose-950/50 border border-slate-800 text-slate-300 hover:text-rose-300 flex items-center justify-center font-bold cursor-pointer"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <span className="w-10 text-center font-black text-base text-white">{mesasTerrazaNoFumadores.length}</span>
+              <button
+                type="button"
+                onClick={() => ajustarCantidadMesasZona('terraza_no_fumadores', 1)}
+                className="h-8 w-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center font-bold cursor-pointer shadow-md"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {mesasTerrazaNoFumadores.map((mesa) => {
               const res = mapaOcupacionPorMesaId.get(String(mesa.id));
               return (
                 <div
@@ -807,7 +943,7 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">Zona</label>
-                <div className="grid grid-cols-2 gap-1">
+                <div className="grid grid-cols-3 gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -815,7 +951,7 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
                       setCamareroMesaId('');
                       setCamareroMesaAdicionalId('');
                     }}
-                    className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                    className={`py-2 px-1 rounded-xl text-[11px] font-bold border cursor-pointer ${
                       camareroZona === 'interior'
                         ? 'bg-indigo-600/30 border-indigo-500 text-white'
                         : 'bg-slate-950 border-slate-800 text-slate-400'
@@ -826,17 +962,32 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
                   <button
                     type="button"
                     onClick={() => {
-                      setCamareroZona('terraza');
+                      setCamareroZona('terraza_fumadores');
                       setCamareroMesaId('');
                       setCamareroMesaAdicionalId('');
                     }}
-                    className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                      camareroZona === 'terraza'
+                    className={`py-2 px-1 rounded-xl text-[11px] font-bold border cursor-pointer ${
+                      camareroZona === 'terraza_fumadores'
                         ? 'bg-amber-500/30 border-amber-500 text-amber-300'
                         : 'bg-slate-950 border-slate-800 text-slate-400'
                     }`}
                   >
-                    Terraza
+                    T. Fumad.
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCamareroZona('terraza_no_fumadores');
+                      setCamareroMesaId('');
+                      setCamareroMesaAdicionalId('');
+                    }}
+                    className={`py-2 px-1 rounded-xl text-[11px] font-bold border cursor-pointer ${
+                      camareroZona === 'terraza_no_fumadores'
+                        ? 'bg-emerald-500/30 border-emerald-500 text-emerald-300'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    T. No Fum.
                   </button>
                 </div>
               </div>
@@ -974,7 +1125,8 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
               >
                 <option value="todas">Todas las zonas</option>
                 <option value="interior">Salón</option>
-                <option value="terraza">Terraza</option>
+                <option value="terraza_fumadores">Terraza Fumadores</option>
+                <option value="terraza_no_fumadores">Terraza No Fumadores</option>
               </select>
               <input
                 type="text"
@@ -1153,7 +1305,8 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-white"
               >
                 <option value="interior">Salón</option>
-                <option value="terraza">Terraza</option>
+                <option value="terraza_fumadores">Terraza Fumadores</option>
+                <option value="terraza_no_fumadores">Terraza No Fumadores</option>
               </select>
             </div>
 

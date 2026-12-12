@@ -34,7 +34,7 @@ export interface ReservaGuiso {
   estado_pago: EstadoPagoReservaGuiso;
   expira_pago_at?: string | null;
   hora_servicio?: string;
-  zona_preferida?: 'interior' | 'terraza';
+  zona_preferida?: 'interior' | 'terraza' | 'terraza_fumadores' | 'terraza_no_fumadores';
   comensales?: number;
   mesa_id?: string | null;
   aviso_cancelacion_enviado?: boolean;
@@ -45,7 +45,7 @@ export interface ReservaGuiso {
 export interface MesaLocal {
   id: string;
   numero: number;
-  zona: 'interior' | 'terraza';
+  zona: 'interior' | 'terraza' | 'terraza_fumadores' | 'terraza_no_fumadores';
   capacidad: number;
   activa: boolean;
   orden?: number;
@@ -58,7 +58,7 @@ export interface ReservaMesa {
   reserva_guiso_id?: string | null;
   fecha: string;
   hora_servicio: string;
-  zona_preferida: 'interior' | 'terraza';
+  zona_preferida: 'interior' | 'terraza' | 'terraza_fumadores' | 'terraza_no_fumadores';
   comensales: number;
   nombre_cliente: string;
   telefono: string;

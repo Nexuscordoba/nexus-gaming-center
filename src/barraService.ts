@@ -421,8 +421,8 @@ export async function cobrarTicketBarra(params: {
     porcentaje_iva: it.porcentaje_iva || cfg.iva_defecto || 10
   }));
 
-  const desglose = calcularDesgloseImpuestosLineas(lineas, 0, ticket.total);
-  const totalACobrar = redondearMoneda(ticket.total || desglose.totalGeneral);
+  const desglose = calcularDesgloseImpuestosLineas(lineas, 0, Math.max(0, redondearMoneda(ticket.total ?? 0)));
+  const totalACobrar = Math.max(0, redondearMoneda(ticket.total ?? desglose.totalGeneral));
 
   let docEmitido: any = null;
   let numeroLegal = `T-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;

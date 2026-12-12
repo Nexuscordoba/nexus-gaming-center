@@ -504,7 +504,11 @@ export default function App() {
         hash.startsWith('#/mesa/') ||
         hash.startsWith('#mesa/') ||
         hash.startsWith('#/terraza/') ||
-        hash.startsWith('#terraza/')
+        hash.startsWith('#terraza/') ||
+        hash.startsWith('#/terraza-fumadores/') ||
+        hash.startsWith('#terraza-fumadores/') ||
+        hash.startsWith('#/terraza-no-fumadores/') ||
+        hash.startsWith('#terraza-no-fumadores/')
       ) {
         setSubdomainRoute('mesa');
         return;

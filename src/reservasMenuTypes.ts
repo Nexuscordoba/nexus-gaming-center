@@ -1,11 +1,14 @@
 // src/reservasMenuTypes.ts
 
+export type ZonaLocal = 'interior' | 'terraza_fumadores' | 'terraza_no_fumadores';
+
 export interface MesaLocal {
   id: string;
   nombre: string;
+  numero?: number;
   capacidad: number;
   activa: boolean;
-  zona: 'interior' | 'terraza' | string;
+  zona: ZonaLocal | 'terraza' | string;
 }
 
 export interface MenuReservadoItem {
@@ -96,18 +99,29 @@ export const obtenerDiaSemanaDesdeFecha = (fechaISO: string): string => {
   return NOMBRES_DIAS[dt.getDay()] || 'Lunes';
 };
 
-export const normalizarZona = (zona?: string | null): 'interior' | 'terraza' => {
+export const normalizarZona = (zona?: string | null): ZonaLocal => {
   const z = String(zona || '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
-  if (z.includes('terraza')) return 'terraza';
+  if (z.includes('no_fumador') || z.includes('no fumador') || z.includes('nofumador') || z.includes('no-fumador')) {
+    return 'terraza_no_fumadores';
+  }
+  if (z.includes('fumador')) {
+    return 'terraza_fumadores';
+  }
+  if (z.includes('terraza')) return 'terraza_no_fumadores';
   return 'interior';
 };
 
-export const etiquetaZona = (zona?: string | null): 'Salón' | 'Terraza' => {
-  return normalizarZona(zona) === 'terraza' ? 'Terraza' : 'Salón';
+export const esZonaTerraza = (zona?: string | null): boolean => normalizarZona(zona) !== 'interior';
+
+export const etiquetaZona = (zona?: string | null): 'Salón' | 'Terraza Fumadores' | 'Terraza No Fumadores' => {
+  const norm = normalizarZona(zona);
+  if (norm === 'terraza_fumadores') return 'Terraza Fumadores';
+  if (norm === 'terraza_no_fumadores') return 'Terraza No Fumadores';
+  return 'Salón';
 };
 
 export const extraerNumeroMesa = (nombre?: string | null): number => {
@@ -279,6 +293,20 @@ export const esProductoLibre = (nombre?: string | null, categoria?: string | nul
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
   return nom === 'articulo libre' || nom.includes('articulo libre') || cat === 'libre';
+};
+
+export const esProductoPromocion = (nombre?: string | null, categoria?: string | null): boolean => {
+  const nom = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const cat = String(categoria || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return nom === 'promocion' || nom.startsWith('promocion ') || nom.startsWith('promocion:') || cat === 'promocion';
 };
 
 export const resolverMenuHoyDesdeFilas = (

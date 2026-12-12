@@ -336,13 +336,20 @@ export default function KitchenDisplay() {
         if (res.modalidad === 'barra') {
           if (res.mesa_id && mapaMesas.has(res.mesa_id)) {
             const mObj = mapaMesas.get(res.mesa_id)!;
+            const numM = (mObj as any).numero ?? '';
             etiquetaDestino =
               mObj.zona === 'interior'
-                ? `🏠 MESA ${mObj.numero} (Interior)`
-                : `☀️ TERRAZA ${mObj.numero}`;
+                ? `🏠 MESA ${numM} (Interior)`
+                : mObj.zona === 'terraza_fumadores'
+                ? `🚬 TERRAZA FUMADORES ${numM}`
+                : `☀️ TERRAZA NO FUMADORES ${numM}`;
           } else {
             etiquetaDestino =
-              res.zona_preferida === 'terraza' ? '☀️ TERRAZA (Guiso)' : '🏠 SALÓN (Guiso)';
+              res.zona_preferida === 'terraza_fumadores'
+                ? '🚬 TERRAZA FUMADORES (Guiso)'
+                : res.zona_preferida === 'terraza_no_fumadores' || res.zona_preferida === 'terraza'
+                ? '☀️ TERRAZA NO FUMADORES (Guiso)'
+                : '🏠 SALÓN (Guiso)';
           }
         } else {
           etiquetaDestino = `🛍️ RECOGER ${res.hora_servicio || '14:00'}`;

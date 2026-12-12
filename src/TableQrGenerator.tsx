@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { QrCode, Printer, ArrowLeft, MapPin, Plus, Minus, Home, Sun, RefreshCw } from 'lucide-react';
 import { supabase } from './supabase';
 
+import { normalizarZona, etiquetaZona, esZonaTerraza, type ZonaLocal } from './reservasMenuTypes';
+
 interface TableQrGeneratorProps {
   onBack: () => void;
 }
@@ -10,7 +12,7 @@ interface MesaLocalRow {
   id: string | number;
   nombre?: string;
   numero?: number;
-  zona: 'interior' | 'terraza';
+  zona: ZonaLocal | 'terraza' | string;
   capacidad?: number;
   activa: boolean;
   orden?: number;
@@ -27,13 +29,16 @@ const extraerNumeroMesa = (m: MesaLocalRow): number => {
 const obtenerNombreMesa = (m: MesaLocalRow): string => {
   if (m.nombre && m.nombre.trim()) return m.nombre.trim();
   const num = extraerNumeroMesa(m);
-  return m.zona === 'terraza' ? `Terraza ${num}` : `Mesa ${num}`;
+  const z = normalizarZona(m.zona);
+  if (z === 'terraza_fumadores') return `Terraza Fumadores ${num}`;
+  if (z === 'terraza_no_fumadores') return `Terraza No Fumadores ${num}`;
+  return `Mesa ${num}`;
 };
 
 export default function TableQrGenerator({ onBack }: TableQrGeneratorProps) {
   const [mesas, setMesas] = useState<MesaLocalRow[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [actualizandoZona, setActualizandoZona] = useState<'interior' | 'terraza' | null>(null);
+  const [actualizandoZona, setActualizandoZona] = useState<ZonaLocal | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const cargarMesas = async () => {
@@ -82,26 +87,39 @@ export default function TableQrGenerator({ onBack }: TableQrGeneratorProps) {
   const mesasInteriorActivas = useMemo(
     () =>
       mesas
-        .filter((m) => (m.zona || 'interior') === 'interior' && m.activa !== false)
+        .filter((m) => normalizarZona(m.zona) === 'interior' && m.activa !== false)
         .sort((a, b) => extraerNumeroMesa(a) - extraerNumeroMesa(b)),
     [mesas]
   );
 
-  const mesasTerrazaActivas = useMemo(
+  const mesasTerrazaFumadoresActivas = useMemo(
     () =>
       mesas
-        .filter((m) => m.zona === 'terraza' && m.activa !== false)
+        .filter((m) => normalizarZona(m.zona) === 'terraza_fumadores' && m.activa !== false)
         .sort((a, b) => extraerNumeroMesa(a) - extraerNumeroMesa(b)),
     [mesas]
   );
 
-  const ajustarZona = async (zona: 'interior' | 'terraza', delta: 1 | -1) => {
+  const mesasTerrazaNoFumadoresActivas = useMemo(
+    () =>
+      mesas
+        .filter((m) => normalizarZona(m.zona) === 'terraza_no_fumadores' && m.activa !== false)
+        .sort((a, b) => extraerNumeroMesa(a) - extraerNumeroMesa(b)),
+    [mesas]
+  );
+
+  const ajustarZona = async (zona: ZonaLocal, delta: 1 | -1) => {
     if (actualizandoZona) return;
     setActualizandoZona(zona);
     setErrorMsg(null);
 
     try {
-      const activasZona = zona === 'interior' ? mesasInteriorActivas : mesasTerrazaActivas;
+      const activasZona =
+        zona === 'interior'
+          ? mesasInteriorActivas
+          : zona === 'terraza_fumadores'
+          ? mesasTerrazaFumadoresActivas
+          : mesasTerrazaNoFumadoresActivas;
 
       if (delta === 1) {
         const { data: todasMesasDB, error: fetchError } = await supabase
@@ -111,10 +129,15 @@ export default function TableQrGenerator({ onBack }: TableQrGeneratorProps) {
         if (fetchError) throw fetchError;
 
         const mesasZonaDB = ((todasMesasDB || []) as MesaLocalRow[]).filter(
-          (m) => (m.zona || 'interior') === zona
+          (m) => normalizarZona(m.zona) === zona
         );
 
-        const prefijo = zona === 'interior' ? 'Mesa' : 'Terraza';
+        const prefijo =
+          zona === 'interior'
+            ? 'Mesa'
+            : zona === 'terraza_fumadores'
+            ? 'Terraza Fumadores'
+            : 'Terraza No Fumadores';
         const normalizar = (s?: string) => (s || '').trim().toLowerCase();
 
         const maxNumeroExistente = mesasZonaDB.reduce(
@@ -208,10 +231,14 @@ export default function TableQrGenerator({ onBack }: TableQrGeneratorProps) {
   const renderTarjetaQR = (mesa: MesaLocalRow) => {
     const num = extraerNumeroMesa(mesa);
     const nombreMesa = obtenerNombreMesa(mesa);
-    const esTerraza = mesa.zona === 'terraza';
-    const urlMesa = esTerraza
-      ? `https://nexusgamingcenter.es/#/terraza/${num}`
-      : `https://nexusgamingcenter.es/#/mesa/${num}`;
+    const zonaNorm = normalizarZona(mesa.zona);
+    const esTerraza = esZonaTerraza(zonaNorm);
+    const urlMesa =
+      zonaNorm === 'terraza_fumadores'
+        ? `https://nexusgamingcenter.es/#/terraza-fumadores/${num}`
+        : zonaNorm === 'terraza_no_fumadores'
+        ? `https://nexusgamingcenter.es/#/terraza-no-fumadores/${num}`
+        : `https://nexusgamingcenter.es/#/mesa/${num}`;
     const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(urlMesa)}`;
 
     return (
@@ -291,28 +318,55 @@ export default function TableQrGenerator({ onBack }: TableQrGeneratorProps) {
             </button>
           </div>
 
-          {/* Control Terraza */}
+          {/* Control Terraza Fumadores */}
           <div className="flex items-center gap-2 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
-            <Sun className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="text-xs text-slate-300 font-medium">Terraza:</span>
+            <Sun className="h-3.5 w-3.5 text-amber-400" />
+            <span className="text-xs text-slate-300 font-medium">T. Fumadores:</span>
             <button
               type="button"
-              onClick={() => ajustarZona('terraza', -1)}
-              disabled={actualizandoZona !== null || mesasTerrazaActivas.length === 0}
+              onClick={() => ajustarZona('terraza_fumadores', -1)}
+              disabled={actualizandoZona !== null || mesasTerrazaFumadoresActivas.length === 0}
               className="h-6 w-6 rounded-lg bg-black/50 border border-white/15 hover:bg-white/10 disabled:opacity-40 flex items-center justify-center text-slate-200 cursor-pointer"
-              title="Reducir última mesa de terraza"
+              title="Reducir última mesa de terraza fumadores"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <span className="w-6 text-center text-xs font-black text-amber-400">
+              {mesasTerrazaFumadoresActivas.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => ajustarZona('terraza_fumadores', 1)}
+              disabled={actualizandoZona !== null}
+              className="h-6 w-6 rounded-lg bg-black/50 border border-white/15 hover:bg-white/10 disabled:opacity-40 flex items-center justify-center text-slate-200 cursor-pointer"
+              title="Añadir nueva mesa de terraza fumadores"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Control Terraza No Fumadores */}
+          <div className="flex items-center gap-2 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
+            <Sun className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="text-xs text-slate-300 font-medium">T. No Fumadores:</span>
+            <button
+              type="button"
+              onClick={() => ajustarZona('terraza_no_fumadores', -1)}
+              disabled={actualizandoZona !== null || mesasTerrazaNoFumadoresActivas.length === 0}
+              className="h-6 w-6 rounded-lg bg-black/50 border border-white/15 hover:bg-white/10 disabled:opacity-40 flex items-center justify-center text-slate-200 cursor-pointer"
+              title="Reducir última mesa de terraza no fumadores"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
             <span className="w-6 text-center text-xs font-black text-emerald-400">
-              {mesasTerrazaActivas.length}
+              {mesasTerrazaNoFumadoresActivas.length}
             </span>
             <button
               type="button"
-              onClick={() => ajustarZona('terraza', 1)}
+              onClick={() => ajustarZona('terraza_no_fumadores', 1)}
               disabled={actualizandoZona !== null}
               className="h-6 w-6 rounded-lg bg-black/50 border border-white/15 hover:bg-white/10 disabled:opacity-40 flex items-center justify-center text-slate-200 cursor-pointer"
-              title="Añadir nueva mesa de terraza"
+              title="Añadir nueva mesa de terraza no fumadores"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -382,25 +436,48 @@ export default function TableQrGenerator({ onBack }: TableQrGeneratorProps) {
               )}
             </section>
 
-            {/* Sección Terraza */}
+            {/* Sección Terraza Fumadores */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2 print:border-black/20">
+                <div className="flex items-center gap-2">
+                  <Sun className="h-5 w-5 text-amber-400 print:text-black" />
+                  <h2 className="text-lg font-black tracking-wide text-white print:text-black">
+                    {etiquetaZona('terraza_fumadores')}
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold print:hidden">
+                    {mesasTerrazaFumadoresActivas.length} activas
+                  </span>
+                </div>
+              </div>
+
+              {mesasTerrazaFumadoresActivas.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4">No hay mesas activas en Terraza Fumadores.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 print:grid-cols-2 print:gap-4">
+                  {mesasTerrazaFumadoresActivas.map(renderTarjetaQR)}
+                </div>
+              )}
+            </section>
+
+            {/* Sección Terraza No Fumadores */}
             <section className="space-y-4">
               <div className="flex items-center justify-between border-b border-white/10 pb-2 print:border-black/20">
                 <div className="flex items-center gap-2">
                   <Sun className="h-5 w-5 text-emerald-400 print:text-black" />
                   <h2 className="text-lg font-black tracking-wide text-white print:text-black">
-                    Terraza
+                    {etiquetaZona('terraza_no_fumadores')}
                   </h2>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold print:hidden">
-                    {mesasTerrazaActivas.length} activas
+                    {mesasTerrazaNoFumadoresActivas.length} activas
                   </span>
                 </div>
               </div>
 
-              {mesasTerrazaActivas.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4">No hay mesas de terraza activas.</p>
+              {mesasTerrazaNoFumadoresActivas.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4">No hay mesas activas en Terraza No Fumadores.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 print:grid-cols-2 print:gap-4">
-                  {mesasTerrazaActivas.map(renderTarjetaQR)}
+                  {mesasTerrazaNoFumadoresActivas.map(renderTarjetaQR)}
                 </div>
               )}
             </section>

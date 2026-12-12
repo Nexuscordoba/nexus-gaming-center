@@ -58,10 +58,27 @@ export function calcularDesgloseImpuestosLineas(
   let totalConIva10 = redondearMoneda(suma10SinDtoGen * factorDtoGeneral);
   let totalConIva21 = redondearMoneda(suma21SinDtoGen * factorDtoGeneral);
 
-  const objetivoTotal =
+  const objetivoTotal = Math.max(
+    0,
     totalFinalObjetivo !== undefined && Number.isFinite(totalFinalObjetivo)
       ? redondearMoneda(totalFinalObjetivo)
-      : redondearMoneda((suma10SinDtoGen + suma21SinDtoGen) * factorDtoGeneral);
+      : redondearMoneda((suma10SinDtoGen + suma21SinDtoGen) * factorDtoGeneral)
+  );
+
+  // Evitar totales o bases negativas por promociones/descuentos que superen un tipo de IVA o el total
+  if (objetivoTotal <= 0) {
+    totalConIva10 = 0;
+    totalConIva21 = 0;
+  } else {
+    if (totalConIva10 < 0) {
+      totalConIva21 = Math.max(0, redondearMoneda(totalConIva21 + totalConIva10));
+      totalConIva10 = 0;
+    }
+    if (totalConIva21 < 0) {
+      totalConIva10 = Math.max(0, redondearMoneda(totalConIva10 + totalConIva21));
+      totalConIva21 = 0;
+    }
+  }
 
   // Ajuste de céntimo residual en caso de descuento general sobre ticket mixto (10% + 21%)
   const diferenciaCentimos = redondearMoneda(objetivoTotal - (totalConIva10 + totalConIva21));

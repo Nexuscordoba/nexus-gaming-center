@@ -82,12 +82,15 @@ import {
 import {
   type ReservaMesa,
   type MenuReservadoItem,
+  type ZonaLocal,
+  normalizarZona,
   obtenerFechaHoyISO,
   MONSTER_SABORES_DEFAULT,
   REFRESCOS_VARIEDADES_DEFAULT,
   esProductoMonster,
   esProductoRefresco,
   esProductoLibre,
+  esProductoPromocion,
   esVariedadRefrescoInterna,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
@@ -196,7 +199,7 @@ interface BotonMesaConfig {
   val: string;
   nombreMesaDB: string;
   etiquetaBoton: string;
-  zona: 'interior' | 'terraza' | 'barra';
+  zona: ZonaLocal | 'barra';
   mesaLocalId?: string;
 }
 
@@ -225,6 +228,20 @@ const getNombreMesa = (val: string): string => {
   const v = String(val).trim();
   const vUpper = v.toUpperCase();
   if (vUpper === 'BARRA') return 'BARRA';
+  if (vUpper.startsWith('TERRAZA NO FUMADORES')) {
+    const num = vUpper.replace('TERRAZA NO FUMADORES', '').trim();
+    return `TERRAZA NO FUMADORES ${num}`;
+  }
+  if (vUpper.startsWith('TNF') && /^\d+$/.test(vUpper.slice(3).trim())) {
+    return `TERRAZA NO FUMADORES ${vUpper.slice(3).trim()}`;
+  }
+  if (vUpper.startsWith('TERRAZA FUMADORES')) {
+    const num = vUpper.replace('TERRAZA FUMADORES', '').trim();
+    return `TERRAZA FUMADORES ${num}`;
+  }
+  if (vUpper.startsWith('TF') && /^\d+$/.test(vUpper.slice(2).trim())) {
+    return `TERRAZA FUMADORES ${vUpper.slice(2).trim()}`;
+  }
   if (vUpper.startsWith('TERRAZA')) {
     const num = vUpper.replace('TERRAZA', '').trim();
     return `TERRAZA ${num}`;
@@ -283,6 +300,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     cantidad: string;
     nota: string;
   } | null>(null);
+  const [modalPromocion, setModalPromocion] = useState<{
+    importe: string;
+    motivo: string;
+  } | null>(null);
   const [busquedaCodigoBarras, setBusquedaCodigoBarras] = useState('');
   const [busquedaNombre, setBusquedaNombre] = useState('');
   const [loadingCarta, setLoadingCarta] = useState(true);
@@ -297,11 +318,11 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [mesasLocal, setMesasLocal] = useState<Array<{
     id: string | number;
     nombre: string;
-    zona: 'interior' | 'terraza';
+    zona: ZonaLocal | 'terraza';
     activa: boolean;
     capacidad?: number;
   }>>([]);
-  const [filtroZonaMesas, setFiltroZonaMesas] = useState<'todas' | 'interior' | 'terraza'>('todas');
+  const [filtroZonaMesas, setFiltroZonaMesas] = useState<'todas' | ZonaLocal>('todas');
   const [reservasHoy, setReservasHoy] = useState<ReservaMesa[]>([]);
   const [mostrarBandejaParaLlevar, setMostrarBandejaParaLlevar] = useState<boolean>(false);
   const [procesandoEntregado, setProcesandoEntregado] = useState<string | null>(null);
@@ -319,10 +340,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         const primeraActiva = data.find((m: any) => m.activa !== false);
         if (primeraActiva) {
           const nom = (primeraActiva.nombre || '').trim();
-          const zona = primeraActiva.zona === 'terraza' ? 'terraza' : 'interior';
+          const zona = normalizarZona(primeraActiva.zona);
           const numMatch = nom.match(/\d+/);
           const num = numMatch ? numMatch[0] : String(primeraActiva.id);
-          const val = zona === 'terraza' ? `T${num}` : num;
+          const val =
+            zona === 'terraza_fumadores'
+              ? `TF${num}`
+              : zona === 'terraza_no_fumadores'
+              ? `TNF${num}`
+              : num;
           setMesaSeleccionada((prev) => (prev === 'BARRA' || !prev ? val : prev));
         }
       }
@@ -342,11 +368,17 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
   const listaBotonesMesas = useMemo<BotonMesaConfig[]>(() => {
     if (mesasLocal.length > 0) {
+      const ordenZona = (z?: string | null) => {
+        const norm = normalizarZona(z);
+        if (norm === 'interior') return 0;
+        if (norm === 'terraza_fumadores') return 1;
+        return 2;
+      };
       const activas = mesasLocal
         .filter((m) => m.activa !== false)
         .sort((a, b) => {
-          const zA = a.zona === 'terraza' ? 1 : 0;
-          const zB = b.zona === 'terraza' ? 1 : 0;
+          const zA = ordenZona(a.zona);
+          const zB = ordenZona(b.zona);
           if (zA !== zB) return zA - zB;
           const nA = parseInt(((a.nombre || '').match(/\d+/) || [String(a.id)])[0], 10) || 0;
           const nB = parseInt(((b.nombre || '').match(/\d+/) || [String(b.id)])[0], 10) || 0;
@@ -356,14 +388,30 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       const mapeadas: BotonMesaConfig[] = [];
       for (const m of activas) {
         const nom = (m.nombre || '').trim();
-        const zona = m.zona === 'terraza' ? 'terraza' : 'interior';
+        const zona = normalizarZona(m.zona);
         const numMatch = nom.match(/\d+/);
         const num = numMatch ? numMatch[0] : String(m.id);
-        const etiqueta = zona === 'terraza' ? `T${num}` : `M${num}`;
-        const val = zona === 'terraza' ? `T${num}` : num;
+        const etiqueta =
+          zona === 'terraza_fumadores'
+            ? `TF${num}`
+            : zona === 'terraza_no_fumadores'
+            ? `TNF${num}`
+            : `M${num}`;
+        const val =
+          zona === 'terraza_fumadores'
+            ? `TF${num}`
+            : zona === 'terraza_no_fumadores'
+            ? `TNF${num}`
+            : num;
         if (vistos.has(val)) continue;
         vistos.add(val);
-        const nombreMesaDB = nom || (zona === 'terraza' ? `Terraza ${num}` : `Mesa ${num}`);
+        const nombreMesaDB =
+          nom ||
+          (zona === 'terraza_fumadores'
+            ? `Terraza Fumadores ${num}`
+            : zona === 'terraza_no_fumadores'
+            ? `Terraza No Fumadores ${num}`
+            : `Mesa ${num}`);
         mapeadas.push({
           val,
           nombreMesaDB,
@@ -386,27 +434,32 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       };
     });
 
-    const terrazasFallback: BotonMesaConfig[] = Array.from({ length: 5 }, (_, i) => {
+    const terrazaFumadoresFallback: BotonMesaConfig[] = Array.from({ length: 4 }, (_, i) => {
       const num = String(i + 1);
       return {
-        val: `T${num}`,
-        nombreMesaDB: `TERRAZA ${num}`,
-        etiquetaBoton: `T${num}`,
-        zona: 'terraza'
+        val: `TF${num}`,
+        nombreMesaDB: `TERRAZA FUMADORES ${num}`,
+        etiquetaBoton: `TF${num}`,
+        zona: 'terraza_fumadores'
       };
     });
 
-    return [...interioresFallback, ...terrazasFallback];
+    const terrazaNoFumadoresFallback: BotonMesaConfig[] = Array.from({ length: 4 }, (_, i) => {
+      const num = String(i + 1);
+      return {
+        val: `TNF${num}`,
+        nombreMesaDB: `TERRAZA NO FUMADORES ${num}`,
+        etiquetaBoton: `TNF${num}`,
+        zona: 'terraza_no_fumadores'
+      };
+    });
+
+    return [...interioresFallback, ...terrazaFumadoresFallback, ...terrazaNoFumadoresFallback];
   }, [mesasLocal]);
 
   const botonesMesasFiltradas = useMemo<BotonMesaConfig[]>(() => {
-    if (filtroZonaMesas === 'interior') {
-      return listaBotonesMesas.filter((b: BotonMesaConfig) => b.zona === 'interior');
-    }
-    if (filtroZonaMesas === 'terraza') {
-      return listaBotonesMesas.filter((b: BotonMesaConfig) => b.zona === 'terraza');
-    }
-    return listaBotonesMesas;
+    if (filtroZonaMesas === 'todas') return listaBotonesMesas;
+    return listaBotonesMesas.filter((b: BotonMesaConfig) => b.zona === filtroZonaMesas);
   }, [listaBotonesMesas, filtroZonaMesas]);
 
   const [descuentosLineas, setDescuentosLineas] = useState<Record<string, number>>({});
@@ -1416,11 +1469,11 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         setMesasCuentaSolicitada(Array.from(cuentasPedidasSet));
         setPlatosEnviadosCocina(listaPlatosCocina);
         const listado = Object.values(mapMesas).map((m) => {
-          const total = redondearMoneda(m.items.reduce((acc, i) => acc + Number(i.precio) * Number(i.cantidad), 0));
+          const total = Math.max(0, redondearMoneda(m.items.reduce((acc, i) => acc + Number(i.precio) * Number(i.cantidad), 0)));
           return { ...m, total_ticket: total };
         });
 
-        setMesasAbiertas(listado.filter((m) => m.total_ticket > 0));
+        setMesasAbiertas(listado.filter((m) => m.items.length > 0));
       }
     } catch (err) {
       console.error('Excepción en cargarMesasAbiertas:', err);
@@ -1604,13 +1657,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     let subtotalTrasLineas = 0;
 
     const lineasCalculadas: LineaTicketFiscal[] = itemsRaw
-      .filter((it) => !it.nombre.includes('├─') && Number(it.precio) > 0)
+      .filter((it) => !it.nombre.includes('├─') && Number(it.precio) !== 0)
       .map((it) => {
         const claveLinea = `${mesaKey}__${it.nombre}`;
-        const dtoLinea = descuentosLineas[claveLinea] || 0;
+        const dtoLinea = Number(it.precio) > 0 ? descuentosLineas[claveLinea] || 0 : 0;
         const bruto = redondearMoneda(Number(it.precio) * Number(it.cantidad));
         const netoLinea = redondearMoneda(bruto * (1 - dtoLinea / 100));
-        subtotalBruto = redondearMoneda(subtotalBruto + bruto);
+        if (bruto > 0) {
+          subtotalBruto = redondearMoneda(subtotalBruto + bruto);
+        }
         subtotalTrasLineas = redondearMoneda(subtotalTrasLineas + netoLinea);
 
         const prodCarta = productosCarta.find(
@@ -1643,10 +1698,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       });
 
     const dtoGeneralPorc = descuentoGeneralMesa[mesaKey] || 0;
-    const totalFinalObjetivo = redondearMoneda(subtotalTrasLineas * (1 - dtoGeneralPorc / 100));
+    const totalFinalObjetivo = Math.max(0, redondearMoneda(subtotalTrasLineas * (1 - dtoGeneralPorc / 100)));
     const desgloseIva = calcularDesgloseImpuestosLineas(lineasCalculadas, dtoGeneralPorc, totalFinalObjetivo);
-    const totalFinal = desgloseIva.totalGeneral;
-    const descuentoTotalImporte = redondearMoneda(subtotalBruto - totalFinal);
+    const totalFinal = Math.max(0, desgloseIva.totalGeneral);
+    const descuentoTotalImporte = Math.max(0, redondearMoneda(subtotalBruto - totalFinal));
 
     return {
       subtotalBruto: redondearMoneda(subtotalBruto),
@@ -1734,7 +1789,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const abrirModalTraspaso = (mesaOrigen: string) => {
     const candidatas = listaBotonesMesas.filter((b) => !mesaCoincide(b.val, mesaOrigen));
     const primeraLibre = candidatas.find(
-      (b) => !mesasAbiertas.some((m) => mesaCoincide(m.mesa, b.val) && m.total_ticket > 0)
+      (b) => !mesasAbiertas.some((m) => mesaCoincide(m.mesa, b.val) && m.items.length > 0)
     );
     const destinoInicial = (primeraLibre || candidatas[0])?.val || '1';
     setModalTraspaso({
@@ -2196,6 +2251,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       return;
     }
 
+    if (esProductoPromocion(prod.nombre, prod.categoria)) {
+      setModalPromocion({
+        importe: '',
+        motivo: ''
+      });
+      return;
+    }
+
     if (esProductoLibre(prod.nombre, prod.categoria)) {
       setModalLibre({
         nombre: '',
@@ -2307,6 +2370,39 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       }
     ]);
     setModalLibre(null);
+  };
+
+  const confirmarPromocion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalPromocion) return;
+    const importeNum = Number(String(modalPromocion.importe).replace(',', '.'));
+    if (!Number.isFinite(importeNum) || importeNum <= 0) {
+      mostrarAlerta('Introduce un importe válido mayor que 0 € para la promoción.', 'aviso');
+      return;
+    }
+    const importeRedondeado = redondearMoneda(importeNum);
+    const motivoLimpio = modalPromocion.motivo.trim();
+    const nombrePromo = motivoLimpio ? `🎁 Promoción (${motivoLimpio})` : '🎁 Promoción';
+    const baseId = Date.now();
+    const ivaDef = configFiscal?.iva_defecto === 21 ? 21 : 10;
+
+    setCarritoActual((prev) => [
+      ...prev,
+      {
+        id: baseId,
+        idCarritoUnico: baseId + Math.random(),
+        nombre: nombrePromo,
+        precio: -importeRedondeado,
+        cantidad: 1,
+        categoria: 'Promoción',
+        destino: 'barra',
+        porcentaje_iva: ivaDef,
+        tipo_iva: ivaDef,
+        controla_stock: false
+      }
+    ]);
+    setModalPromocion(null);
+    mostrarAlerta(`Promoción de -${importeRedondeado.toFixed(2)} € añadida al pedido.`, 'exito');
   };
 
   const manejarEscaneoCodigoBarras = (e: React.FormEvent) => {
@@ -3493,8 +3589,8 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         ? calcularDesgloseMesa(mesaOverride, itemsOverride)
         : desgloseMesaSeleccionada;
 
-    if (desgloseObjetivo.totalFinal === 0 || imprimiendoPreTicket) {
-      if (desgloseObjetivo.totalFinal === 0) {
+    if (desgloseObjetivo.lineasCalculadas.length === 0 || imprimiendoPreTicket) {
+      if (desgloseObjetivo.lineasCalculadas.length === 0) {
         mostrarAlerta('La mesa está vacía, no hay cuenta para imprimir.', 'aviso');
       }
       return;
@@ -4463,6 +4559,94 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
               >
                 Añadir a la Cuenta
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL PROMOCIÓN (DESCUENTO CON IMPORTE MANUAL) */}
+      {modalPromocion && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <form
+            onSubmit={confirmarPromocion}
+            className="w-full max-w-md bg-[#0d0f17] border border-emerald-500/40 rounded-3xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="font-black text-white text-base">🎁 Aplicar Promoción</h3>
+                <p className="text-[11px] text-slate-400">
+                  Resta el importe elegido del total de la cuenta (ej. flyers café gratis).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalPromocion(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-300 uppercase block mb-1">
+                Importe a descontar (€) *
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                autoFocus
+                placeholder="Ej. 1.50"
+                value={modalPromocion.importe}
+                onChange={(e) => setModalPromocion({ ...modalPromocion, importe: e.target.value })}
+                className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2.5 text-sm font-mono font-bold text-emerald-300 outline-none focus:border-emerald-400"
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-300 uppercase block mb-1.5">
+                Concepto / Motivo (opcional)
+              </label>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {['Flyer Café Gratis', 'Campaña 200 Flyers', 'Invitación'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setModalPromocion({ ...modalPromocion, motivo: preset })}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-colors ${
+                      modalPromocion.motivo === preset
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                placeholder="Ej. Flyer Café Gratis"
+                value={modalPromocion.motivo}
+                onChange={(e) => setModalPromocion({ ...modalPromocion, motivo: e.target.value })}
+                className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-400"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setModalPromocion(null)}
+                className="py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
+              >
+                Restar Promoción
               </button>
             </div>
           </form>
@@ -5644,14 +5828,25 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setFiltroZonaMesas('terraza')}
+                        onClick={() => setFiltroZonaMesas('terraza_fumadores')}
                         className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
-                          filtroZonaMesas === 'terraza'
-                            ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                          filtroZonaMesas === 'terraza_fumadores'
+                            ? 'bg-amber-500 text-slate-950 shadow-sm'
                             : 'text-slate-400 hover:text-white hover:bg-white/5'
                         }`}
                       >
-                        ☀️ Terraza
+                        🚬 T. Fumadores
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFiltroZonaMesas('terraza_no_fumadores')}
+                        className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
+                          filtroZonaMesas === 'terraza_no_fumadores'
+                            ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        ☀️ T. No Fumadores
                       </button>
                     </div>
                   </div>
@@ -5846,6 +6041,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                     className="w-full bg-black/60 border border-white/15 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white outline-none focus:border-amber-400"
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setModalPromocion({ importe: '', motivo: '' })}
+                  title="Aplicar promoción que resta importe al total"
+                  className="px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-black text-emerald-300 flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                >
+                  <span>🎁 Promoción</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => cargarProductosCarta()}
@@ -6139,8 +6342,10 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                           </div>
                           {!item.nombre.includes('├─') && (
                             <div className="flex items-center gap-1.5">
-                              {item.precio > 0 && (
-                                <span className="font-mono text-slate-300 mr-1">{importeNeto.toFixed(2)} €</span>
+                              {item.precio !== 0 && (
+                                <span className={`font-mono mr-1 ${importeNeto < 0 ? 'text-emerald-400 font-bold' : 'text-slate-300'}`}>
+                                  {importeNeto.toFixed(2)} €
+                                </span>
                               )}
                               <div className="flex items-center gap-0.5 bg-white/5 px-1 py-0.5 rounded-lg">
                                 <button
@@ -6312,7 +6517,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                         <div className="flex justify-between items-start gap-2">
                           <span className="font-bold text-white break-words min-w-0 flex-1">{item.nombre}</span>
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-cyan-400 font-bold">
+                            <span className={`font-mono font-bold ${Number(item.precio) < 0 ? 'text-emerald-400' : 'text-cyan-400'}`}>
                               {item.nombre.includes('├─') ? '' : `${redondearMoneda(Number(item.precio) * item.cantidad).toFixed(2)} €`}
                             </span>
                             
@@ -6557,26 +6762,30 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                                 <span className="ml-1.5 text-[10px] text-amber-400 font-bold">(-{dto}%)</span>
                               )}
                             </span>
-                            {!it.nombre.includes('├─') && it.precio > 0 && (
+                            {!it.nombre.includes('├─') && it.precio !== 0 && (
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-slate-300">{neto.toFixed(2)} €</span>
-                                <button
-                                  type="button"
-                                  disabled={cobrandoMesa !== null}
-                                  onClick={() =>
-                                    setModalAuthDescuento({
-                                      abierto: true,
-                                      tipo: 'linea',
-                                      mesaKey: m.mesa,
-                                      itemNombre: it.nombre,
-                                      porcentajePropuesto: String(dto || 10),
-                                      pinAdmin: ''
-                                    })
-                                  }
-                                  className="p-1.5 rounded-lg bg-white/5 hover:bg-amber-500 hover:text-slate-950 text-slate-400 cursor-pointer transition-colors disabled:opacity-50"
-                                >
-                                  <Percent className="h-3 w-3" />
-                                </button>
+                                <span className={`font-mono ${neto < 0 ? 'text-emerald-400 font-bold' : 'text-slate-300'}`}>
+                                  {neto.toFixed(2)} €
+                                </span>
+                                {it.precio > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={cobrandoMesa !== null}
+                                    onClick={() =>
+                                      setModalAuthDescuento({
+                                        abierto: true,
+                                        tipo: 'linea',
+                                        mesaKey: m.mesa,
+                                        itemNombre: it.nombre,
+                                        porcentajePropuesto: String(dto || 10),
+                                        pinAdmin: ''
+                                      })
+                                    }
+                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-amber-500 hover:text-slate-950 text-slate-400 cursor-pointer transition-colors disabled:opacity-50"
+                                  >
+                                    <Percent className="h-3 w-3" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>

@@ -24,6 +24,7 @@ import {
   esProductoMonster,
   esProductoRefresco,
   esProductoLibre,
+  esProductoPromocion,
   esVariedadRefrescoInterna,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
@@ -146,6 +147,10 @@ export default function BarraView({
     destino: 'barra' | 'cocina';
     cantidad: string;
     nota: string;
+  } | null>(null);
+  const [modalPromocion, setModalPromocion] = useState<{
+    importe: string;
+    motivo: string;
   } | null>(null);
   const [modalTostada, setModalTostada] = useState<{
     prod: ProductoSimple;
@@ -283,10 +288,13 @@ export default function BarraView({
     });
   }, [productos, categoriaActiva, busqueda]);
 
-  // Total de la comanda en preparación
+  // Total de la comanda en preparación (nunca negativo por promociones)
   const totalComandaActual = useMemo(() => {
-    return redondearMoneda(
-      itemsComanda.reduce((acc, item) => acc + Number(item.precio) * item.cantidad, 0)
+    return Math.max(
+      0,
+      redondearMoneda(
+        itemsComanda.reduce((acc, item) => acc + Number(item.precio) * item.cantidad, 0)
+      )
     );
   }, [itemsComanda]);
 
@@ -328,6 +336,13 @@ export default function BarraView({
     }
     if (esProductoRefresco(p.nombre)) {
       setModalVariedad({ prod: p, tipo: 'refresco' });
+      return;
+    }
+    if (esProductoPromocion(p.nombre, p.categoria)) {
+      setModalPromocion({
+        importe: '',
+        motivo: ''
+      });
       return;
     }
     if (esProductoLibre(p.nombre, p.categoria)) {
@@ -445,6 +460,35 @@ export default function BarraView({
       }
     ]);
     setModalLibre(null);
+  };
+
+  const confirmarPromocion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalPromocion) return;
+    const importeNum = Number(String(modalPromocion.importe).replace(',', '.'));
+    if (!Number.isFinite(importeNum) || importeNum <= 0) {
+      onAlerta?.('Introduce un importe válido mayor que 0 € para la promoción.', 'aviso');
+      return;
+    }
+    const importeRedondeado = redondearMoneda(importeNum);
+    const motivoLimpio = modalPromocion.motivo.trim();
+    const nombrePromo = motivoLimpio ? `🎁 Promoción (${motivoLimpio})` : '🎁 Promoción';
+    const ivaDef = configFiscal?.iva_defecto === 21 ? 21 : 10;
+
+    setItemsComanda((prev) => [
+      ...prev,
+      {
+        idCarritoUnico: Date.now() + Math.random(),
+        nombre: nombrePromo,
+        precio: -importeRedondeado,
+        cantidad: 1,
+        destino: 'barra',
+        tipo_iva: ivaDef,
+        porcentaje_iva: ivaDef
+      }
+    ]);
+    setModalPromocion(null);
+    onAlerta?.(`Promoción de -${importeRedondeado.toFixed(2)} € añadida a barra.`, 'exito');
   };
 
   const confirmarTostada = () => {
@@ -780,6 +824,14 @@ export default function BarraView({
         <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
           <button
             type="button"
+            onClick={() => setModalPromocion({ importe: '', motivo: '' })}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-black text-xs cursor-pointer transition-all"
+            title="Aplicar promoción que resta importe al total"
+          >
+            <span>🎁 Promoción</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               abrirCajonPortamonedasRawBT();
               onAlerta?.('Pulso de apertura enviado al cajón portamonedas.', 'exito');
@@ -860,7 +912,7 @@ export default function BarraView({
                       {item.notaExtra && (
                         <p className="text-[10px] text-amber-300 truncate italic">Nota: {item.notaExtra}</p>
                       )}
-                      <p className="text-[10px] text-slate-400">
+                      <p className={`text-[10px] ${item.precio < 0 ? 'text-emerald-400 font-bold' : 'text-slate-400'}`}>
                         {item.precio.toFixed(2)} € · Subtotal: {(item.precio * item.cantidad).toFixed(2)} €
                         {item.destino === 'cocina' && (
                           <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-semibold">
@@ -1606,6 +1658,93 @@ export default function BarraView({
           </div>
         );
       })()}
+      {/* MODAL PROMOCIÓN (DESCUENTO CON IMPORTE MANUAL EN BARRA) */}
+      {modalPromocion && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <form
+            onSubmit={confirmarPromocion}
+            className="w-full max-w-md bg-[#0d0f17] border border-emerald-500/40 rounded-3xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="font-black text-white text-base">🎁 Aplicar Promoción (Barra)</h3>
+                <p className="text-[11px] text-slate-400">
+                  Resta el importe elegido del total del ticket (ej. flyers café gratis).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalPromocion(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-300 uppercase block mb-1">
+                Importe a descontar (€) *
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                autoFocus
+                placeholder="Ej. 1.50"
+                value={modalPromocion.importe}
+                onChange={(e) => setModalPromocion({ ...modalPromocion, importe: e.target.value })}
+                className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2.5 text-sm font-mono font-bold text-emerald-300 outline-none focus:border-emerald-400"
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-300 uppercase block mb-1.5">
+                Concepto / Motivo (opcional)
+              </label>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {['Flyer Café Gratis', 'Campaña 200 Flyers', 'Invitación'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setModalPromocion({ ...modalPromocion, motivo: preset })}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-colors ${
+                      modalPromocion.motivo === preset
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                placeholder="Ej. Flyer Café Gratis"
+                value={modalPromocion.motivo}
+                onChange={(e) => setModalPromocion({ ...modalPromocion, motivo: e.target.value })}
+                className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-400"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setModalPromocion(null)}
+                className="py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
+              >
+                Restar Promoción
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
