@@ -281,6 +281,66 @@ export const esVariedadRefrescoInterna = (nombre?: string | null): boolean => {
   );
 };
 
+export const ZUMOS_BATIDOS_VARIEDADES_DEFAULT: SaborMonsterDef[] = [
+  { nombre: 'Zumo Piña Cristal 200cc' },
+  { nombre: 'Zumo Melocotón Cristal 200cc' },
+  { nombre: 'Batido Fresa Covap 250ml' },
+  { nombre: 'Batido Vainilla Covap 250ml' },
+  { nombre: 'Batido Chocolate Covap 250ml' }
+];
+
+export const esProductoZumoBatido = (nombre?: string | null): boolean => {
+  const n = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!n || n.includes('naranja')) return false;
+  return n.includes('zumos en botella') || n.includes('zumo / batido') || (n.includes('zumo') && n.includes('batido'));
+};
+
+export const esVariedadZumoBatidoInterna = (nombre?: string | null): boolean => {
+  const n = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return (
+    n.includes('zumo pina') ||
+    n.includes('zumo melocoton') ||
+    n.includes('batido fresa') ||
+    n.includes('batido vainilla') ||
+    n.includes('batido chocolate')
+  );
+};
+
+export const esProductoCombinadoRefresco = (nombre?: string | null): boolean => {
+  const n = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return n.includes('combinado') && n.includes('refresco');
+};
+
+export const esProductoCombinadoEnergetica = (nombre?: string | null): boolean => {
+  const n = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return n.includes('combinado') && (n.includes('energetica') || n.includes('monster'));
+};
+
+export const esVariedadCombinadoRefresco = (nombre?: string | null): boolean => {
+  const n = String(nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return n.includes('coca-cola') || n.includes('coca cola') || n.includes('fanta');
+};
+
 export const esProductoLibre = (nombre?: string | null, categoria?: string | null): boolean => {
   const nom = String(nombre || '')
     .trim()

@@ -85,11 +85,17 @@ import {
   obtenerFechaHoyISO,
   MONSTER_SABORES_DEFAULT,
   REFRESCOS_VARIEDADES_DEFAULT,
+  ZUMOS_BATIDOS_VARIEDADES_DEFAULT,
   esProductoMonster,
   esProductoRefresco,
+  esProductoZumoBatido,
+  esProductoCombinadoRefresco,
+  esProductoCombinadoEnergetica,
   esProductoLibre,
   esProductoPromocion,
   esVariedadRefrescoInterna,
+  esVariedadZumoBatidoInterna,
+  esVariedadCombinadoRefresco,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
   TOSTADA_TIPOS,
@@ -290,7 +296,11 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [categoriaActiva, setCategoriaActiva] = useState<string>('');
   const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
   const [variedadesRefresco, setVariedadesRefresco] = useState<SaborMonsterDef[]>(REFRESCOS_VARIEDADES_DEFAULT);
-  const [modalVariedad, setModalVariedad] = useState<{ prod: Producto; tipo: 'monster' | 'refresco' } | null>(null);
+  const [variedadesZumoBatido, setVariedadesZumoBatido] = useState<SaborMonsterDef[]>(ZUMOS_BATIDOS_VARIEDADES_DEFAULT);
+  const [modalVariedad, setModalVariedad] = useState<{
+    prod: Producto;
+    tipo: 'monster' | 'refresco' | 'zumo_batido' | 'combinado_refresco' | 'combinado_energetica';
+  } | null>(null);
   const [modalLibre, setModalLibre] = useState<{
     nombre: string;
     precio: string;
@@ -1062,6 +1072,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           stock_actual: Number(a.stock_actual ?? 0)
         }));
       setVariedadesRefresco(refrescosDb.length > 0 ? refrescosDb : REFRESCOS_VARIEDADES_DEFAULT);
+
+      const zumosBatidosDb = (maestroIva || [])
+        .filter((a: any) => a.activo !== false && a.vendible_tpv === false && esVariedadZumoBatidoInterna(a.nombre))
+        .map((a: any) => ({
+          id: a.id,
+          nombre: String(a.nombre).trim(),
+          stock_actual: Number(a.stock_actual ?? 0)
+        }));
+      setVariedadesZumoBatido(zumosBatidosDb.length > 0 ? zumosBatidosDb : ZUMOS_BATIDOS_VARIEDADES_DEFAULT);
 
       const menuHoy = resolverMenuHoyDesdeFilas(menuSemanalDb || []);
 
@@ -2256,6 +2275,21 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       return;
     }
 
+    if (esProductoZumoBatido(prod.nombre)) {
+      setModalVariedad({ prod, tipo: 'zumo_batido' });
+      return;
+    }
+
+    if (esProductoCombinadoRefresco(prod.nombre)) {
+      setModalVariedad({ prod, tipo: 'combinado_refresco' });
+      return;
+    }
+
+    if (esProductoCombinadoEnergetica(prod.nombre)) {
+      setModalVariedad({ prod, tipo: 'combinado_energetica' });
+      return;
+    }
+
     if (esProductoPromocion(prod.nombre, prod.categoria)) {
       setModalPromocion({
         importe: '',
@@ -2320,7 +2354,11 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     const nombreConVariedad =
       tipo === 'monster'
         ? `Monster (${variedad.nombre.replace(/^Monster\s+/i, '')})`
-        : `Refresco (${variedad.nombre})`;
+        : tipo === 'refresco'
+        ? `Refresco (${variedad.nombre})`
+        : tipo === 'zumo_batido'
+        ? `Zumo / Batido (${variedad.nombre})`
+        : `Combinado (${variedad.nombre})`;
     setCarritoActual((prev) => {
       const existe = prev.find((p) => p.id === prod.id && p.saborMonster === variedad.nombre && !p.notaExtra);
       if (existe) {
@@ -4496,7 +4534,15 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 <Zap className="h-5 w-5" />
                 <div>
                   <h3 className="font-black text-white text-base">
-                    {modalVariedad.tipo === 'monster' ? 'Seleccionar Sabor de Monster' : 'Seleccionar Variedad de Refresco'}
+                    {modalVariedad.tipo === 'monster'
+                      ? 'Seleccionar Sabor de Monster'
+                      : modalVariedad.tipo === 'refresco'
+                      ? 'Seleccionar Variedad de Refresco'
+                      : modalVariedad.tipo === 'zumo_batido'
+                      ? 'Seleccionar Zumo o Batido'
+                      : modalVariedad.tipo === 'combinado_refresco'
+                      ? 'Elegir Refresco del Combinado'
+                      : 'Elegir Monster del Combinado'}
                   </h3>
                   <p className="text-[11px] text-slate-400">
                     {Number(modalVariedad.prod.precio).toFixed(2)} € · Elige variedad disponible
@@ -4508,7 +4554,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
               </button>
             </div>
             <div className="grid grid-cols-1 gap-2 max-h-80 overflow-y-auto pr-1">
-              {(modalVariedad.tipo === 'monster' ? saboresMonster : variedadesRefresco).map((variedad) => {
+              {(modalVariedad.tipo === 'monster' || modalVariedad.tipo === 'combinado_energetica'
+                ? saboresMonster
+                : modalVariedad.tipo === 'zumo_batido'
+                ? variedadesZumoBatido
+                : modalVariedad.tipo === 'combinado_refresco'
+                ? variedadesRefresco.filter((v) => esVariedadCombinadoRefresco(v.nombre))
+                : variedadesRefresco
+              ).map((variedad) => {
                 const sinStock = typeof variedad.stock_actual === 'number' && variedad.stock_actual <= 0;
                 return (
                   <button

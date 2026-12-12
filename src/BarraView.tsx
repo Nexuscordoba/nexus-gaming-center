@@ -21,11 +21,17 @@ import CobroModal from './CobroModal';
 import {
   MONSTER_SABORES_DEFAULT,
   REFRESCOS_VARIEDADES_DEFAULT,
+  ZUMOS_BATIDOS_VARIEDADES_DEFAULT,
   esProductoMonster,
   esProductoRefresco,
+  esProductoZumoBatido,
+  esProductoCombinadoRefresco,
+  esProductoCombinadoEnergetica,
   esProductoLibre,
   esProductoPromocion,
   esVariedadRefrescoInterna,
+  esVariedadZumoBatidoInterna,
+  esVariedadCombinadoRefresco,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
   TOSTADA_TIPOS,
@@ -140,7 +146,11 @@ export default function BarraView({
   // Selector de sabor Monster / variedad Refresco en Barra
   const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
   const [variedadesRefresco, setVariedadesRefresco] = useState<SaborMonsterDef[]>(REFRESCOS_VARIEDADES_DEFAULT);
-  const [modalVariedad, setModalVariedad] = useState<{ prod: ProductoSimple; tipo: 'monster' | 'refresco' } | null>(null);
+  const [variedadesZumoBatido, setVariedadesZumoBatido] = useState<SaborMonsterDef[]>(ZUMOS_BATIDOS_VARIEDADES_DEFAULT);
+  const [modalVariedad, setModalVariedad] = useState<{
+    prod: ProductoSimple;
+    tipo: 'monster' | 'refresco' | 'zumo_batido' | 'combinado_refresco' | 'combinado_energetica';
+  } | null>(null);
   const [modalLibre, setModalLibre] = useState<{
     nombre: string;
     precio: string;
@@ -210,6 +220,15 @@ export default function BarraView({
             stock_actual: Number(a.stock_actual ?? 0)
           }));
         if (refrescosDb.length > 0) setVariedadesRefresco(refrescosDb);
+
+        const zumosBatidosDb = data
+          .filter((a: any) => esVariedadZumoBatidoInterna(a.nombre))
+          .map((a: any) => ({
+            id: a.id,
+            nombre: String(a.nombre).trim(),
+            stock_actual: Number(a.stock_actual ?? 0)
+          }));
+        if (zumosBatidosDb.length > 0) setVariedadesZumoBatido(zumosBatidosDb);
       }
     } catch {
       // fallback default
@@ -338,6 +357,18 @@ export default function BarraView({
       setModalVariedad({ prod: p, tipo: 'refresco' });
       return;
     }
+    if (esProductoZumoBatido(p.nombre)) {
+      setModalVariedad({ prod: p, tipo: 'zumo_batido' });
+      return;
+    }
+    if (esProductoCombinadoRefresco(p.nombre)) {
+      setModalVariedad({ prod: p, tipo: 'combinado_refresco' });
+      return;
+    }
+    if (esProductoCombinadoEnergetica(p.nombre)) {
+      setModalVariedad({ prod: p, tipo: 'combinado_energetica' });
+      return;
+    }
     if (esProductoPromocion(p.nombre, p.categoria)) {
       setModalPromocion({
         importe: '',
@@ -404,7 +435,11 @@ export default function BarraView({
     const nombreConVariedad =
       tipo === 'monster'
         ? `Monster (${variedad.nombre.replace(/^Monster\s+/i, '')})`
-        : `Refresco (${variedad.nombre})`;
+        : tipo === 'refresco'
+        ? `Refresco (${variedad.nombre})`
+        : tipo === 'zumo_batido'
+        ? `Zumo / Batido (${variedad.nombre})`
+        : `Combinado (${variedad.nombre})`;
     setItemsComanda((prev) => {
       const index = prev.findIndex((it) => it.producto_id === prod.id && it.saborMonster === variedad.nombre);
       if (index !== -1) {
@@ -1318,7 +1353,15 @@ export default function BarraView({
                 <Zap className="h-5 w-5" />
                 <div>
                   <h3 className="font-black text-white text-base">
-                    {modalVariedad.tipo === 'monster' ? 'Sabor de Monster (Barra)' : 'Variedad de Refresco (Barra)'}
+                    {modalVariedad.tipo === 'monster'
+                      ? 'Sabor de Monster (Barra)'
+                      : modalVariedad.tipo === 'refresco'
+                      ? 'Variedad de Refresco (Barra)'
+                      : modalVariedad.tipo === 'zumo_batido'
+                      ? 'Zumo o Batido (Barra)'
+                      : modalVariedad.tipo === 'combinado_refresco'
+                      ? 'Refresco del Combinado (Barra)'
+                      : 'Monster del Combinado (Barra)'}
                   </h3>
                   <p className="text-[11px] text-slate-400">
                     {Number(modalVariedad.prod.precio).toFixed(2)} € · Elige variedad disponible
@@ -1330,7 +1373,14 @@ export default function BarraView({
               </button>
             </div>
             <div className="grid grid-cols-1 gap-2 max-h-80 overflow-y-auto pr-1">
-              {(modalVariedad.tipo === 'monster' ? saboresMonster : variedadesRefresco).map((variedad) => {
+              {(modalVariedad.tipo === 'monster' || modalVariedad.tipo === 'combinado_energetica'
+                ? saboresMonster
+                : modalVariedad.tipo === 'zumo_batido'
+                ? variedadesZumoBatido
+                : modalVariedad.tipo === 'combinado_refresco'
+                ? variedadesRefresco.filter((v) => esVariedadCombinadoRefresco(v.nombre))
+                : variedadesRefresco
+              ).map((variedad) => {
                 const sinStock = typeof variedad.stock_actual === 'number' && variedad.stock_actual <= 0;
                 return (
                   <button

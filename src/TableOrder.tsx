@@ -8,10 +8,16 @@ import { AlergenosBadges, FiltroAlergenosBar, TablaAlergenosModal } from './Aler
 import {
   MONSTER_SABORES_DEFAULT,
   REFRESCOS_VARIEDADES_DEFAULT,
+  ZUMOS_BATIDOS_VARIEDADES_DEFAULT,
   esProductoMonster,
   esProductoRefresco,
+  esProductoZumoBatido,
+  esProductoCombinadoRefresco,
+  esProductoCombinadoEnergetica,
   esProductoLibre,
   esVariedadRefrescoInterna,
+  esVariedadZumoBatidoInterna,
+  esVariedadCombinadoRefresco,
   resolverMenuHoyDesdeFilas,
   construirOpcionesComboDesdeMenu,
   type SaborMonsterDef
@@ -78,7 +84,11 @@ export default function TableOrder() {
   const [cocinaAbierta, setCocinaAbierta] = useState(true);
   const [saboresMonster, setSaboresMonster] = useState<SaborMonsterDef[]>(MONSTER_SABORES_DEFAULT);
   const [variedadesRefresco, setVariedadesRefresco] = useState<SaborMonsterDef[]>(REFRESCOS_VARIEDADES_DEFAULT);
-  const [modalVariedad, setModalVariedad] = useState<{ prod: Producto; tipo: 'monster' | 'refresco' } | null>(null);
+  const [variedadesZumoBatido, setVariedadesZumoBatido] = useState<SaborMonsterDef[]>(ZUMOS_BATIDOS_VARIEDADES_DEFAULT);
+  const [modalVariedad, setModalVariedad] = useState<{
+    prod: Producto;
+    tipo: 'monster' | 'refresco' | 'zumo_batido' | 'combinado_refresco' | 'combinado_energetica';
+  } | null>(null);
   const [modalNotaItem, setModalNotaItem] = useState<{ idCarritoUnico: number; nombre: string; notaActual: string } | null>(null);
   
   const [carritoActual, setCarritoActual] = useState<Array<Producto & { cantidad: number; idCarritoUnico: number }>>([]);
@@ -348,6 +358,15 @@ export default function TableOrder() {
         }));
       setVariedadesRefresco(refrescosDb.length > 0 ? refrescosDb : REFRESCOS_VARIEDADES_DEFAULT);
 
+      const zumosBatidosDb = (articulosInv || [])
+        .filter((a: any) => a.activo !== false && a.vendible_tpv === false && esVariedadZumoBatidoInterna(a.nombre))
+        .map((a: any) => ({
+          id: a.id,
+          nombre: String(a.nombre).trim(),
+          stock_actual: Number(a.stock_actual ?? 0)
+        }));
+      setVariedadesZumoBatido(zumosBatidosDb.length > 0 ? zumosBatidosDb : ZUMOS_BATIDOS_VARIEDADES_DEFAULT);
+
       const menuHoy = resolverMenuHoyDesdeFilas(menuSemanalDb || []);
 
       if (data && data.length > 0) {
@@ -580,6 +599,18 @@ export default function TableOrder() {
       setModalVariedad({ prod, tipo: 'refresco' });
       return;
     }
+    if (esProductoZumoBatido(prod.nombre)) {
+      setModalVariedad({ prod, tipo: 'zumo_batido' });
+      return;
+    }
+    if (esProductoCombinadoRefresco(prod.nombre)) {
+      setModalVariedad({ prod, tipo: 'combinado_refresco' });
+      return;
+    }
+    if (esProductoCombinadoEnergetica(prod.nombre)) {
+      setModalVariedad({ prod, tipo: 'combinado_energetica' });
+      return;
+    }
     if (prod.es_combo && prod.opciones_combo && prod.opciones_combo.length > 0) {
       setComboActivo(prod);
       setPasoComboActual(0);
@@ -602,7 +633,11 @@ export default function TableOrder() {
     const nombreConVariedad =
       tipo === 'monster'
         ? `Monster (${variedad.nombre.replace(/^Monster\s+/i, '')})`
-        : `Refresco (${variedad.nombre})`;
+        : tipo === 'refresco'
+        ? `Refresco (${variedad.nombre})`
+        : tipo === 'zumo_batido'
+        ? `Zumo / Batido (${variedad.nombre})`
+        : `Combinado (${variedad.nombre})`;
     setCarritoActual(prev => {
       const existe = prev.find(p => p.id === prod.id && p.saborMonster === variedad.nombre && !p.notaExtra);
       if (existe) {
@@ -696,7 +731,14 @@ export default function TableOrder() {
   };
 
   const obtenerCantidadEnCarrito = (prod: Producto): number => {
-    if (prod.es_combo || esProductoMonster(prod.nombre) || esProductoRefresco(prod.nombre)) {
+    if (
+      prod.es_combo ||
+      esProductoMonster(prod.nombre) ||
+      esProductoRefresco(prod.nombre) ||
+      esProductoZumoBatido(prod.nombre) ||
+      esProductoCombinadoRefresco(prod.nombre) ||
+      esProductoCombinadoEnergetica(prod.nombre)
+    ) {
       return carritoActual
         .filter((p) => !p.nombre.includes('├─') && (p.id === prod.id || p.nombre === prod.nombre))
         .reduce((acc, p) => acc + p.cantidad, 0);
@@ -707,7 +749,14 @@ export default function TableOrder() {
   };
 
   const restarProductoDesdeCarta = (prod: Producto) => {
-    if (prod.es_combo || esProductoMonster(prod.nombre) || esProductoRefresco(prod.nombre)) {
+    if (
+      prod.es_combo ||
+      esProductoMonster(prod.nombre) ||
+      esProductoRefresco(prod.nombre) ||
+      esProductoZumoBatido(prod.nombre) ||
+      esProductoCombinadoRefresco(prod.nombre) ||
+      esProductoCombinadoEnergetica(prod.nombre)
+    ) {
       const padres = carritoActual.filter(
         (p) => !p.nombre.includes('├─') && (p.id === prod.id || p.nombre === prod.nombre)
       );
@@ -1365,7 +1414,15 @@ export default function TableOrder() {
                 <Zap className="h-5 w-5" />
                 <div>
                   <h3 className="font-black text-white text-base">
-                    {modalVariedad.tipo === 'monster' ? 'Elige tu sabor de Monster' : 'Elige tu refresco'}
+                    {modalVariedad.tipo === 'monster'
+                      ? 'Elige tu sabor de Monster'
+                      : modalVariedad.tipo === 'refresco'
+                      ? 'Elige tu refresco'
+                      : modalVariedad.tipo === 'zumo_batido'
+                      ? 'Elige tu zumo o batido'
+                      : modalVariedad.tipo === 'combinado_refresco'
+                      ? 'Elige el refresco del combinado'
+                      : 'Elige el Monster del combinado'}
                   </h3>
                   <p className="text-[11px] text-slate-400">
                     {Number(modalVariedad.prod.precio).toFixed(2)} € · Selecciona la variedad disponible
@@ -1377,7 +1434,14 @@ export default function TableOrder() {
               </button>
             </div>
             <div className="grid grid-cols-1 gap-2 max-h-80 overflow-y-auto pr-1">
-              {(modalVariedad.tipo === 'monster' ? saboresMonster : variedadesRefresco).map((variedad) => {
+              {(modalVariedad.tipo === 'monster' || modalVariedad.tipo === 'combinado_energetica'
+                ? saboresMonster
+                : modalVariedad.tipo === 'zumo_batido'
+                ? variedadesZumoBatido
+                : modalVariedad.tipo === 'combinado_refresco'
+                ? variedadesRefresco.filter((v) => esVariedadCombinadoRefresco(v.nombre))
+                : variedadesRefresco
+              ).map((variedad) => {
                 const sinStock = typeof variedad.stock_actual === 'number' && variedad.stock_actual <= 0;
                 return (
                   <button

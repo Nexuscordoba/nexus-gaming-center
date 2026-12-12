@@ -429,7 +429,17 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
   },
   {
     id: 'of-tubo-tercio',
-    nombre: 'Tubo / Copa de cerveza / Tercio',
+    nombre: 'Copa de cerveza',
+    familia: 'bebidas',
+    categoriaNombre: 'Bebidas',
+    subgrupo: 'Cervezas y vinos',
+    precio: 2.2,
+    alergenos: ['Gluten'],
+    trazas: []
+  },
+  {
+    id: 'of-tercio',
+    nombre: 'Tercio',
     familia: 'bebidas',
     categoriaNombre: 'Bebidas',
     subgrupo: 'Cervezas y vinos',
