@@ -212,7 +212,8 @@ export async function obtenerConfiguracionFiscal(): Promise<ConfiguracionFiscal>
     direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba',
     telefono: '',
     iva_defecto: 10,
-    pin_administrador: '1234'
+    pin_administrador: '1234',
+    ancho_papel_mm: 58
   };
 }
 
@@ -322,22 +323,59 @@ export function generarTicketTextoRawBT(
   config: ConfiguracionFiscal,
   anchoCaracteresPersonalizado?: number
 ): string {
-  const anchoMm = Number(factura?.ancho_papel_mm || config?.ancho_papel_mm || 80) === 58 ? 58 : 80;
+  const anchoMm = Number(factura?.ancho_papel_mm || config?.ancho_papel_mm || 58) === 80 ? 80 : 58;
   const ancho = anchoCaracteresPersonalizado || (anchoMm === 58 ? 32 : 42);
 
-  const cPadCenter = (texto: string) => {
+  const envolverLinea = (texto: string): string[] => {
     const t = sanitizarParaRawBT(texto);
-    if (t.length >= ancho) return t.slice(0, ancho);
-    const espIzq = Math.floor((ancho - t.length) / 2);
-    const espDer = ancho - t.length - espIzq;
-    return ' '.repeat(espIzq) + t + ' '.repeat(espDer);
+    if (!t) return [''];
+    if (t.length <= ancho) return [t];
+    const palabras = t.split(/\s+/);
+    const lineasEnv: string[] = [];
+    let actual = '';
+    for (const p of palabras) {
+      if (p.length > ancho) {
+        if (actual) {
+          lineasEnv.push(actual);
+          actual = '';
+        }
+        for (let i = 0; i < p.length; i += ancho) {
+          lineasEnv.push(p.slice(i, i + ancho));
+        }
+      } else if (!actual) {
+        actual = p;
+      } else if (actual.length + 1 + p.length <= ancho) {
+        actual += ' ' + p;
+      } else {
+        lineasEnv.push(actual);
+        actual = p;
+      }
+    }
+    if (actual) lineasEnv.push(actual);
+    return lineasEnv;
+  };
+
+  const cPadCenter = (texto: string) => {
+    return envolverLinea(texto)
+      .map((t) => {
+        if (t.length >= ancho) return t.slice(0, ancho);
+        const espIzq = Math.floor((ancho - t.length) / 2);
+        const espDer = ancho - t.length - espIzq;
+        return ' '.repeat(espIzq) + t + ' '.repeat(espDer);
+      })
+      .join('\n');
   };
 
   const cPadLR = (izq: string, der: string) => {
     const tIzq = sanitizarParaRawBT(izq);
     const tDer = sanitizarParaRawBT(der);
-    const espacios = Math.max(1, ancho - tIzq.length - tDer.length);
-    return tIzq + ' '.repeat(espacios) + tDer;
+    if (tIzq.length + tDer.length + 1 <= ancho) {
+      const espacios = Math.max(1, ancho - tIzq.length - tDer.length);
+      return tIzq + ' '.repeat(espacios) + tDer;
+    }
+    const lineasIzq = envolverLinea(tIzq);
+    const derAlineado = tDer.length <= ancho ? ' '.repeat(ancho - tDer.length) + tDer : tDer.slice(0, ancho);
+    return [...lineasIzq, derAlineado].join('\n');
   };
 
   const { tituloLegal: tituloLegalRaw, esRectificativa, esNominativa, esPreTicket } =
@@ -613,8 +651,9 @@ export function imprimirDocumentoFiscalHTML(
     const enviado = imprimirConRawBT(factura, config, onComplete);
     if (enviado) return;
   }
-  const anchoMm = Number(factura?.ancho_papel_mm || config?.ancho_papel_mm || 80) === 58 ? 58 : 80;
-  const anchoImprimibleMm = anchoMm === 58 ? 48 : 72;
+  const anchoMm = Number(factura?.ancho_papel_mm || config?.ancho_papel_mm || 58) === 80 ? 80 : 58;
+  const es58 = anchoMm === 58;
+  const anchoImprimibleMm = es58 ? 46 : 72;
 
   const { tituloLegal, esRectificativa, esNominativa, esPreTicket } =
     obtenerTituloLegalDocumento(factura);
@@ -695,11 +734,11 @@ export function imprimirDocumentoFiscalHTML(
         print-color-adjust: exact !important;
       }
       html, body {
-        width: ${anchoMm}mm !important;
+        width: 100% !important;
         max-width: ${anchoMm}mm !important;
-        min-width: ${anchoMm}mm !important;
         margin: 0 !important;
         padding: 0 !important;
+        overflow-x: hidden !important;
         background: #ffffff !important;
         color: #000000 !important;
       }
@@ -707,10 +746,10 @@ export function imprimirDocumentoFiscalHTML(
         display: none !important;
       }
       .ticket-wrapper {
-        width: ${anchoImprimibleMm}mm !important;
+        width: 100% !important;
         max-width: ${anchoImprimibleMm}mm !important;
         margin: 0 auto !important;
-        padding: 2mm 1mm !important;
+        padding: ${es58 ? '1.5mm 1.5mm' : '2mm 1mm'} !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
       }
@@ -718,82 +757,121 @@ export function imprimirDocumentoFiscalHTML(
     * {
       box-sizing: border-box;
     }
-    body {
-      font-family: 'Courier New', Courier, 'Lucida Console', Monaco, monospace;
-      font-size: ${anchoMm === 58 ? '10px' : '11.5px'};
-      line-height: 1.25;
-      color: #000000;
-      background: #ffffff;
+    html, body {
+      width: 100%;
+      max-width: ${anchoMm}mm;
       margin: 0;
       padding: 0;
+      overflow-x: hidden;
+    }
+    body {
+      font-family: 'Courier New', Courier, 'Lucida Console', Monaco, monospace;
+      font-size: ${es58 ? '9px' : '11.5px'};
+      line-height: ${es58 ? '1.2' : '1.25'};
+      color: #000000;
+      background: #ffffff;
       -webkit-font-smoothing: antialiased;
     }
     .ticket-wrapper {
-      width: ${anchoImprimibleMm}mm;
+      width: 100%;
+      max-width: ${anchoImprimibleMm}mm;
       margin: 0 auto;
-      padding: 3mm 1.5mm;
+      padding: ${es58 ? '1.5mm 1.5mm' : '3mm 1.5mm'};
       text-align: left;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
     }
     .center { text-align: center; }
     .right { text-align: right; }
     .left { text-align: left; }
     .bold { font-weight: bold; }
-    .divider { border-top: 1px dashed #000000; margin: 4px 0; }
-    .divider-double { border-top: 1px double #000000; margin: 5px 0; }
+    .titulo-comercial {
+      font-size: ${es58 ? '12.5px' : '15px'};
+      line-height: 1.15;
+    }
+    .titulo-legal {
+      font-size: ${es58 ? '10.5px' : '12.5px'};
+      line-height: 1.2;
+    }
+    .subtitulo-preticket {
+      font-size: ${es58 ? '8px' : '9.5px'};
+    }
+    .caja-info {
+      font-size: ${es58 ? '8.5px' : '10px'};
+      overflow-wrap: break-word;
+      word-wrap: break-word;
+    }
+    .divider { border-top: 1px dashed #000000; margin: ${es58 ? '3px 0' : '4px 0'}; }
+    .divider-double { border-top: 1px double #000000; margin: ${es58 ? '4px 0' : '5px 0'}; }
     .text-muted { color: #444444; }
     table {
       width: 100%;
       border-collapse: collapse;
       table-layout: fixed;
-      font-size: ${anchoMm === 58 ? '9.5px' : '11px'};
+      font-size: ${es58 ? '8.5px' : '11px'};
     }
     table th {
       border-bottom: 1px solid #000000;
-      padding: 2px 0;
+      padding: ${es58 ? '1.5px 1px' : '2px 0'};
       font-weight: bold;
     }
     table td {
-      padding: 2px 0;
+      padding: ${es58 ? '1.5px 1px' : '2px 0'};
       vertical-align: top;
     }
     .col-concepto {
-      width: 52%;
+      width: ${es58 ? '48%' : '52%'};
       text-align: left;
+      overflow-wrap: anywhere;
       word-break: break-word;
     }
     .col-precio {
-      width: 23%;
+      width: ${es58 ? '25%' : '23%'};
       text-align: right;
       white-space: nowrap;
+      font-size: ${es58 ? '8px' : 'inherit'};
     }
     .col-total {
-      width: 25%;
+      width: ${es58 ? '27%' : '25%'};
       text-align: right;
       white-space: nowrap;
       font-weight: bold;
+      font-size: ${es58 ? '8.5px' : 'inherit'};
+    }
+    .totales {
+      font-size: ${es58 ? '8.5px' : '11px'};
     }
     .totales td {
       padding: 1.5px 0;
     }
+    .totales td:first-child {
+      padding-right: 2px;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+    .totales td:last-child {
+      white-space: nowrap;
+    }
     .total-destacado {
-      font-size: ${anchoMm === 58 ? '12px' : '13.5px'};
+      font-size: ${es58 ? '10.5px' : '13.5px'};
       font-weight: bold;
       border-top: 1px solid #000000;
       border-bottom: 1px solid #000000;
-      padding: 4px 0 !important;
+      padding: ${es58 ? '3px 0' : '4px 0'} !important;
     }
     .legal-box {
-      font-size: ${anchoMm === 58 ? '8.5px' : '9.5px'};
-      margin-top: 6px;
+      font-size: ${es58 ? '7.5px' : '9.5px'};
+      margin-top: ${es58 ? '4px' : '6px'};
       line-height: 1.25;
-      word-break: break-all;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
     }
   </style>
 </head>
 <body>
   <div class="ticket-wrapper">
     <div class="center">
-      <div style="font-size: 15px;" class="bold">${nombreComercial}</div>
+      <div class="bold titulo-comercial">${nombreComercial}</div>
       ${razonSocial ? `<div class="bold">${razonSocial}</div>` : ''}
       ${nifCif ? `<div>NIF/CIF: ${nifCif}</div>` : ''}
       ${direccionFiscal ? `<div>${direccionFiscal}</div>` : ''}
@@ -802,8 +880,8 @@ export function imprimirDocumentoFiscalHTML(
 
     <div class="divider"></div>
 
-    <div class="center bold" style="font-size: 12.5px;">${escaparHtml(tituloLegal)}</div>
-    ${esPreTicket ? '<div class="center text-muted" style="font-size: 9.5px;">(DOCUMENTO NO V&Aacute;LIDO COMO FACTURA)</div>' : ''}
+    <div class="center bold titulo-legal">${escaparHtml(tituloLegal)}</div>
+    ${esPreTicket ? '<div class="center text-muted subtitulo-preticket">(DOCUMENTO NO V&Aacute;LIDO COMO FACTURA)</div>' : ''}
     <div><strong>N&ordm; Doc:</strong> ${numeroCompleto}</div>
     <div><strong>Fecha:</strong> ${fechaFormateada}</div>
     <div><strong>Mesa / Ubic.:</strong> ${mesa}</div>
@@ -813,7 +891,7 @@ export function imprimirDocumentoFiscalHTML(
       esRectificativa
         ? `
       <div class="divider"></div>
-      <div style="background:#f4f4f4; padding:3px; font-size:10px;">
+      <div class="caja-info" style="background:#f4f4f4; padding:3px;">
         <strong>DOC. RECTIFICADO:</strong> ${escaparHtml(factura.ticket_origen_numero || 'N/A')}<br/>
         <strong>MOTIVO:</strong> ${escaparHtml(factura.motivo_rectificacion || 'Devolución / Anulación de operación')}
       </div>`
@@ -824,7 +902,7 @@ export function imprimirDocumentoFiscalHTML(
       esNominativa
         ? `
       <div class="divider"></div>
-      <div style="font-size:10.5px;">
+      <div class="caja-info">
         <strong>DATOS DEL CLIENTE:</strong><br/>
         Razón Social: ${escaparHtml(factura.cliente_nombre_razon || '')}<br/>
         NIF/CIF: ${escaparHtml(factura.cliente_nif || '')}<br/>
@@ -838,9 +916,9 @@ export function imprimirDocumentoFiscalHTML(
 
     <table>
       <colgroup>
-        <col style="width: 52%;" />
-        <col style="width: 23%;" />
-        <col style="width: 25%;" />
+        <col style="width: ${es58 ? '48%' : '52%'};" />
+        <col style="width: ${es58 ? '25%' : '23%'};" />
+        <col style="width: ${es58 ? '27%' : '25%'};" />
       </colgroup>
       <thead>
         <tr>
@@ -858,8 +936,8 @@ export function imprimirDocumentoFiscalHTML(
 
     <table class="totales">
       <colgroup>
-        <col style="width: 60%;" />
-        <col style="width: 40%;" />
+        <col style="width: ${es58 ? '64%' : '60%'};" />
+        <col style="width: ${es58 ? '36%' : '40%'};" />
       </colgroup>
       <tbody>
         ${
@@ -879,7 +957,7 @@ export function imprimirDocumentoFiscalHTML(
           Math.abs(base10Print) > 0 || (Math.abs(base10Print) === 0 && Math.abs(base21Print) === 0)
             ? `
           <tr>
-            <td>Base Imponible (10%):</td>
+            <td>${es58 ? 'Base Imp. (10%):' : 'Base Imponible (10%):'}</td>
             <td class="right">${base10Print.toFixed(2)} &euro;</td>
           </tr>
           <tr>
@@ -892,7 +970,7 @@ export function imprimirDocumentoFiscalHTML(
           Math.abs(base21Print) > 0
             ? `
           <tr>
-            <td>Base Imponible (21%):</td>
+            <td>${es58 ? 'Base Imp. (21%):' : 'Base Imponible (21%):'}</td>
             <td class="right">${base21Print.toFixed(2)} &euro;</td>
           </tr>
           <tr>
@@ -912,7 +990,7 @@ export function imprimirDocumentoFiscalHTML(
     <div><strong>Forma de Pago:</strong> ${metodoPago}</div>
     ${
       factura.autorizado_por
-        ? `<div style="font-size:9.5px;">Dto/Op. autorizada por: ${escaparHtml(factura.autorizado_por)}</div>`
+        ? `<div class="caja-info">Dto/Op. autorizada por: ${escaparHtml(factura.autorizado_por)}</div>`
         : ''
     }
 
@@ -1017,21 +1095,58 @@ export function imprimirDocumentoFiscalHTML(
 export function generarTicketTextoPlano(
   factura: any,
   config: ConfiguracionFiscal,
-  anchoCaracteres: number = 42
+  anchoCaracteres: number = 32
 ): string {
-  const cPadCenter = (texto: string, ancho: number) => {
+  const envolverLinea = (texto: string, ancho: number): string[] => {
     const t = limpiarTextoTermico(texto);
-    if (t.length >= ancho) return t.slice(0, ancho);
-    const espIzq = Math.floor((ancho - t.length) / 2);
-    const espDer = ancho - t.length - espIzq;
-    return ' '.repeat(espIzq) + t + ' '.repeat(espDer);
+    if (!t) return [''];
+    if (t.length <= ancho) return [t];
+    const palabras = t.split(/\s+/);
+    const lineasEnv: string[] = [];
+    let actual = '';
+    for (const p of palabras) {
+      if (p.length > ancho) {
+        if (actual) {
+          lineasEnv.push(actual);
+          actual = '';
+        }
+        for (let i = 0; i < p.length; i += ancho) {
+          lineasEnv.push(p.slice(i, i + ancho));
+        }
+      } else if (!actual) {
+        actual = p;
+      } else if (actual.length + 1 + p.length <= ancho) {
+        actual += ' ' + p;
+      } else {
+        lineasEnv.push(actual);
+        actual = p;
+      }
+    }
+    if (actual) lineasEnv.push(actual);
+    return lineasEnv;
+  };
+
+  const cPadCenter = (texto: string, ancho: number) => {
+    return envolverLinea(texto, ancho)
+      .map((t) => {
+        if (t.length >= ancho) return t.slice(0, ancho);
+        const espIzq = Math.floor((ancho - t.length) / 2);
+        const espDer = ancho - t.length - espIzq;
+        return ' '.repeat(espIzq) + t + ' '.repeat(espDer);
+      })
+      .join('\n');
   };
 
   const cPadLR = (izq: string, der: string, ancho: number) => {
     const tIzq = limpiarTextoTermico(izq);
     const tDer = limpiarTextoTermico(der);
-    const espacios = Math.max(1, ancho - tIzq.length - tDer.length);
-    return tIzq + ' '.repeat(espacios) + tDer;
+    if (tIzq.length + tDer.length + 1 <= ancho) {
+      const espacios = Math.max(1, ancho - tIzq.length - tDer.length);
+      return tIzq + ' '.repeat(espacios) + tDer;
+    }
+    const lineasIzq = envolverLinea(tIzq, ancho);
+    const derAlineado = tDer.length <= ancho ? ' '.repeat(ancho - tDer.length) + tDer : tDer.slice(0, ancho);
+    return [...lineasIzq, derAlineado].join('\n');
   };
 
   const { tituloLegal, esRectificativa, esNominativa, esPreTicket } =

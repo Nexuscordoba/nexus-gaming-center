@@ -342,7 +342,8 @@ export function imprimirComandaTicketBarra(
     direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba',
     telefono: '',
     iva_defecto: 10,
-    pin_administrador: '1234'
+    pin_administrador: '1234',
+    ancho_papel_mm: 58
   };
   const cfg = configFiscal || cfgFallback;
 
@@ -407,7 +408,8 @@ export async function cobrarTicketBarra(params: {
     direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba',
     telefono: '',
     iva_defecto: 10,
-    pin_administrador: '1234'
+    pin_administrador: '1234',
+    ancho_papel_mm: 58
   };
   const cfg = configFiscal || cfgFallback;
 
