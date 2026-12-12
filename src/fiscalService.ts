@@ -323,7 +323,7 @@ export function generarTicketTextoRawBT(
   config: ConfiguracionFiscal,
   anchoCaracteresPersonalizado?: number
 ): string {
-  const anchoMm = Number(factura?.ancho_papel_mm || config?.ancho_papel_mm || 58) === 80 ? 80 : 58;
+  const anchoMm = Number(factura?.ancho_papel_mm) === 80 ? 80 : 58;
   const ancho = anchoCaracteresPersonalizado || (anchoMm === 58 ? 32 : 42);
 
   const envolverLinea = (texto: string): string[] => {
@@ -651,9 +651,9 @@ export function imprimirDocumentoFiscalHTML(
     const enviado = imprimirConRawBT(factura, config, onComplete);
     if (enviado) return;
   }
-  const anchoMm = Number(factura?.ancho_papel_mm || config?.ancho_papel_mm || 58) === 80 ? 80 : 58;
+  const anchoMm = Number(factura?.ancho_papel_mm) === 80 ? 80 : 58;
   const es58 = anchoMm === 58;
-  const anchoImprimibleMm = es58 ? 46 : 72;
+  const anchoImprimibleMm = es58 ? 43 : 72;
 
   const { tituloLegal, esRectificativa, esNominativa, esPreTicket } =
     obtenerTituloLegalDocumento(factura);
@@ -725,7 +725,7 @@ export function imprimirDocumentoFiscalHTML(
   <style>
     @page {
       size: ${anchoMm}mm auto;
-      margin: 0mm !important;
+      margin: ${es58 ? '1.5mm 2mm' : '0mm'} !important;
     }
     @media print {
       *, *:before, *:after {
@@ -735,7 +735,7 @@ export function imprimirDocumentoFiscalHTML(
       }
       html, body {
         width: 100% !important;
-        max-width: ${anchoMm}mm !important;
+        max-width: ${anchoImprimibleMm}mm !important;
         margin: 0 !important;
         padding: 0 !important;
         overflow-x: hidden !important;
@@ -748,8 +748,8 @@ export function imprimirDocumentoFiscalHTML(
       .ticket-wrapper {
         width: 100% !important;
         max-width: ${anchoImprimibleMm}mm !important;
-        margin: 0 auto !important;
-        padding: ${es58 ? '1.5mm 1.5mm' : '2mm 1mm'} !important;
+        margin: 0 !important;
+        padding: ${es58 ? '1mm 1.5mm' : '2mm 1mm'} !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
       }
@@ -759,14 +759,14 @@ export function imprimirDocumentoFiscalHTML(
     }
     html, body {
       width: 100%;
-      max-width: ${anchoMm}mm;
+      max-width: ${anchoImprimibleMm}mm;
       margin: 0;
       padding: 0;
       overflow-x: hidden;
     }
     body {
       font-family: 'Courier New', Courier, 'Lucida Console', Monaco, monospace;
-      font-size: ${es58 ? '9px' : '11.5px'};
+      font-size: ${es58 ? '8.5px' : '11.5px'};
       line-height: ${es58 ? '1.2' : '1.25'};
       color: #000000;
       background: #ffffff;
@@ -775,9 +775,14 @@ export function imprimirDocumentoFiscalHTML(
     .ticket-wrapper {
       width: 100%;
       max-width: ${anchoImprimibleMm}mm;
-      margin: 0 auto;
-      padding: ${es58 ? '1.5mm 1.5mm' : '3mm 1.5mm'};
+      margin: 0;
+      padding: ${es58 ? '1mm 1.5mm' : '3mm 1.5mm'};
       text-align: left;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
+    }
+    .ticket-wrapper > div {
+      max-width: 100%;
       overflow-wrap: break-word;
       word-wrap: break-word;
     }
@@ -786,18 +791,18 @@ export function imprimirDocumentoFiscalHTML(
     .left { text-align: left; }
     .bold { font-weight: bold; }
     .titulo-comercial {
-      font-size: ${es58 ? '12.5px' : '15px'};
+      font-size: ${es58 ? '12px' : '15px'};
       line-height: 1.15;
     }
     .titulo-legal {
-      font-size: ${es58 ? '10.5px' : '12.5px'};
+      font-size: ${es58 ? '10px' : '12.5px'};
       line-height: 1.2;
     }
     .subtitulo-preticket {
-      font-size: ${es58 ? '8px' : '9.5px'};
+      font-size: ${es58 ? '7.5px' : '9.5px'};
     }
     .caja-info {
-      font-size: ${es58 ? '8.5px' : '10px'};
+      font-size: ${es58 ? '8px' : '10px'};
       overflow-wrap: break-word;
       word-wrap: break-word;
     }
@@ -806,8 +811,9 @@ export function imprimirDocumentoFiscalHTML(
     .text-muted { color: #444444; }
     table {
       width: 100%;
+      max-width: 100%;
       border-collapse: collapse;
-      table-layout: fixed;
+      table-layout: auto;
       font-size: ${es58 ? '8.5px' : '11px'};
     }
     table th {
@@ -820,21 +826,23 @@ export function imprimirDocumentoFiscalHTML(
       vertical-align: top;
     }
     .col-concepto {
-      width: ${es58 ? '48%' : '52%'};
+      width: auto;
       text-align: left;
       overflow-wrap: anywhere;
       word-break: break-word;
     }
     .col-precio {
-      width: ${es58 ? '25%' : '23%'};
+      width: 1%;
       text-align: right;
       white-space: nowrap;
+      padding-left: ${es58 ? '3px' : '4px'};
       font-size: ${es58 ? '8px' : 'inherit'};
     }
     .col-total {
-      width: ${es58 ? '27%' : '25%'};
+      width: 1%;
       text-align: right;
       white-space: nowrap;
+      padding-left: ${es58 ? '3px' : '4px'};
       font-weight: bold;
       font-size: ${es58 ? '8.5px' : 'inherit'};
     }
@@ -845,15 +853,18 @@ export function imprimirDocumentoFiscalHTML(
       padding: 1.5px 0;
     }
     .totales td:first-child {
-      padding-right: 2px;
+      width: auto;
+      padding-right: 4px;
       overflow-wrap: break-word;
       word-break: break-word;
     }
     .totales td:last-child {
+      width: 1%;
       white-space: nowrap;
+      text-align: right;
     }
     .total-destacado {
-      font-size: ${es58 ? '10.5px' : '13.5px'};
+      font-size: ${es58 ? '10px' : '13.5px'};
       font-weight: bold;
       border-top: 1px solid #000000;
       border-bottom: 1px solid #000000;
@@ -863,8 +874,8 @@ export function imprimirDocumentoFiscalHTML(
       font-size: ${es58 ? '7.5px' : '9.5px'};
       margin-top: ${es58 ? '4px' : '6px'};
       line-height: 1.25;
-      overflow-wrap: break-word;
-      word-wrap: break-word;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
   </style>
 </head>
@@ -915,11 +926,6 @@ export function imprimirDocumentoFiscalHTML(
     <div class="divider"></div>
 
     <table>
-      <colgroup>
-        <col style="width: ${es58 ? '48%' : '52%'};" />
-        <col style="width: ${es58 ? '25%' : '23%'};" />
-        <col style="width: ${es58 ? '27%' : '25%'};" />
-      </colgroup>
       <thead>
         <tr>
           <th class="col-concepto">Concepto</th>
@@ -935,10 +941,6 @@ export function imprimirDocumentoFiscalHTML(
     <div class="divider"></div>
 
     <table class="totales">
-      <colgroup>
-        <col style="width: ${es58 ? '64%' : '60%'};" />
-        <col style="width: ${es58 ? '36%' : '40%'};" />
-      </colgroup>
       <tbody>
         ${
           Math.abs(Number(factura.descuento_total_importe || 0)) > 0
