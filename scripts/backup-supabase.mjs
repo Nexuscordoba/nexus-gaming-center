@@ -130,14 +130,18 @@ async function limpiarBackupsAntiguos(outputDir, retentionDays) {
 }
 
 async function main() {
-  const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+  const DEFAULT_SUPABASE_URL = 'https://buwzeodmfhagcrvqjuim.supabase.co';
+  const supabaseUrl =
+    (process.env.SUPABASE_URL || '').trim() ||
+    (process.env.VITE_SUPABASE_URL || '').trim() ||
+    DEFAULT_SUPABASE_URL;
   const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const outputDir = path.resolve(process.env.BACKUP_OUTPUT_DIR || './backups');
   const retentionDays = Number.parseInt(process.env.BACKUP_RETENTION_DAYS || '30', 10);
 
-  if (!supabaseUrl || !serviceRoleKey) {
+  if (!serviceRoleKey) {
     console.error(
-      'ERROR: Faltan variables de entorno obligatorias (SUPABASE_URL y/o SUPABASE_SERVICE_ROLE_KEY).'
+      'ERROR: Falta la variable de entorno obligatoria SUPABASE_SERVICE_ROLE_KEY.'
     );
     process.exit(1);
   }

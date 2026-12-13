@@ -184,6 +184,85 @@ export default function CartaBarPublicView({
 
   return (
     <main className="flex-grow">
+      {/* FRANJA COMPACTA DE REDES SOCIALES, RESEÑAS Y UBICACIÓN */}
+      <section
+        aria-label="Redes sociales, reseñas y ubicación de Café Bar Nexus"
+        className="border-b border-white/10 bg-[#0d121c]/90 backdrop-blur-md"
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <span className="text-[11px] font-black uppercase tracking-widest text-amber-400/90 hidden md:inline">
+            Café Bar Nexus · Conecta y encuéntranos
+          </span>
+
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <a
+              href="https://www.facebook.com/cafebarnexus"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Seguir a Café Bar Nexus en Facebook (se abre en una pestaña nueva)"
+              className="min-h-[40px] rounded-xl border border-white/10 bg-[#121824] hover:bg-[#182235] hover:border-sky-400/50 px-3 py-1.5 inline-flex items-center gap-2 text-xs font-bold text-slate-100 transition-colors"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current text-sky-400 shrink-0" aria-hidden="true">
+                <path d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.5 1.6-1.5h1.7V4.9c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3V11H7.5v3h2.6v8h3.4z" />
+              </svg>
+              <span>Facebook</span>
+            </a>
+
+            <a
+              href="https://www.instagram.com/cafebarnexus/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Seguir a Café Bar Nexus en Instagram (se abre en una pestaña nueva)"
+              className="min-h-[40px] rounded-xl border border-white/10 bg-[#121824] hover:bg-[#1f1628] hover:border-pink-400/50 px-3 py-1.5 inline-flex items-center gap-2 text-xs font-bold text-slate-100 transition-colors"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current text-pink-400 shrink-0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+              </svg>
+              <span>Instagram</span>
+            </a>
+
+            <a
+              href="https://www.tiktok.com/@cafebar.nexus"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Seguir a Café Bar Nexus en TikTok (se abre en una pestaña nueva)"
+              className="min-h-[40px] rounded-xl border border-white/10 bg-[#121824] hover:bg-[#171d29] hover:border-cyan-400/50 px-3 py-1.5 inline-flex items-center gap-2 text-xs font-bold text-slate-100 transition-colors"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current text-cyan-300 shrink-0" aria-hidden="true">
+                <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.27 6.27 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.69a8.18 8.18 0 0 0 4.78 1.53V6.78a4.85 4.85 0 0 1-1.02-.09z" />
+              </svg>
+              <span>TikTok</span>
+            </a>
+
+            <a
+              href="https://g.page/r/CaTurAcDeDB1EBM/review"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Dejar una reseña en Google sobre Café Bar Nexus (se abre en una pestaña nueva)"
+              className="min-h-[40px] rounded-xl border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 hover:border-amber-400/60 px-3 py-1.5 inline-flex items-center gap-2 text-xs font-bold text-amber-200 transition-colors"
+            >
+              <Star className="h-4 w-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>Reseña en Google</span>
+              <ExternalLink className="h-3 w-3 text-amber-300/70 shrink-0" aria-hidden="true" />
+            </a>
+
+            <a
+              href="https://www.google.com/maps/place/?q=place_id:ChIJdxO3sb_fbQ0RpO6sBwN4MHU"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Cómo llegar a Café Bar Nexus en Google Maps (se abre en una pestaña nueva)"
+              className="min-h-[40px] rounded-xl border border-emerald-400/35 bg-emerald-500/15 hover:bg-emerald-500/25 hover:border-emerald-400/60 px-3 py-1.5 inline-flex items-center gap-2 text-xs font-bold text-emerald-200 transition-colors"
+            >
+              <MapPin className="h-4 w-4 text-emerald-300 shrink-0" aria-hidden="true" />
+              <span>Cómo llegar</span>
+              <ExternalLink className="h-3 w-3 text-emerald-300/70 shrink-0" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      </section>
+
       {/* CABECERA COMPACTA DE ACCESO DIRECTO QR */}
       <section className="relative overflow-hidden py-14 sm:py-20 border-b border-white/10">
         <div className="absolute inset-0 z-0">
@@ -497,131 +576,6 @@ export default function CartaBarPublicView({
 
         {/* SECCIÓN COMIDAS DE EMPRESA Y NAVIDAD */}
         <ComidasNavidadSection />
-
-        {/* REDES SOCIALES, RESEÑAS Y UBICACIÓN DE CAFÉ BAR NEXUS */}
-        <section
-          aria-label="Redes sociales, reseñas y ubicación de Café Bar Nexus"
-          className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 backdrop-blur-md p-6 sm:p-7 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-white/10">
-            <div>
-              <span className="text-[11px] font-black uppercase tracking-widest text-amber-400">
-                Café Bar Nexus · Chinales 45
-              </span>
-              <h2 className="font-display text-lg sm:text-xl font-black text-white mt-0.5">
-                Síguenos, opina y cómo llegar
-              </h2>
-            </div>
-            <p className="text-xs text-slate-400">
-              Novedades diarias, platos del día y acceso directo en mapa.
-            </p>
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <a
-              href="https://www.facebook.com/cafebarnexus"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Seguir a Café Bar Nexus en Facebook (se abre en una pestaña nueva)"
-              className="group min-w-0 min-h-[56px] rounded-2xl border border-white/10 bg-[#0e131d] hover:bg-[#182235] hover:border-sky-400/50 px-4 py-3.5 flex items-center justify-between gap-3 transition-all"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-10 w-10 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-400 flex items-center justify-center shrink-0">
-                  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
-                    <path d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.5 1.6-1.5h1.7V4.9c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3V11H7.5v3h2.6v8h3.4z" />
-                  </svg>
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-sm font-bold text-white truncate">Facebook</span>
-                  <span className="block text-[11px] text-slate-400 truncate">@cafebarnexus</span>
-                </div>
-              </div>
-              <ExternalLink className="h-4 w-4 text-slate-500 group-hover:text-sky-300 shrink-0 transition-colors" aria-hidden="true" />
-            </a>
-
-            <a
-              href="https://www.instagram.com/cafebarnexus/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Seguir a Café Bar Nexus en Instagram (se abre en una pestaña nueva)"
-              className="group min-w-0 min-h-[56px] rounded-2xl border border-white/10 bg-[#0e131d] hover:bg-[#1f1628] hover:border-pink-400/50 px-4 py-3.5 flex items-center justify-between gap-3 transition-all"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-10 w-10 rounded-xl bg-pink-500/15 border border-pink-400/30 text-pink-400 flex items-center justify-center shrink-0">
-                  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                  </svg>
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-sm font-bold text-white truncate">Instagram</span>
-                  <span className="block text-[11px] text-slate-400 truncate">@cafebarnexus</span>
-                </div>
-              </div>
-              <ExternalLink className="h-4 w-4 text-slate-500 group-hover:text-pink-300 shrink-0 transition-colors" aria-hidden="true" />
-            </a>
-
-            <a
-              href="https://www.tiktok.com/@cafebar.nexus"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Seguir a Café Bar Nexus en TikTok (se abre en una pestaña nueva)"
-              className="group min-w-0 min-h-[56px] rounded-2xl border border-white/10 bg-[#0e131d] hover:bg-[#171d29] hover:border-cyan-400/50 px-4 py-3.5 flex items-center justify-between gap-3 transition-all"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-10 w-10 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 flex items-center justify-center shrink-0">
-                  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
-                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.27 6.27 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.69a8.18 8.18 0 0 0 4.78 1.53V6.78a4.85 4.85 0 0 1-1.02-.09z" />
-                  </svg>
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-sm font-bold text-white truncate">TikTok</span>
-                  <span className="block text-[11px] text-slate-400 truncate">@cafebar.nexus</span>
-                </div>
-              </div>
-              <ExternalLink className="h-4 w-4 text-slate-500 group-hover:text-cyan-300 shrink-0 transition-colors" aria-hidden="true" />
-            </a>
-
-            <a
-              href="https://g.page/r/CaTurAcDeDB1EBM/review"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Dejar una reseña en Google sobre Café Bar Nexus (se abre en una pestaña nueva)"
-              className="group min-w-0 min-h-[56px] rounded-2xl border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 hover:border-amber-400/60 px-4 py-3.5 flex items-center justify-between gap-3 transition-all"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-10 w-10 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
-                  <Star className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-sm font-bold text-amber-100 truncate">Reseña en Google</span>
-                  <span className="block text-[11px] text-amber-300/80 truncate">Valora tu visita</span>
-                </div>
-              </div>
-              <ExternalLink className="h-4 w-4 text-amber-400/70 group-hover:text-amber-300 shrink-0 transition-colors" aria-hidden="true" />
-            </a>
-
-            <a
-              href="https://www.google.com/maps/place/?q=place_id:ChIJdxO3sb_fbQ0RpO6sBwN4MHU"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Cómo llegar a Café Bar Nexus en Google Maps (se abre en una pestaña nueva)"
-              className="group min-w-0 min-h-[56px] rounded-2xl border border-emerald-400/30 bg-emerald-500/10 hover:bg-emerald-500/20 hover:border-emerald-400/60 px-4 py-3.5 flex items-center justify-between gap-3 transition-all sm:col-span-2 lg:col-span-1"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
-                  <MapPin className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-sm font-bold text-emerald-100 truncate">Cómo llegar</span>
-                  <span className="block text-[11px] text-emerald-300/80 truncate">Google Maps</span>
-                </div>
-              </div>
-              <ExternalLink className="h-4 w-4 text-emerald-400/70 group-hover:text-emerald-300 shrink-0 transition-colors" aria-hidden="true" />
-            </a>
-          </div>
-        </section>
 
         {/* AVISO LEGAL EXACTA CARTA */}
         <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
