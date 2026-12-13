@@ -1,5 +1,6 @@
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import QRCode from 'qrcode';
+import JSZip from 'jszip';
 import { supabase } from './supabase';
 
 export interface TarjetaFidelizacion {
@@ -34,6 +35,16 @@ export interface ConsultaTarjetaResult {
 }
 
 const TEMPLATE_PDF_URL = '/tarjeta-menu-nexus-doble-cara.pdf';
+const FRONT_BG_URL = '/tarjeta-menu-nexus-fondo-delantera.png';
+
+// Dimensiones tarjeta de crédito estándar: 85,6 mm × 54 mm (ratio 1.585:1)
+// A 15 px/mm (~381 DPI): 1284 × 810 px, con margen de seguridad de 2,6 mm (39 px) para imprenta.
+const PX_PER_MM = 15;
+const CARD_WIDTH_MM = 85.6;
+const CARD_HEIGHT_MM = 54;
+const CARD_JPG_WIDTH = Math.round(CARD_WIDTH_MM * PX_PER_MM); // 1284 px
+const CARD_JPG_HEIGHT = Math.round(CARD_HEIGHT_MM * PX_PER_MM); // 810 px
+const CARD_JPG_QUALITY = 0.98;
 
 export function getFidelidadUrl(tokenQr: string): string {
   if (typeof window === 'undefined') return `/fidelidad/${tokenQr}`;
@@ -172,6 +183,319 @@ export async function generarPdfTarjetas(
   document.body.removeChild(link);
 
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function cargarImagen(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`No se pudo cargar la imagen: ${src}`));
+    img.src = src;
+  });
+}
+
+function canvasToJpegBlob(canvas: HTMLCanvasElement, quality = CARD_JPG_QUALITY): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('No se pudo generar la imagen JPG de la tarjeta.'));
+          return;
+        }
+        resolve(blob);
+      },
+      'image/jpeg',
+      quality
+    );
+  });
+}
+
+function descargarBlob(blob: Blob, nombreArchivo: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = nombreArchivo;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function mmToPxX(mmFromCenter: number): number {
+  return (CARD_WIDTH_MM / 2 + mmFromCenter) * PX_PER_MM;
+}
+
+function mmToPxY(mmFromCenterUp: number): number {
+  return (CARD_HEIGHT_MM / 2 - mmFromCenterUp) * PX_PER_MM;
+}
+
+function dibujarTextoDorado(
+  ctx: CanvasRenderingContext2D,
+  texto: string,
+  x: number,
+  y: number,
+  font: string,
+  fillColor = '#F7DAA0',
+  glowColor = 'rgba(237, 173, 43, 0.55)'
+): void {
+  ctx.save();
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur = 12;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(237, 173, 43, 0.35)';
+  ctx.strokeText(texto, x, y);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = fillColor;
+  ctx.fillText(texto, x, y);
+  ctx.restore();
+}
+
+function dibujarEstrella14Puntas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number
+): void {
+  const puntos = 14;
+  ctx.beginPath();
+  for (let i = 0; i < puntos * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / puntos;
+    const px = cx + Math.cos(angle) * r;
+    const py = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+async function renderizarCaraDelanteraJpgBlob(): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = CARD_JPG_WIDTH;
+  canvas.height = CARD_JPG_HEIGHT;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Contexto Canvas 2D no disponible.');
+
+  ctx.fillStyle = '#121617';
+  ctx.fillRect(0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
+
+  const bgImg = await cargarImagen(FRONT_BG_URL);
+  ctx.drawImage(bgImg, 0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
+
+  // Textos frontales en alta definición (mismas coordenadas en mm que la plantilla oficial)
+  dibujarTextoDorado(
+    ctx,
+    'TARJETA DE MENÚS',
+    mmToPxX(0),
+    mmToPxY(-12.6),
+    '900 84px "Montserrat", "Segoe UI", Arial, sans-serif'
+  );
+
+  ctx.save();
+  ctx.font = 'italic 600 50px "Georgia", "Segoe UI", serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F5EDE0';
+  ctx.fillText('¡Y el 10º va por la casa!', mmToPxX(0), mmToPxY(-18.6));
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = '500 33px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#A8A899';
+  ctx.fillText('Café Bar Nexus · Polígono Chinales 45, Córdoba', mmToPxX(0), mmToPxY(-23.0));
+  ctx.restore();
+
+  return canvasToJpegBlob(canvas, CARD_JPG_QUALITY);
+}
+
+async function renderizarCaraTraseraJpgBlob(tarjeta: TarjetaFidelizacion): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = CARD_JPG_WIDTH;
+  canvas.height = CARD_JPG_HEIGHT;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Contexto Canvas 2D no disponible.');
+
+  // Fondo oscuro mate con viñeta sutil
+  ctx.fillStyle = '#131718';
+  ctx.fillRect(0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
+  const grad = ctx.createRadialGradient(
+    CARD_JPG_WIDTH / 2,
+    CARD_JPG_HEIGHT / 2,
+    120,
+    CARD_JPG_WIDTH / 2,
+    CARD_JPG_HEIGHT / 2,
+    CARD_JPG_WIDTH * 0.72
+  );
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.03)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0.35)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
+
+  // Marco dorado con margen de seguridad de 2,6 mm (39 px) respecto al corte (85,6 × 54 mm)
+  const borderX = mmToPxX(-40.2);
+  const borderY = mmToPxY(24.4);
+  const borderW = 80.4 * PX_PER_MM;
+  const borderH = 48.8 * PX_PER_MM;
+  const borderR = 3.0 * PX_PER_MM;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(borderX, borderY, borderW, borderH, borderR);
+  ctx.shadowColor = 'rgba(237, 173, 43, 0.35)';
+  ctx.shadowBlur = 14;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#EDAD2B';
+  ctx.stroke();
+  ctx.restore();
+
+  // Cabecera
+  dibujarTextoDorado(
+    ctx,
+    '10 MENÚS = 1 GRATIS',
+    mmToPxX(0),
+    mmToPxY(17.2),
+    '900 62px "Montserrat", "Segoe UI", Arial, sans-serif'
+  );
+
+  ctx.save();
+  ctx.font = '500 35px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#A8A899';
+  ctx.fillText('Un sello por cada Menú del Día', mmToPxX(0), mmToPxY(13.0));
+  ctx.restore();
+
+  // Círculos de sellos 1–9
+  const cols = [-29, -14.5, 0, 14.5, 29];
+  const circleRadius = 5.4 * PX_PER_MM;
+  for (let i = 0; i < 9; i++) {
+    const rowY = i < 5 ? 3.6 : -9.6;
+    const colX = cols[i % 5];
+    const cx = mmToPxX(colX);
+    const cy = mmToPxY(rowY);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, circleRadius, 0, Math.PI * 2);
+    ctx.setLineDash([12, 10]);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#EDAD2B';
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = 'italic 600 62px "Georgia", "Segoe UI", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#A8A899';
+    ctx.fillText(String(i + 1), cx, cy + 2);
+    ctx.restore();
+  }
+
+  // Sello estrella 10º GRATIS
+  const starCx = mmToPxX(29);
+  const starCy = mmToPxY(-9.6);
+  ctx.save();
+  ctx.shadowColor = 'rgba(237, 173, 43, 0.5)';
+  ctx.shadowBlur = 16;
+  dibujarEstrella14Puntas(ctx, starCx, starCy, 6.9 * 1.15 * PX_PER_MM, 5.8 * 1.15 * PX_PER_MM);
+  ctx.fillStyle = '#EDAD2B';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#121414';
+  ctx.font = '900 46px "Montserrat", "Segoe UI", Arial, sans-serif';
+  ctx.fillText('10º', starCx, starCy - 18);
+  ctx.font = '900 26px "Montserrat", "Segoe UI", Arial, sans-serif';
+  ctx.fillText('GRATIS', starCx, starCy + 24);
+  ctx.restore();
+
+  // Pie de tarjeta centrado
+  ctx.save();
+  ctx.font = '500 34px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#A8A899';
+  ctx.fillText('Café Bar Nexus · Polígono Chinales 45, Córdoba', mmToPxX(0), mmToPxY(-21.6));
+  ctx.restore();
+
+  // QR único de alta densidad en zona inferior izquierda segura
+  const qrDataUrl = await generarQrDataUrl(tarjeta.token_qr, 480);
+  const qrImg = await cargarImagen(qrDataUrl);
+  const qrBoxSize = 114;
+  const qrBoxX = 64;
+  const qrBoxY = 642;
+  const qrPad = 8;
+
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#F5B833';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.drawImage(qrImg, qrBoxX + qrPad, qrBoxY + qrPad, qrBoxSize - qrPad * 2, qrBoxSize - qrPad * 2);
+  ctx.restore();
+
+  // Código legible NX-XXXX en la zona inferior derecha segura
+  ctx.save();
+  ctx.font = '800 34px "Consolas", "Courier New", monospace';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#FCD34D';
+  ctx.fillText(tarjeta.codigo_corto, mmToPxX(38.0), mmToPxY(-21.4));
+  ctx.restore();
+
+  return canvasToJpegBlob(canvas, CARD_JPG_QUALITY);
+}
+
+/**
+ * Exporta los cartones de fidelidad en JPG de alta calidad para imprenta
+ * (85,6 × 54 mm / ratio 1.585:1 a 1284 × 810 px, ~381 DPI, calidad 0.98).
+ * - Para 1 tarjeta: descarga directamente Delantera.jpg y Trasera.jpg.
+ * - Para lotes (>1): empaqueta Delantera.jpg + todas las Traseras.jpg en un ZIP.
+ */
+export async function generarJpgTarjetas(
+  tarjetas: TarjetaFidelizacion[],
+  nombreArchivo?: string
+): Promise<void> {
+  if (!tarjetas || tarjetas.length === 0) {
+    throw new Error('No hay tarjetas seleccionadas para exportar en JPG.');
+  }
+
+  const frontBlob = await renderizarCaraDelanteraJpgBlob();
+
+  if (tarjetas.length === 1) {
+    const tarjeta = tarjetas[0];
+    const backBlob = await renderizarCaraTraseraJpgBlob(tarjeta);
+    const baseName = nombreArchivo
+      ? nombreArchivo.replace(/\.jpg$/i, '')
+      : `Tarjeta_Menu_Nexus_${tarjeta.codigo_corto}`;
+
+    descargarBlob(frontBlob, `${baseName}_Delantera.jpg`);
+    await new Promise((r) => setTimeout(r, 180));
+    descargarBlob(backBlob, `${baseName}_Trasera.jpg`);
+    return;
+  }
+
+  const zip = new JSZip();
+  zip.file('Tarjeta_Menu_Nexus_Delantera.jpg', frontBlob);
+
+  for (const tarjeta of tarjetas) {
+    const backBlob = await renderizarCaraTraseraJpgBlob(tarjeta);
+    zip.file(`Tarjeta_Menu_Nexus_${tarjeta.codigo_corto}_Trasera.jpg`, backBlob);
+  }
+
+  const zipBlob = await zip.generateAsync({ type: 'blob' });
+  const zipName =
+    nombreArchivo || `Lote_Tarjetas_Menu_Nexus_${tarjetas.length}_uds_JPG_Imprenta.zip`;
+  descargarBlob(zipBlob, zipName);
 }
 
 // ======================= LLAMADAS RPC SUPABASE =======================

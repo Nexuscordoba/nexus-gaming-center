@@ -4883,7 +4883,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             : 'bg-[#0f172a]/95 border-slate-800'
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shadow">
               N
@@ -4896,7 +4896,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 overflow-x-auto py-0.5 flex-1 min-w-0 justify-start lg:justify-center">
+          <nav
+            aria-label="Navegación de secciones del Backoffice"
+            className="order-last lg:order-none w-full lg:w-auto lg:flex-1 flex flex-wrap items-center justify-start lg:justify-center gap-1.5 py-0.5"
+          >
             {[
               { id: 'resumen', label: '📊 Resumen' },
               { id: 'tickets', label: '🧾 Facturas' },

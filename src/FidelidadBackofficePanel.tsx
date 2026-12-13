@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   Gift,
+  Image as ImageIcon,
   PlusCircle,
   Printer,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
   buscarTarjetas,
   canjearMenuGratis,
   crearLoteTarjetas,
+  generarJpgTarjetas,
   generarPdfTarjetas,
   getFidelidadUrl,
   obtenerPinSesionStaff,
@@ -40,6 +42,7 @@ export default function FidelidadBackofficePanel({
 
   const [cantidadLote, setCantidadLote] = useState<number>(10);
   const [generandoLote, setGenerandoLote] = useState(false);
+  const [exportandoJpgLote, setExportandoJpgLote] = useState(false);
   const [ultimoLote, setUltimoLote] = useState<TarjetaFidelizacion[]>([]);
 
   const [query, setQuery] = useState('');
@@ -104,7 +107,7 @@ export default function FidelidadBackofficePanel({
 
   const handleGenerarLoteYExportar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (generandoLote) return;
+    if (generandoLote || exportandoJpgLote) return;
     const qty = Math.max(1, Math.min(100, Number(cantidadLote) || 1));
     setGenerandoLote(true);
     try {
@@ -121,6 +124,27 @@ export default function FidelidadBackofficePanel({
       avisar(err?.message || 'Error al generar el lote de tarjetas.', 'err');
     } finally {
       setGenerandoLote(false);
+    }
+  };
+
+  const handleGenerarLoteJpg = async () => {
+    if (generandoLote || exportandoJpgLote) return;
+    const qty = Math.max(1, Math.min(100, Number(cantidadLote) || 1));
+    setExportandoJpgLote(true);
+    try {
+      const creadas = await crearLoteTarjetas(qty, pin);
+      setUltimoLote(creadas);
+      await generarJpgTarjetas(creadas);
+      avisar(
+        `🖼️ Lote de ${creadas.length} tarjetas generado (${creadas[0]?.codigo_corto} – ${
+          creadas[creadas.length - 1]?.codigo_corto
+        }) y exportado en JPG (85,6×54 mm · 381 DPI).`
+      );
+      await cargarTarjetas();
+    } catch (err: any) {
+      avisar(err?.message || 'Error al generar el lote en JPG.', 'err');
+    } finally {
+      setExportandoJpgLote(false);
     }
   };
 
@@ -160,6 +184,18 @@ export default function FidelidadBackofficePanel({
       avisar(`🖨️ PDF generado para ${t.codigo_corto}.`);
     } catch (err: any) {
       avisar(err?.message || 'Error generando PDF.', 'err');
+    } finally {
+      setProcesandoId(null);
+    }
+  };
+
+  const handleExportarJpg = async (t: TarjetaFidelizacion) => {
+    setProcesandoId(t.id);
+    try {
+      await generarJpgTarjetas([t], `Tarjeta_Menu_Nexus_${t.codigo_corto}`);
+      avisar(`🖼️ JPGs de alta resolución (85,6×54 mm · 381 DPI) descargados para ${t.codigo_corto}.`);
+    } catch (err: any) {
+      avisar(err?.message || 'Error generando JPG.', 'err');
     } finally {
       setProcesandoId(null);
     }
@@ -248,8 +284,8 @@ export default function FidelidadBackofficePanel({
               <span>Tarjetas de Fidelización · Menú del Día (10 = 1 Gratis)</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Genera lotes con QR único de alta corrección (nivel H) y código NX-XXXX sobre la plantilla oficial{' '}
-              <code className="text-amber-300">Tarjeta_Menu_Nexus_doble_cara.pdf</code>.
+              Genera lotes con QR único (nivel H) y código NX-XXXX en PDF oficial o{' '}
+              <span className="text-emerald-300 font-semibold">JPG para imprenta (85,6 × 54 mm · 1284 × 810 px · ~381 DPI)</span>.
             </p>
           </div>
         </div>
@@ -287,22 +323,44 @@ export default function FidelidadBackofficePanel({
 
           <button
             type="submit"
-            disabled={generandoLote}
+            disabled={generandoLote || exportandoJpgLote}
             className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-lg"
           >
             <PlusCircle className="h-4 w-4" />
             <span>{generandoLote ? 'Generando lote y PDF...' : 'Generar Lote y Descargar PDF'}</span>
           </button>
 
+          <button
+            type="button"
+            onClick={handleGenerarLoteJpg}
+            disabled={generandoLote || exportandoJpgLote}
+            title="Exportar lote en JPG de alta calidad (85,6 × 54 mm · ~381 DPI) listo para imprenta"
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-lg"
+          >
+            <ImageIcon className="h-4 w-4" />
+            <span>{exportandoJpgLote ? 'Renderizando JPG...' : 'Generar Lote y Descargar JPG'}</span>
+          </button>
+
           {ultimoLote.length > 0 && (
-            <button
-              type="button"
-              onClick={() => generarPdfTarjetas(ultimoLote)}
-              className="px-4 py-2.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download className="h-4 w-4" />
-              <span>Re-descargar último lote ({ultimoLote.length})</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => generarPdfTarjetas(ultimoLote)}
+                className="px-4 py-2.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="h-4 w-4" />
+                <span>Re-descargar PDF ({ultimoLote.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => generarJpgTarjetas(ultimoLote)}
+                title="Descargar último lote en JPG de alta resolución (85,6 × 54 mm) para imprenta"
+                className="px-4 py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <ImageIcon className="h-4 w-4" />
+                <span>Descargar JPG Imprenta ({ultimoLote.length})</span>
+              </button>
+            </>
           )}
         </form>
       </div>
@@ -445,10 +503,21 @@ export default function FidelidadBackofficePanel({
                             type="button"
                             onClick={() => handleReimprimir(t)}
                             disabled={procesandoId === t.id}
-                            title="Reimprimir PDF con plantilla"
-                            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer"
+                            title="Descargar PDF con plantilla"
+                            className="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
                           >
                             <Printer className="h-3.5 w-3.5" />
+                            <span>PDF</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleExportarJpg(t)}
+                            disabled={procesandoId === t.id}
+                            title="Descargar JPG alta calidad para imprenta (85,6 × 54 mm · 381 DPI)"
+                            className="px-2 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                          >
+                            <ImageIcon className="h-3.5 w-3.5" />
+                            <span>JPG</span>
                           </button>
                           {t.activa && (
                             <button
