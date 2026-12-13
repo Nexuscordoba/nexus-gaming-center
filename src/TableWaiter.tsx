@@ -75,8 +75,11 @@ import {
   Package,
   Zap,
   QrCode,
-  Trash2
+  Trash2,
+  Smartphone,
+  Monitor
 } from 'lucide-react';
+import TableWaiterPdaMode, { type PdaProducto } from './TableWaiterPdaMode';
 import {
   type ReservaMesa,
   type MenuReservadoItem,
@@ -593,6 +596,28 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [procesandoLogin, setProcesandoLogin] = useState(false);
   const [procesandoCocina, setProcesandoCocina] = useState(false);
   const [vistaSeccion, setVistaSeccion] = useState<'tomar_nota' | 'barra' | 'mesas_abiertas' | 'reservas' | 'caja'>('tomar_nota');
+  const [modoVista, setModoVista] = useState<'normal' | 'pda'>(() => {
+    try {
+      return localStorage.getItem('nexus_waiter_view_mode') === 'pda' ? 'pda' : 'normal';
+    } catch {
+      return 'normal';
+    }
+  });
+  const [pdaPaso, setPdaPaso] = useState<'plano' | 'comanda'>('plano');
+
+  const toggleModoVista = () => {
+    const siguiente = modoVista === 'pda' ? 'normal' : 'pda';
+    setModoVista(siguiente);
+    try {
+      localStorage.setItem('nexus_waiter_view_mode', siguiente);
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+    if (siguiente === 'pda') {
+      setVistaSeccion('tomar_nota');
+      setPdaPaso('plano');
+    }
+  };
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -2661,6 +2686,187 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         })
         .filter(Boolean) as Array<Producto & { cantidad: number; idCarritoUnico: number }>
     );
+  };
+
+  const agregarProductoPdaDirecto = (prod: PdaProducto) => {
+    if (prod.controla_stock && Number(prod.stock_actual) <= 0) {
+      mostrarAlerta(`Atención: "${prod.nombre}" figura con stock agotado (${prod.stock_actual}).`, 'aviso');
+    }
+    const prodNormalizado: Producto = {
+      ...prod,
+      destino: prod.destino === 'cocina' ? 'cocina' : 'barra'
+    };
+    setCarritoActual((prev) => {
+      const existe = prev.find(
+        (p) =>
+          p.nombre === prodNormalizado.nombre &&
+          Number(p.precio) === Number(prodNormalizado.precio) &&
+          !p.notaExtra &&
+          !p.saborMonster
+      );
+      if (existe) {
+        return prev.map((p) =>
+          p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p
+        );
+      }
+      return [...prev, { ...prodNormalizado, cantidad: 1, idCarritoUnico: Date.now() + Math.random() }];
+    });
+  };
+
+  const agregarVariedadPdaDirecta = (
+    prodBase: PdaProducto,
+    variedad: SaborMonsterDef,
+    tipo: 'monster' | 'refresco' | 'zumo_batido' | 'combinado_refresco' | 'combinado_energetica',
+    precioOverride?: number
+  ) => {
+    if (typeof variedad.stock_actual === 'number' && variedad.stock_actual <= 0) {
+      mostrarAlerta(`Atención: "${variedad.nombre}" figura sin stock (${variedad.stock_actual}).`, 'aviso');
+    }
+    const nombreConVariedad =
+      tipo === 'monster'
+        ? `Monster (${variedad.nombre.replace(/^Monster\s+/i, '')})`
+        : tipo === 'refresco'
+        ? `Refresco (${variedad.nombre})`
+        : tipo === 'zumo_batido'
+        ? `Zumo / Batido (${variedad.nombre})`
+        : `Combinado (${variedad.nombre})`;
+    const precioFinal = precioOverride !== undefined ? precioOverride : Number(prodBase.precio || 0);
+    setCarritoActual((prev) => {
+      const existe = prev.find(
+        (p) => p.id === prodBase.id && p.saborMonster === variedad.nombre && Number(p.precio) === precioFinal && !p.notaExtra
+      );
+      if (existe) {
+        return prev.map((p) =>
+          p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p
+        );
+      }
+      return [
+        ...prev,
+        {
+          ...prodBase,
+          nombre: nombreConVariedad,
+          precio: precioFinal,
+          saborMonster: variedad.nombre,
+          saborArticuloId: variedad.id,
+          cantidad: 1,
+          idCarritoUnico: Date.now() + Math.random()
+        }
+      ];
+    });
+  };
+
+  const agregarTostadaPdaDirecta = ({
+    tamano,
+    tipo,
+    extras,
+    nota
+  }: {
+    tamano: 'Media' | 'Entera';
+    tipo: string;
+    extras: string[];
+    nota?: string;
+  }) => {
+    const prodTostada = productosCarta.find((p) => esProductoTostada(p.nombre)) || {
+      id: 'tostada-pda',
+      nombre: 'Tostada',
+      precio: preciosTostadaCarta.basicaMedia,
+      categoria: 'Desayunos y Cafés',
+      destino: 'barra' as const,
+      porcentaje_iva: 10,
+      tipo_iva: 10
+    };
+    const precioBase = calcularPrecioBaseTostada(tamano, tipo, preciosTostadaCarta);
+    const importeExtras = redondearMoneda(calcularImporteExtrasTostada(extras, tamano));
+    const precioFinal = redondearMoneda(precioBase + importeExtras);
+    const sufijoExtras = extras.length > 0 ? ` (+ ${extras.join(', ')})` : '';
+    const nombreCompleto = `Tostada ${tamano} · ${tipo}${sufijoExtras}`;
+    const notaLimpia = nota?.trim() || undefined;
+
+    setCarritoActual((prev) => {
+      const existe = prev.find(
+        (p) =>
+          p.nombre === nombreCompleto &&
+          Number(p.precio) === precioFinal &&
+          (p.notaExtra || undefined) === notaLimpia
+      );
+      if (existe) {
+        return prev.map((p) =>
+          p.idCarritoUnico === existe.idCarritoUnico ? { ...p, cantidad: p.cantidad + 1 } : p
+        );
+      }
+      return [
+        ...prev,
+        {
+          ...prodTostada,
+          id: prodTostada.id,
+          idCarritoUnico: Date.now() + Math.random(),
+          nombre: nombreCompleto,
+          precio: precioFinal,
+          categoria: prodTostada.categoria || 'Desayunos y Cafés',
+          destino: prodTostada.destino === 'cocina' ? 'cocina' : 'barra',
+          porcentaje_iva: 10,
+          tipo_iva: 10,
+          cantidad: 1,
+          notaExtra: notaLimpia
+        }
+      ];
+    });
+  };
+
+  const agregarArticuloLibrePda = ({
+    nombre,
+    precio,
+    destino,
+    cantidad,
+    nota
+  }: {
+    nombre: string;
+    precio: number;
+    destino: 'barra' | 'cocina';
+    cantidad: number;
+    nota?: string;
+  }) => {
+    const baseId = Date.now();
+    setCarritoActual((prev) => [
+      ...prev,
+      {
+        id: baseId,
+        idCarritoUnico: baseId + Math.random(),
+        nombre,
+        precio: redondearMoneda(precio),
+        cantidad: Math.max(1, cantidad),
+        categoria: 'Libre',
+        destino,
+        porcentaje_iva: 10,
+        tipo_iva: 10,
+        controla_stock: false,
+        notaExtra: nota
+      }
+    ]);
+    mostrarAlerta(`Añadido: ${nombre} (${precio.toFixed(2)} €)`, 'exito');
+  };
+
+  const agregarPromocionPda = (importe: number, motivo: string) => {
+    const importeRedondeado = redondearMoneda(importe);
+    const nombrePromo = motivo ? `🎁 Promoción (${motivo})` : '🎁 Promoción';
+    const baseId = Date.now();
+    const ivaDef = configFiscal?.iva_defecto === 21 ? 21 : 10;
+    setCarritoActual((prev) => [
+      ...prev,
+      {
+        id: baseId,
+        idCarritoUnico: baseId + Math.random(),
+        nombre: nombrePromo,
+        precio: -importeRedondeado,
+        cantidad: 1,
+        categoria: 'Promoción',
+        destino: 'barra',
+        porcentaje_iva: ivaDef,
+        tipo_iva: ivaDef,
+        controla_stock: false
+      }
+    ]);
+    mostrarAlerta(`Promoción de -${importeRedondeado.toFixed(2)} € añadida al pedido.`, 'exito');
   };
 
   const totalCarritoActual = redondearMoneda(
@@ -5526,6 +5732,29 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             <span>Abrir cajón</span>
           </button>
 
+          <button
+            type="button"
+            onClick={toggleModoVista}
+            className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all shadow-md border cursor-pointer ${
+              modoVista === 'pda'
+                ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.35)]'
+                : 'bg-white/10 hover:bg-white/15 text-slate-200 border-white/15'
+            }`}
+            title="Alternar entre Vista Normal y Modo PDA / Comandero Visual"
+          >
+            {modoVista === 'pda' ? (
+              <>
+                <Monitor className="h-4 w-4" />
+                <span>Vista Normal</span>
+              </>
+            ) : (
+              <>
+                <Smartphone className="h-4 w-4 text-emerald-400" />
+                <span>Modo PDA</span>
+              </>
+            )}
+          </button>
+
           <div className="flex gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
             <button
               onClick={() => setVistaSeccion('tomar_nota')}
@@ -5579,7 +5808,72 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         </div>
       </header>
 
-      {vistaSeccion === 'tomar_nota' && (
+      {vistaSeccion === 'tomar_nota' && modoVista === 'pda' && (
+        <TableWaiterPdaMode
+          paso={pdaPaso}
+          setPaso={setPdaPaso}
+          mesaSeleccionada={mesaSeleccionada}
+          onSeleccionarMesa={(val) => setMesaSeleccionada(val)}
+          listaBotonesMesas={listaBotonesMesas}
+          mesasAbiertas={mesasAbiertas}
+          platosEnviadosCocina={platosEnviadosCocina}
+          mesasCuentaSolicitada={mesasCuentaSolicitada}
+          ticketsBarraCount={ticketsBarraAbiertos.length}
+          onIrABarra={() => setVistaSeccion('barra')}
+          mesaCoincide={mesaCoincide}
+          getNombreMesa={getNombreMesa}
+          calcularImporteMesa={(nombreMesa, items) => calcularDesgloseMesa(nombreMesa, items).totalFinal}
+          obtenerReservaDeMesa={obtenerReservaDeMesa}
+          productosCarta={productosCarta}
+          saboresMonster={saboresMonster}
+          variedadesRefresco={variedadesRefresco}
+          variedadesZumoBatido={variedadesZumoBatido}
+          preciosTostadaCarta={preciosTostadaCarta}
+          carritoActual={carritoActual}
+          cuentaMesaActual={cuentaMesaActual}
+          totalCarritoActual={totalCarritoActual}
+          totalMesaFinal={desgloseMesaSeleccionada.totalFinal}
+          enviando={enviando}
+          imprimiendoPreTicket={imprimiendoPreTicket}
+          cobrandoMesa={cobrandoMesa}
+          onAgregarProductoDirecto={agregarProductoPdaDirecto}
+          onAgregarVariedadDirecta={agregarVariedadPdaDirecta}
+          onAgregarTostadaDirecta={agregarTostadaPdaDirecta}
+          onAbrirMenuDia={() =>
+            setModalMenu({
+              tipo: 'Menú del Día',
+              selecciones: {},
+              nota: ''
+            })
+          }
+          onAgregarArticuloLibre={agregarArticuloLibrePda}
+          onAgregarPromocion={agregarPromocionPda}
+          onCambiarCantidadCarrito={cambiarCantidadCarrito}
+          onEliminarLineaCarrito={(idCarritoUnico) =>
+            setCarritoActual((prev) => prev.filter((p) => p.idCarritoUnico !== idCarritoUnico))
+          }
+          onActualizarNotaCarrito={(idCarritoUnico, nota) =>
+            setCarritoActual((prev) =>
+              prev.map((p) =>
+                p.idCarritoUnico === idCarritoUnico ? { ...p, notaExtra: nota || undefined } : p
+              )
+            )
+          }
+          onEnviarComanda={enviarPedido}
+          onImprimirPreTicket={() => imprimirPreTicketCuenta()}
+          onCobrarMesa={() =>
+            setModalCobroMesa({
+              mesaNombre: getNombreMesa(mesaSeleccionada),
+              subtitulo: `Mesa ${getNombreMesa(mesaSeleccionada)} · ${cuentaMesaActual.length + carritoActual.length} artículos`,
+              total: desgloseMesaSeleccionada.totalFinal,
+              items: cuentaMesaActual,
+              esExpressConCarrito: carritoActual.length > 0
+            })
+          }
+        />
+      )}
+
+      {vistaSeccion === 'tomar_nota' && modoVista === 'normal' && (
         <main className="flex-1 max-w-5xl w-full mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 pb-24">
           <div className="md:col-span-2 space-y-4">
             <div className="bg-[#0d0f17] p-4 rounded-2xl border border-white/10 space-y-3">
