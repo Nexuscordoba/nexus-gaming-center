@@ -412,20 +412,20 @@ export default function CalculadoraEscandallos({ enModal = false }: CalculadoraE
         </div>
 
         {/* 3. RECUADRO DESTACADO DE CÁLCULO DE IMPORTE DE VENTA */}
-        <div className="bg-gradient-to-br from-emerald-950/70 via-[#0f172a] to-amber-950/40 border-2 border-emerald-500/40 rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-4 shadow-lg">
+        <div className="bg-[#0f172a] border-2 border-emerald-500/40 rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-4 shadow-sm">
           <div className="space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+            <h4 className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
               <TrendingUp className="h-4 w-4" />
               <span>3. Cálculo de importe de venta</span>
             </h4>
-            <p className="text-xs text-slate-300">
+            <p className="text-xs text-slate-400">
               Aplica el porcentaje de incremento deseado sobre el <strong>coste por plato con producción</strong>.
             </p>
 
             <div>
               <label
                 htmlFor="escandallo-venta"
-                className="block text-[11px] font-bold uppercase text-emerald-200 mb-1.5"
+                className="block text-[11px] font-bold uppercase text-slate-300 mb-1.5"
               >
                 % de incremento para venta
               </label>
@@ -439,16 +439,16 @@ export default function CalculadoraEscandallos({ enModal = false }: CalculadoraE
                   placeholder="0"
                   className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl pl-4 pr-10 py-2.5 min-h-[44px] text-lg font-black text-white focus:outline-none focus:border-emerald-400"
                 />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-black text-emerald-300 pointer-events-none">
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-black text-emerald-400 pointer-events-none">
                   %
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="bg-slate-950/90 border border-emerald-500/40 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+          <div className="bg-slate-950 border border-emerald-500/40 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
             <div>
-              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300 block">
+              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 block">
                 Importe de venta calculado
               </span>
               <p className="text-3xl font-black text-emerald-400 mt-1">
@@ -457,10 +457,10 @@ export default function CalculadoraEscandallos({ enModal = false }: CalculadoraE
             </div>
 
             <div className="sm:text-right sm:border-l sm:border-slate-800 sm:pl-4">
-              <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 block">
+              <span className="text-[11px] font-black uppercase tracking-wider text-amber-400 block">
                 Margen por plato
               </span>
-              <p className="text-2xl font-black text-amber-300 mt-1">
+              <p className="text-2xl font-black text-amber-400 mt-1">
                 +{formatearEuros(calculos.margenEuros)} €
               </p>
             </div>
