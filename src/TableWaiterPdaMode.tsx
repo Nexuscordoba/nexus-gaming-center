@@ -598,9 +598,10 @@ export default function TableWaiterPdaMode({
     const mesasZonaActual = mesasPorZona[zonaActiva];
 
     return (
-      <main className="flex-1 max-w-5xl w-full mx-auto pb-10 space-y-4">
-        {/* Selector rápido de zona + Barra */}
-        <div className="bg-[#0d0f17] border border-white/10 rounded-2xl p-3 space-y-3 shadow-xl">
+      <main className="flex-1 min-h-0 max-w-5xl w-full mx-auto flex flex-col overflow-hidden">
+        {/* Selector rápido de zona + Barra (fijo arriba sin solapar) */}
+        <div className="shrink-0 px-3 sm:px-4 pt-3 pb-2 bg-[#050609] border-b border-white/10">
+          <div className="bg-[#0d0f17] border border-white/10 rounded-2xl p-3 space-y-3 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
@@ -655,8 +656,10 @@ export default function TableWaiterPdaMode({
             })}
           </div>
         </div>
+        </div>
 
-        {/* Plano visual interactivo de la zona seleccionada */}
+        {/* Plano visual interactivo de la zona seleccionada (área con scroll independiente) */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pt-3 pb-10">
         <div className="bg-[#0b0d14] border border-white/10 rounded-3xl p-4 sm:p-5 space-y-4 shadow-2xl relative overflow-hidden">
           <div className="flex items-center justify-between text-xs text-slate-400 border-b border-white/10 pb-2">
             <span className="font-black uppercase tracking-wider text-slate-300">
@@ -725,6 +728,7 @@ export default function TableWaiterPdaMode({
               Plato listo
             </span>
           </div>
+        </div>
         </div>
       </main>
     );
@@ -1475,9 +1479,10 @@ export default function TableWaiterPdaMode({
   };
 
   return (
-    <main className="flex-1 max-w-4xl w-full mx-auto pb-24 space-y-4">
-      {/* Barra de navegación fija */}
-      <div className="sticky top-2 z-30 bg-[#0d101b]/95 backdrop-blur-md border border-white/15 rounded-2xl p-2.5 sm:p-3 shadow-2xl flex items-center justify-between gap-2">
+    <main className="flex-1 min-h-0 max-w-4xl w-full mx-auto flex flex-col overflow-hidden">
+      {/* Barra de navegación fija (no invasiva sobre el contenido) */}
+      <div className="shrink-0 px-3 sm:px-4 pt-3 pb-2 bg-[#050609] border-b border-white/10">
+        <div className="bg-[#0d101b] border border-white/15 rounded-2xl p-2.5 sm:p-3 shadow-xl flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={handleVolver}
@@ -1519,10 +1524,13 @@ export default function TableWaiterPdaMode({
           <span>{cantidadTotalCarrito}</span>
           <span className="font-mono">{totalCarritoActual.toFixed(2)} €</span>
         </button>
+        </div>
       </div>
 
-      {/* Cuadrícula de categorías / artículos */}
-      {renderGridContent()}
+      {/* Cuadrícula de categorías / artículos con scroll independiente */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pt-3 pb-24">
+        {renderGridContent()}
+      </div>
 
       {/* Cajón / Modal de Carrito del Comandero */}
       {carritoAbierto && (

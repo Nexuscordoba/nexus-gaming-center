@@ -4068,7 +4068,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const facturasAgrupadas = agruparFacturas(facturasHoy);
 
   return (
-    <div className="min-h-screen bg-[#050609] text-slate-100 p-4 sm:p-6 flex flex-col justify-between selection:bg-cyan-500 selection:text-black relative">
+    <div
+      className={
+        modoVista === 'pda' && vistaSeccion === 'tomar_nota'
+          ? 'h-[100dvh] bg-[#050609] text-slate-100 flex flex-col overflow-hidden selection:bg-cyan-500 selection:text-black relative'
+          : 'min-h-screen bg-[#050609] text-slate-100 p-4 sm:p-6 flex flex-col justify-between selection:bg-cyan-500 selection:text-black relative'
+      }
+    >
       {!isOnline && (
         <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[10000] px-5 py-2.5 rounded-full bg-rose-600/95 border border-rose-400/50 text-white text-xs sm:text-sm font-black shadow-[0_0_25px_rgba(225,29,72,0.6)] backdrop-blur-md flex items-center gap-2.5 animate-pulse print:hidden">
           <WifiOff className="h-4 w-4 shrink-0" />
@@ -5590,6 +5596,32 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         </div>
       )}
 
+      {modoVista === 'pda' ? (
+        <header className="shrink-0 border-b border-white/10 px-3 sm:px-4 py-2 bg-[#050609] flex items-center justify-between gap-2 z-30 print:hidden">
+          {vistaSeccion !== 'tomar_nota' ? (
+            <button
+              type="button"
+              onClick={() => setVistaSeccion('tomar_nota')}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-black cursor-pointer transition-all"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Volver al Modo PDA</span>
+            </button>
+          ) : (
+            <div />
+          )}
+
+          <button
+            type="button"
+            onClick={toggleModoVista}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all shadow-md border cursor-pointer bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-400"
+            title="Cambiar a Vista Normal de escritorio"
+          >
+            <Monitor className="h-4 w-4" />
+            <span>Vista Normal</span>
+          </button>
+        </header>
+      ) : (
       <header className="border-b border-white/10 pb-4 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4 sticky top-0 bg-[#050609]/90 backdrop-blur-md z-30 print:hidden">
         <div className="flex items-center gap-3 w-full sm:w-auto justify-between">
           <div className="flex items-center gap-3">
@@ -5735,24 +5767,11 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           <button
             type="button"
             onClick={toggleModoVista}
-            className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all shadow-md border cursor-pointer ${
-              modoVista === 'pda'
-                ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.35)]'
-                : 'bg-white/10 hover:bg-white/15 text-slate-200 border-white/15'
-            }`}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all shadow-md border cursor-pointer bg-white/10 hover:bg-white/15 text-slate-200 border-white/15"
             title="Alternar entre Vista Normal y Modo PDA / Comandero Visual"
           >
-            {modoVista === 'pda' ? (
-              <>
-                <Monitor className="h-4 w-4" />
-                <span>Vista Normal</span>
-              </>
-            ) : (
-              <>
-                <Smartphone className="h-4 w-4 text-emerald-400" />
-                <span>Modo PDA</span>
-              </>
-            )}
+            <Smartphone className="h-4 w-4 text-emerald-400" />
+            <span>Modo PDA</span>
           </button>
 
           <div className="flex gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
@@ -5807,6 +5826,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           </button>
         </div>
       </header>
+      )}
 
       {vistaSeccion === 'tomar_nota' && modoVista === 'pda' && (
         <TableWaiterPdaMode
