@@ -16,6 +16,7 @@ import GuisosAdminPanel from './GuisosAdminPanel';
 import MesasReservasPanel from './MesasReservasPanel';
 import ComidasNavidadBackofficePanel from './ComidasNavidadBackofficePanel';
 import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
+import CalculadoraEscandallos from './CalculadoraEscandallos';
 import FidelidadBackofficePanel from './FidelidadBackofficePanel';
 import BackupBackofficePanel from './BackupBackofficePanel';
 import { guardarPinSesionStaff } from './fidelidadService';
@@ -665,7 +666,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   ]);
   const [nuevaCategoriaInput, setNuevaCategoriaInput] = useState('');
   const [busquedaArticulo, setBusquedaArticulo] = useState('');
-  const [subtabArticulos, setSubtabArticulos] = useState<'catalogo' | 'menu_semanal'>('catalogo');
+  const [subtabArticulos, setSubtabArticulos] = useState<'catalogo' | 'menu_semanal' | 'escandallos'>('catalogo');
   const [modalArticuloOpen, setModalArticuloOpen] = useState(false);
 
   const [editandoArticuloId, setEditandoArticuloId] = useState<string | null>(null);
@@ -5537,6 +5538,17 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 >
                   🍽️ Menú Diario Semanal (L-V)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setSubtabArticulos('escandallos')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                    subtabArticulos === 'escandallos'
+                      ? 'bg-emerald-500 text-slate-950 shadow-md'
+                      : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
+                  }`}
+                >
+                  🧮 Calculadora de Escandallos
+                </button>
               </div>
 
               {subtabArticulos === 'catalogo' && (
@@ -5556,6 +5568,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 notificar={notificar}
                 onSyncCompletada={cargarArticulosYCategorias}
               />
+            ) : subtabArticulos === 'escandallos' ? (
+              <CalculadoraEscandallos />
             ) : (
               /* LISTADO Y GESTIÓN DE CATEGORÍAS Y ARTÍCULOS A ANCHO COMPLETO */
               <div className="space-y-4">

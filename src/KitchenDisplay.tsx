@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { supabase } from './supabase';
 import QuickClockInModal from './QuickClockInModal';
 import FichajeObligatorioModal from './FichajeObligatorioModal';
+import CalculadoraEscandallos from './CalculadoraEscandallos';
 import { consultarUltimoFichajeHoy, determinarFichajeObligatorio } from './personalUtils';
 import {
   ChefHat,
@@ -16,7 +17,8 @@ import {
   Layers,
   X,
   Lock,
-  LogIn
+  LogIn,
+  Calculator
 } from 'lucide-react';
 import {
   type GuisoProgramado,
@@ -89,6 +91,7 @@ export default function KitchenDisplay() {
 
   // Estado para la Previsión de Cocina (Cocinera)
   const [mostrarPrevisionGuisos, setMostrarPrevisionGuisos] = useState<boolean>(false);
+  const [mostrarCalculadoraEscandallos, setMostrarCalculadoraEscandallos] = useState<boolean>(false);
   const [mostrarFichajeRapido, setMostrarFichajeRapido] = useState<boolean>(false);
   const [vistaCocina, setVistaCocina] = useState<'activas' | 'listos_recientes'>('activas');
   const [recienCompletadasIds, setRecienCompletadasIds] = useState<string[]>([]);
@@ -874,7 +877,7 @@ export default function KitchenDisplay() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => setMostrarPrevisionGuisos(true)}
@@ -882,6 +885,16 @@ export default function KitchenDisplay() {
           >
             <Flame className="h-4 w-4 text-amber-400" />
             <span>🍲 Platos Confirmados (Previsión Cocina)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMostrarCalculadoraEscandallos(true)}
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-bold text-xs shadow-md transition-all cursor-pointer"
+            title="Abrir Calculadora de Costes y Escandallos de Platos"
+          >
+            <Calculator className="h-4 w-4 text-emerald-400" />
+            <span>🧮 Escandallos</span>
           </button>
 
           <div className="flex items-center gap-1 bg-white/5 border border-white/10 p-1 rounded-xl">
@@ -1404,6 +1417,44 @@ export default function KitchenDisplay() {
                 className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs cursor-pointer"
               >
                 Cerrar Previsión
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL CALCULADORA DE COSTES Y ESCANDALLOS ================= */}
+      {mostrarCalculadoraEscandallos && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 overflow-y-auto">
+          <div className="w-full max-w-5xl bg-[#0c0d14] border border-emerald-500/40 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4 my-4 max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <Calculator className="h-5 w-5 text-emerald-400" />
+                <span className="text-sm sm:text-base font-black text-white">
+                  Cocina · Escandallos y Costes
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMostrarCalculadoraEscandallos(false)}
+                className="text-slate-400 hover:text-white p-2 rounded-xl bg-white/5 cursor-pointer"
+                aria-label="Cerrar calculadora de escandallos"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto pr-1">
+              <CalculadoraEscandallos enModal />
+            </div>
+
+            <div className="pt-2 border-t border-white/10 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setMostrarCalculadoraEscandallos(false)}
+                className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs cursor-pointer"
+              >
+                Cerrar Calculadora
               </button>
             </div>
           </div>
