@@ -281,7 +281,26 @@ interface AdjuntoMovimiento {
 
 const redondear4Decimales = (valor: number): number => {
   if (!Number.isFinite(valor)) return 0;
-  return Math.round((valor + Number.EPSILON) * 10000) / 10000;
+  const eps = valor >= 0 ? Number.EPSILON : -Number.EPSILON;
+  const res = Math.round((valor + eps) * 10000) / 10000;
+  return Object.is(res, -0) ? 0 : res;
+};
+
+const parsearImporteOpcional = (valor: string): number | null => {
+  const limpio = String(valor || '').trim().replace(/\s+/g, '').replace(/,/g, '.');
+  if (!limpio || limpio === '-' || limpio === '.' || limpio === '-.') return null;
+  const num = parseFloat(limpio);
+  return Number.isFinite(num) ? num : null;
+};
+
+const parsearImporteInput = (valor: string): number => {
+  return parsearImporteOpcional(valor) ?? 0;
+};
+
+const sanitizarInputDecimal = (valor: string): string => {
+  const limpio = String(valor || '').replace(/\s+/g, '');
+  if (/^-?\d*[.,]?\d*$/.test(limpio)) return limpio;
+  return limpio.replace(/[^0-9.,-]/g, '');
 };
 
 const formatearImporte4Dec = (valor: number): string => {
@@ -441,9 +460,12 @@ const obtenerResumenPagoYRetencion = (m: any) => {
   );
   const retencionPorcentaje = esGasto && Number.isFinite(retencionPorcRaw) ? Math.max(0, retencionPorcRaw) : 0;
   const retencionImporte =
-    esGasto && Number.isFinite(retencionImpRaw) ? redondear4Decimales(Math.max(0, retencionImpRaw)) : 0;
+    esGasto && Number.isFinite(retencionImpRaw) ? redondear4Decimales(retencionImpRaw) : 0;
 
-  const netoAPagar = redondear4Decimales(Math.max(0, totalBruto - retencionImporte));
+  const netoAPagar =
+    totalBruto >= 0
+      ? redondear4Decimales(Math.max(0, totalBruto - retencionImporte))
+      : redondear4Decimales(Math.min(0, totalBruto - retencionImporte));
 
   const impPagadoFuente =
     m?.importe_pagado !== undefined && m?.importe_pagado !== null
@@ -454,12 +476,19 @@ const obtenerResumenPagoYRetencion = (m: any) => {
       ? netoAPagar
       : 0;
 
+  const pagadoSeguro = Number.isFinite(impPagadoFuente) ? impPagadoFuente : 0;
   const importePagado = redondear4Decimales(
-    Math.min(netoAPagar, Math.max(0, Number.isFinite(impPagadoFuente) ? impPagadoFuente : 0))
+    netoAPagar >= 0
+      ? Math.min(netoAPagar, Math.max(0, pagadoSeguro))
+      : Math.max(netoAPagar, Math.min(0, pagadoSeguro))
   );
-  const importePendiente = redondear4Decimales(Math.max(0, netoAPagar - importePagado));
-  const estaPagado = importePendiente <= 0.005;
-  const esParcial = importePagado > 0.005 && importePendiente > 0.005;
+  const importePendiente = redondear4Decimales(
+    netoAPagar >= 0
+      ? Math.max(0, netoAPagar - importePagado)
+      : Math.min(0, netoAPagar - importePagado)
+  );
+  const estaPagado = Math.abs(importePendiente) <= 0.005;
+  const esParcial = Math.abs(importePagado) > 0.005 && Math.abs(importePendiente) > 0.005;
 
   const historialPagos: PagoParcialRegistro[] = Array.isArray(m?.historial_pagos)
     ? m.historial_pagos
@@ -2268,20 +2297,31 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     tipoIva: number,
     modo: 'directo' | 'inverso'
   ) => {
-    const val = parseFloat(valorStr) || 0;
+    const limpio = sanitizarInputDecimal(valorStr);
+    const valOpt = parsearImporteOpcional(limpio);
     if (modo === 'inverso' || campo === 'total') {
-      setMovTotal(valorStr);
+      setMovTotal(limpio);
+      if (valOpt === null) {
+        setMovBase('');
+        setMovCuotaIva('');
+        return;
+      }
       const factor = 1 + tipoIva / 100;
-      const baseCalc = redondear4Decimales(val / factor);
-      const cuotaCalc = redondear4Decimales(val - baseCalc);
-      setMovBase(baseCalc > 0 ? baseCalc.toFixed(4) : '');
-      setMovCuotaIva(cuotaCalc > 0 ? cuotaCalc.toFixed(4) : '');
+      const baseCalc = redondear4Decimales(valOpt / factor);
+      const cuotaCalc = redondear4Decimales(valOpt - baseCalc);
+      setMovBase(baseCalc !== 0 ? baseCalc.toFixed(4) : '0.0000');
+      setMovCuotaIva(cuotaCalc !== 0 ? cuotaCalc.toFixed(4) : '');
     } else {
-      setMovBase(valorStr);
-      const cuotaCalc = redondear4Decimales(val * (tipoIva / 100));
-      const totalCalc = redondear4Decimales(val + cuotaCalc);
-      setMovCuotaIva(cuotaCalc > 0 ? cuotaCalc.toFixed(4) : '');
-      setMovTotal(totalCalc > 0 ? totalCalc.toFixed(4) : '');
+      setMovBase(limpio);
+      if (valOpt === null) {
+        setMovCuotaIva('');
+        setMovTotal('');
+        return;
+      }
+      const cuotaCalc = redondear4Decimales(valOpt * (tipoIva / 100));
+      const totalCalc = redondear4Decimales(valOpt + cuotaCalc);
+      setMovCuotaIva(cuotaCalc !== 0 ? cuotaCalc.toFixed(4) : '');
+      setMovTotal(totalCalc !== 0 ? totalCalc.toFixed(4) : '0.0000');
     }
   };
 
@@ -2290,27 +2330,40 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     campo: 'base' | 'total',
     valorStr: string
   ) => {
-    const val = parseFloat(valorStr) || 0;
+    const limpio = sanitizarInputDecimal(valorStr);
+    const valOpt = parsearImporteOpcional(limpio);
     const tasa = Number(tramo);
     const factor = 1 + tasa / 100;
 
     setMovTramosIva((prev) => {
       if (campo === 'total') {
-        const baseCalc = redondear4Decimales(val / factor);
+        if (valOpt === null) {
+          return {
+            ...prev,
+            [tramo]: { base: '', total: limpio }
+          };
+        }
+        const baseCalc = redondear4Decimales(valOpt / factor);
         return {
           ...prev,
           [tramo]: {
-            base: val > 0 ? baseCalc.toFixed(4) : '',
-            total: valorStr
+            base: valOpt !== 0 ? baseCalc.toFixed(4) : '',
+            total: limpio
           }
         };
       }
-      const totalCalc = redondear4Decimales(val * factor);
+      if (valOpt === null) {
+        return {
+          ...prev,
+          [tramo]: { base: limpio, total: '' }
+        };
+      }
+      const totalCalc = redondear4Decimales(valOpt * factor);
       return {
         ...prev,
         [tramo]: {
-          base: valorStr,
-          total: val > 0 ? totalCalc.toFixed(4) : ''
+          base: limpio,
+          total: valOpt !== 0 ? totalCalc.toFixed(4) : ''
         }
       };
     });
@@ -2353,7 +2406,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     const rp = obtenerResumenPagoYRetencion(mov);
     if (rp.estaPagado) {
       setMovEstadoPagoModo('completo');
-      setMovImportePagadoInput(rp.netoAPagar > 0 ? rp.netoAPagar.toFixed(2) : '');
+      setMovImportePagadoInput(rp.netoAPagar !== 0 ? rp.netoAPagar.toFixed(2) : '');
     } else if (rp.esParcial) {
       setMovEstadoPagoModo('parcial');
       setMovImportePagadoInput(rp.importePagado.toFixed(2));
@@ -2362,10 +2415,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       setMovImportePagadoInput('0');
     }
 
-    if (mov.tipo !== 'INGRESO' && (rp.retencionImporte > 0 || rp.retencionPorcentaje > 0)) {
+    if (mov.tipo !== 'INGRESO' && (rp.retencionImporte !== 0 || rp.retencionPorcentaje > 0)) {
       setMovRetencionModo(rp.retencionPorcentaje > 0 ? 'porcentaje' : 'importe');
       setMovRetencionPorc(rp.retencionPorcentaje > 0 ? String(rp.retencionPorcentaje) : '');
-      setMovRetencionImporte(rp.retencionImporte > 0 ? rp.retencionImporte.toFixed(2) : '');
+      setMovRetencionImporte(rp.retencionImporte !== 0 ? rp.retencionImporte.toFixed(2) : '');
     } else {
       setMovRetencionModo('porcentaje');
       setMovRetencionPorc('');
@@ -2383,7 +2436,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       (['0', '4', '10', '21'] as ClaveTramoIva[]).forEach((clave) => {
         const b = Number(mov[`base_${clave}`] || 0);
         const cuota = clave === '0' ? 0 : Number(mov[`iva_${clave}`] || redondear4Decimales(b * (Number(clave) / 100)));
-        if (b > 0) {
+        if (b !== 0) {
           nuevosTramos[clave] = {
             base: redondear4Decimales(b).toFixed(4),
             total: redondear4Decimales(b + cuota).toFixed(4)
@@ -2399,9 +2452,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       setMovTramosIva(TRAMOS_IVA_VACIOS());
       const tasa = Number(mov.tipo_iva ?? 21);
       setMovTipoIva(tasa);
-      setMovBase(resumenIva.baseTotal > 0 ? resumenIva.baseTotal.toFixed(4) : '');
-      setMovCuotaIva(resumenIva.cuotaIvaTotal > 0 ? resumenIva.cuotaIvaTotal.toFixed(4) : '');
-      setMovTotal(resumenIva.totalDocumento > 0 ? resumenIva.totalDocumento.toFixed(4) : '');
+      setMovBase(resumenIva.baseTotal !== 0 ? resumenIva.baseTotal.toFixed(4) : '');
+      setMovCuotaIva(resumenIva.cuotaIvaTotal !== 0 ? resumenIva.cuotaIvaTotal.toFixed(4) : '');
+      setMovTotal(resumenIva.totalDocumento !== 0 ? resumenIva.totalDocumento.toFixed(4) : '');
     }
 
     document.getElementById('form-movimiento-general')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2442,10 +2495,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     let desgloseJson: any = null;
 
     if (movMultiIva) {
-      b0 = redondear4Decimales(parseFloat(movTramosIva['0'].base) || 0);
-      b4 = redondear4Decimales(parseFloat(movTramosIva['4'].base) || 0);
-      b10 = redondear4Decimales(parseFloat(movTramosIva['10'].base) || 0);
-      b21 = redondear4Decimales(parseFloat(movTramosIva['21'].base) || 0);
+      b0 = redondear4Decimales(parsearImporteInput(movTramosIva['0'].base));
+      b4 = redondear4Decimales(parsearImporteInput(movTramosIva['4'].base));
+      b10 = redondear4Decimales(parsearImporteInput(movTramosIva['10'].base));
+      b21 = redondear4Decimales(parsearImporteInput(movTramosIva['21'].base));
 
       i4 = redondear4Decimales(b4 * 0.04);
       i10 = redondear4Decimales(b10 * 0.1);
@@ -2455,25 +2508,25 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       const cuotaTotal = redondear4Decimales(i4 + i10 + i21);
       const totalGeneral = redondear4Decimales(baseVal + cuotaTotal);
 
-      if (totalGeneral <= 0) {
-        notificar('Introduce al menos un importe mayor que 0 en alguno de los tramos de IVA.', 'error');
+      if (totalGeneral === 0) {
+        notificar('Introduce al menos un importe distinto de 0 en alguno de los tramos de IVA.', 'error');
         return;
       }
 
-      // tipo_iva en PostgreSQL solo admite 0, 4, 10 o 21; elegimos el tramo con mayor base imponible
+      // tipo_iva en PostgreSQL solo admite 0, 4, 10 o 21; elegimos el tramo con mayor base imponible en valor absoluto
       const candidatos = [
         { tipo: 21, base: b21 },
         { tipo: 10, base: b10 },
         { tipo: 4, base: b4 },
         { tipo: 0, base: b0 }
-      ].sort((a, b) => b.base - a.base);
+      ].sort((a, b) => Math.abs(b.base) - Math.abs(a.base));
       tipoIvaPrincipal = candidatos[0].tipo;
 
       const tramosObj: Record<string, { base: number; cuota: number; total: number }> = {};
-      if (b0 > 0) tramosObj['0'] = { base: b0, cuota: 0, total: b0 };
-      if (b4 > 0) tramosObj['4'] = { base: b4, cuota: i4, total: redondear4Decimales(b4 + i4) };
-      if (b10 > 0) tramosObj['10'] = { base: b10, cuota: i10, total: redondear4Decimales(b10 + i10) };
-      if (b21 > 0) tramosObj['21'] = { base: b21, cuota: i21, total: redondear4Decimales(b21 + i21) };
+      if (b0 !== 0) tramosObj['0'] = { base: b0, cuota: 0, total: b0 };
+      if (b4 !== 0) tramosObj['4'] = { base: b4, cuota: i4, total: redondear4Decimales(b4 + i4) };
+      if (b10 !== 0) tramosObj['10'] = { base: b10, cuota: i10, total: redondear4Decimales(b10 + i10) };
+      if (b21 !== 0) tramosObj['21'] = { base: b21, cuota: i21, total: redondear4Decimales(b21 + i21) };
 
       desgloseJson = {
         multi_iva: Object.keys(tramosObj).length >= 2,
@@ -2482,14 +2535,16 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         total_general: totalGeneral
       };
     } else {
-      const totalVal = redondear4Decimales(parseFloat(movTotal) || 0);
-      if (totalVal <= 0) {
-        notificar('Introduce un importe total válido mayor que 0.', 'error');
+      const totalOpt = parsearImporteOpcional(movTotal);
+      const totalVal = totalOpt !== null ? redondear4Decimales(totalOpt) : 0;
+      if (totalOpt === null || totalVal === 0) {
+        notificar('Introduce un importe total válido distinto de 0.', 'error');
         return;
       }
+      const baseOpt = parsearImporteOpcional(movBase);
       baseVal =
-        movBase.trim() !== ''
-          ? redondear4Decimales(parseFloat(movBase) || 0)
+        baseOpt !== null
+          ? redondear4Decimales(baseOpt)
           : redondear4Decimales(totalVal / (1 + movTipoIva / 100));
       const cuotaSimple = redondear4Decimales(totalVal - baseVal);
       if (movTipoIva === 0) b0 = baseVal;
@@ -2550,37 +2605,46 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       const totalBrutoDoc = movMultiIva
         ? redondear4Decimales(b0 + b4 + b10 + b21 + i4 + i10 + i21)
-        : redondear4Decimales(parseFloat(movTotal) || 0);
+        : redondear4Decimales(parsearImporteInput(movTotal));
 
       let retencionPorcVal = 0;
       let retencionImporteVal = 0;
       if (movTipo === 'GASTO') {
         if (movRetencionModo === 'porcentaje') {
-          const pRaw = parseFloat(movRetencionPorc) || 0;
+          const pRaw = parsearImporteInput(movRetencionPorc);
           retencionPorcVal = Math.max(0, Math.min(100, Number(pRaw.toFixed(2))));
           retencionImporteVal = redondear4Decimales(baseVal * (retencionPorcVal / 100));
         } else {
-          const iRaw = parseFloat(movRetencionImporte) || 0;
-          retencionImporteVal = redondear4Decimales(Math.max(0, Math.min(totalBrutoDoc, iRaw)));
-          retencionPorcVal = baseVal > 0 ? Number(((retencionImporteVal / baseVal) * 100).toFixed(2)) : 0;
+          const iRaw = parsearImporteInput(movRetencionImporte);
+          retencionImporteVal =
+            totalBrutoDoc >= 0
+              ? redondear4Decimales(Math.max(0, Math.min(totalBrutoDoc, iRaw)))
+              : redondear4Decimales(Math.min(0, Math.max(totalBrutoDoc, iRaw)));
+          retencionPorcVal = baseVal !== 0 ? Number(((retencionImporteVal / baseVal) * 100).toFixed(2)) : 0;
         }
       }
 
-      const netoAPagarDoc = redondear4Decimales(Math.max(0, totalBrutoDoc - retencionImporteVal));
+      const netoAPagarDoc =
+        totalBrutoDoc >= 0
+          ? redondear4Decimales(Math.max(0, totalBrutoDoc - retencionImporteVal))
+          : redondear4Decimales(Math.min(0, totalBrutoDoc - retencionImporteVal));
       let importePagadoVal = netoAPagarDoc;
       if (movEstadoPagoModo === 'pendiente') {
         importePagadoVal = 0;
       } else if (movEstadoPagoModo === 'parcial') {
-        const abonoNum = parseFloat(movImportePagadoInput) || 0;
-        importePagadoVal = redondear4Decimales(Math.max(0, Math.min(netoAPagarDoc, abonoNum)));
+        const abonoNum = parsearImporteInput(movImportePagadoInput);
+        importePagadoVal =
+          netoAPagarDoc >= 0
+            ? redondear4Decimales(Math.max(0, Math.min(netoAPagarDoc, abonoNum)))
+            : redondear4Decimales(Math.max(netoAPagarDoc, Math.min(0, abonoNum)));
       }
-      const estaPagadoFinal = netoAPagarDoc - importePagadoVal <= 0.005;
+      const estaPagadoFinal = Math.abs(netoAPagarDoc - importePagadoVal) <= 0.005;
 
       const historialPrevio: PagoParcialRegistro[] = editandoMovimiento
         ? obtenerResumenPagoYRetencion(editandoMovimiento).historialPagos
         : [];
       const historialFinal: PagoParcialRegistro[] =
-        !editandoMovimiento && importePagadoVal > 0
+        !editandoMovimiento && Math.abs(importePagadoVal) > 0
           ? [
               {
                 fecha: movFecha,
@@ -2876,24 +2940,37 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     }
 
     const rp = obtenerResumenPagoYRetencion(modalMarcarPagado.mov);
-    const valorNum = parseFloat(modalMarcarPagado.importeInput);
-    if (isNaN(valorNum) || valorNum < 0) {
-      notificar('Introduce un importe válido.', 'error');
+    const valorNum = parsearImporteOpcional(modalMarcarPagado.importeInput);
+    if (valorNum === null || (rp.netoAPagar >= 0 ? valorNum < 0 : valorNum > 0)) {
+      notificar(
+        rp.netoAPagar < 0
+          ? 'Introduce un importe negativo o 0 válido para este apunte.'
+          : 'Introduce un importe válido.',
+        'error'
+      );
       return;
     }
 
     const nuevoImportePagado =
-      modalMarcarPagado.modoPago === 'abono'
-        ? redondear4Decimales(Math.min(rp.netoAPagar, rp.importePagado + valorNum))
-        : redondear4Decimales(Math.min(rp.netoAPagar, Math.max(0, valorNum)));
+      rp.netoAPagar >= 0
+        ? modalMarcarPagado.modoPago === 'abono'
+          ? redondear4Decimales(Math.min(rp.netoAPagar, rp.importePagado + valorNum))
+          : redondear4Decimales(Math.min(rp.netoAPagar, Math.max(0, valorNum)))
+        : modalMarcarPagado.modoPago === 'abono'
+        ? redondear4Decimales(Math.max(rp.netoAPagar, rp.importePagado + valorNum))
+        : redondear4Decimales(Math.max(rp.netoAPagar, Math.min(0, valorNum)));
 
-    const nuevoPendiente = redondear4Decimales(Math.max(0, rp.netoAPagar - nuevoImportePagado));
-    const pagadoCompleto = nuevoPendiente <= 0.005;
+    const nuevoPendiente = redondear4Decimales(
+      rp.netoAPagar >= 0
+        ? Math.max(0, rp.netoAPagar - nuevoImportePagado)
+        : Math.min(0, rp.netoAPagar - nuevoImportePagado)
+    );
+    const pagadoCompleto = Math.abs(nuevoPendiente) <= 0.005;
     const metodoNorm = normalizarMetodoPagoMovimiento(modalMarcarPagado.metodoPago);
 
     const historialPrevio = rp.historialPagos || [];
     const historialNuevo: PagoParcialRegistro[] =
-      modalMarcarPagado.modoPago === 'abono' && valorNum > 0
+      modalMarcarPagado.modoPago === 'abono' && Math.abs(valorNum) > 0
         ? [...historialPrevio, { fecha: fechaLimpia, importe: redondear4Decimales(valorNum), metodo: metodoNorm }]
         : [
             {
@@ -6962,8 +7039,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           <div>
                             <label className="text-[9px] font-black uppercase text-slate-400">Base (€)</label>
                             <input
-                              type="number"
-                              step="0.0001"
+                              type="text"
+                              inputMode="decimal"
                               placeholder="0.0000"
                               value={movBase}
                               onChange={(e) => handleCalculoMonto('base', e.target.value, movTipoIva, 'directo')}
@@ -6973,8 +7050,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           <div>
                             <label className="text-[9px] font-black uppercase text-slate-400">Cuota IVA (€)</label>
                             <input
-                              type="number"
-                              step="0.0001"
+                              type="text"
                               readOnly
                               placeholder="0.0000"
                               value={movCuotaIva}
@@ -6984,8 +7060,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           <div>
                             <label className="text-[9px] font-black uppercase text-cyan-400">Total (€) *</label>
                             <input
-                              type="number"
-                              step="0.0001"
+                              type="text"
+                              inputMode="decimal"
                               required
                               placeholder="0.0000"
                               value={movTotal}
@@ -7005,8 +7081,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           <span className="col-span-4 text-right text-cyan-400">Total (€)</span>
                         </div>
                         {(['0', '4', '10', '21'] as ClaveTramoIva[]).map((tramo) => {
-                          const bNum = parseFloat(movTramosIva[tramo].base) || 0;
-                          const tNum = parseFloat(movTramosIva[tramo].total) || 0;
+                          const bNum = parsearImporteInput(movTramosIva[tramo].base);
+                          const tNum = parsearImporteInput(movTramosIva[tramo].total);
                           const cuotaNum = redondear4Decimales(tNum - bNum);
                           return (
                             <div key={tramo} className="grid grid-cols-12 gap-1.5 items-center">
@@ -7014,21 +7090,19 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 {tramo}%
                               </span>
                               <input
-                                type="number"
-                                step="0.0001"
-                                min="0"
+                                type="text"
+                                inputMode="decimal"
                                 placeholder="0.0000"
                                 value={movTramosIva[tramo].base}
                                 onChange={(e) => handleCalculoTramoMultiIva(tramo, 'base', e.target.value)}
                                 className="col-span-4 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs font-mono text-white"
                               />
                               <span className="col-span-2 text-[10px] font-mono text-slate-400 text-right">
-                                {cuotaNum > 0 ? cuotaNum.toFixed(4) : '0.0000'}
+                                {cuotaNum !== 0 ? cuotaNum.toFixed(4) : '0.0000'}
                               </span>
                               <input
-                                type="number"
-                                step="0.0001"
-                                min="0"
+                                type="text"
+                                inputMode="decimal"
                                 placeholder="0.0000"
                                 value={movTramosIva[tramo].total}
                                 onChange={(e) => handleCalculoTramoMultiIva(tramo, 'total', e.target.value)}
@@ -7040,13 +7114,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                         {(() => {
                           const sumaB = redondear4Decimales(
                             (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
-                              (acc, t) => acc + (parseFloat(movTramosIva[t].base) || 0),
+                              (acc, t) => acc + parsearImporteInput(movTramosIva[t].base),
                               0
                             )
                           );
                           const sumaT = redondear4Decimales(
                             (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
-                              (acc, t) => acc + (parseFloat(movTramosIva[t].total) || 0),
+                              (acc, t) => acc + parsearImporteInput(movTramosIva[t].total),
                               0
                             )
                           );
@@ -7072,24 +7146,30 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       const baseCalc = movMultiIva
                         ? redondear4Decimales(
                             (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
-                              (acc, t) => acc + (parseFloat(movTramosIva[t].base) || 0),
+                              (acc, t) => acc + parsearImporteInput(movTramosIva[t].base),
                               0
                             )
                           )
-                        : redondear4Decimales(parseFloat(movBase) || 0);
+                        : redondear4Decimales(parsearImporteInput(movBase));
                       const totalCalc = movMultiIva
                         ? redondear4Decimales(
                             (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
-                              (acc, t) => acc + (parseFloat(movTramosIva[t].total) || 0),
+                              (acc, t) => acc + parsearImporteInput(movTramosIva[t].total),
                               0
                             )
                           )
-                        : redondear4Decimales(parseFloat(movTotal) || 0);
+                        : redondear4Decimales(parsearImporteInput(movTotal));
+                      const retImpRaw = parsearImporteInput(movRetencionImporte);
                       const retImpCalc =
                         movRetencionModo === 'porcentaje'
-                          ? redondear4Decimales(baseCalc * ((parseFloat(movRetencionPorc) || 0) / 100))
-                          : redondear4Decimales(Math.max(0, parseFloat(movRetencionImporte) || 0));
-                      const netoPagarCalc = redondear4Decimales(Math.max(0, totalCalc - retImpCalc));
+                          ? redondear4Decimales(baseCalc * (parsearImporteInput(movRetencionPorc) / 100))
+                          : totalCalc >= 0
+                          ? redondear4Decimales(Math.max(0, retImpRaw))
+                          : redondear4Decimales(Math.min(0, retImpRaw));
+                      const netoPagarCalc =
+                        totalCalc >= 0
+                          ? redondear4Decimales(Math.max(0, totalCalc - retImpCalc))
+                          : redondear4Decimales(Math.min(0, totalCalc - retImpCalc));
 
                       return (
                         <div className="mt-2.5 bg-slate-900/80 p-3 rounded-2xl border border-amber-500/25 space-y-2">
@@ -7140,19 +7220,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 />
                               ) : (
                                 <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
+                                  type="text"
+                                  inputMode="decimal"
                                   placeholder="0.00"
                                   value={movRetencionImporte}
-                                  onChange={(e) => setMovRetencionImporte(e.target.value)}
+                                  onChange={(e) => setMovRetencionImporte(sanitizarInputDecimal(e.target.value))}
                                   className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-mono font-bold text-amber-300 mt-0.5"
                                 />
                               )}
                             </div>
                             <div className="bg-slate-950/70 border border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px]">
                               <span className="text-slate-400 block text-[9px] uppercase font-bold">Importe Retenido</span>
-                              <span className="font-mono font-black text-amber-300">-{retImpCalc.toFixed(2)} €</span>
+                              <span className="font-mono font-black text-amber-300">{(-retImpCalc).toFixed(2)} €</span>
                             </div>
                             <div className="bg-slate-950/70 border border-emerald-500/30 rounded-xl px-2.5 py-1.5 text-[11px]">
                               <span className="text-slate-400 block text-[9px] uppercase font-bold">Neto a Pagar</span>
@@ -7185,40 +7264,52 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       const baseCalc = movMultiIva
                         ? redondear4Decimales(
                             (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
-                              (acc, t) => acc + (parseFloat(movTramosIva[t].base) || 0),
+                              (acc, t) => acc + parsearImporteInput(movTramosIva[t].base),
                               0
                             )
                           )
-                        : redondear4Decimales(parseFloat(movBase) || 0);
+                        : redondear4Decimales(parsearImporteInput(movBase));
                       const totalCalc = movMultiIva
                         ? redondear4Decimales(
                             (['0', '4', '10', '21'] as ClaveTramoIva[]).reduce(
-                              (acc, t) => acc + (parseFloat(movTramosIva[t].total) || 0),
+                              (acc, t) => acc + parsearImporteInput(movTramosIva[t].total),
                               0
                             )
                           )
-                        : redondear4Decimales(parseFloat(movTotal) || 0);
+                        : redondear4Decimales(parsearImporteInput(movTotal));
+                      const retImpRaw = parsearImporteInput(movRetencionImporte);
                       const retImp =
                         movTipo === 'GASTO'
                           ? movRetencionModo === 'porcentaje'
-                            ? redondear4Decimales(baseCalc * ((parseFloat(movRetencionPorc) || 0) / 100))
-                            : redondear4Decimales(Math.max(0, parseFloat(movRetencionImporte) || 0))
+                            ? redondear4Decimales(baseCalc * (parsearImporteInput(movRetencionPorc) / 100))
+                            : totalCalc >= 0
+                            ? redondear4Decimales(Math.max(0, retImpRaw))
+                            : redondear4Decimales(Math.min(0, retImpRaw))
                           : 0;
-                      const neto = redondear4Decimales(Math.max(0, totalCalc - retImp));
-                      const abono = Math.max(0, Math.min(neto, parseFloat(movImportePagadoInput) || 0));
-                      const pend = redondear4Decimales(Math.max(0, neto - abono));
+                      const neto =
+                        totalCalc >= 0
+                          ? redondear4Decimales(Math.max(0, totalCalc - retImp))
+                          : redondear4Decimales(Math.min(0, totalCalc - retImp));
+                      const abonoRaw = parsearImporteInput(movImportePagadoInput);
+                      const abono =
+                        neto >= 0
+                          ? Math.max(0, Math.min(neto, abonoRaw))
+                          : Math.max(neto, Math.min(0, abonoRaw));
+                      const pend =
+                        neto >= 0
+                          ? redondear4Decimales(Math.max(0, neto - abono))
+                          : redondear4Decimales(Math.min(0, neto - abono));
                       return (
                         <div className="space-y-1.5 bg-slate-950/60 border border-cyan-500/30 rounded-xl p-2">
                           <label className="text-[9px] font-black uppercase text-cyan-300 block">
                             Importe Pagado / Abonado (€)
                           </label>
                           <input
-                            type="number"
-                            step="0.01"
-                            min="0"
+                            type="text"
+                            inputMode="decimal"
                             placeholder="0.00"
                             value={movImportePagadoInput}
-                            onChange={(e) => setMovImportePagadoInput(e.target.value)}
+                            onChange={(e) => setMovImportePagadoInput(sanitizarInputDecimal(e.target.value))}
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg p-1.5 text-xs font-mono font-bold text-white"
                           />
                           <div className="flex justify-between text-[10px] font-mono text-slate-400">
@@ -7534,9 +7625,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 }`}
                               >
                                 <div>{formatearImporte4Dec(rIva.totalDocumento)} €</div>
-                                {rp.retencionImporte > 0 && (
+                                {rp.retencionImporte !== 0 && (
                                   <div className="text-[9px] text-amber-300 font-semibold">
-                                    Ret. {rp.retencionPorcentaje > 0 ? `${rp.retencionPorcentaje}% ` : ''}(-{rp.retencionImporte.toFixed(2)} €) · Neto: {rp.netoAPagar.toFixed(2)} €
+                                    Ret. {rp.retencionPorcentaje > 0 ? `${rp.retencionPorcentaje}% ` : ''}({(-rp.retencionImporte).toFixed(2)} €) · Neto: {rp.netoAPagar.toFixed(2)} €
                                   </div>
                                 )}
                               </td>
@@ -7832,7 +7923,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           ? 'Importe del abono (€)'
                           : 'Importe total pagado (€)'}
                       </label>
-                      {rpModal.importePendiente > 0 && (
+                      {Math.abs(rpModal.importePendiente) > 0.005 && (
                         <button
                           type="button"
                           onClick={() =>
@@ -7855,14 +7946,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       )}
                     </div>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
+                      type="text"
+                      inputMode="decimal"
                       required
                       value={modalMarcarPagado.importeInput}
                       onChange={(e) =>
                         setModalMarcarPagado((prev) =>
-                          prev ? { ...prev, importeInput: e.target.value } : null
+                          prev ? { ...prev, importeInput: sanitizarInputDecimal(e.target.value) } : null
                         )
                       }
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-sm font-mono font-black text-white mt-1"
