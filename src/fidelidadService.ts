@@ -94,9 +94,10 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 
 /**
  * Genera un PDF listo para imprimir usando EXACTAMENTE la plantilla
- * public/tarjeta-menu-nexus-doble-cara.pdf, colocando en la cara trasera (página 2)
- * el QR único (corrección de errores H) con margen blanco y el código legible NX-XXXX
- * sin tapar los círculos 1-9 ni el 10º GRATIS.
+ * public/tarjeta-menu-nexus-doble-cara.pdf, colocando en la cara delantera (página 1)
+ * el QR único de mayor tamaño (corrección de errores H) con margen blanco y el código legible NX-XXXX
+ * sin tapar el logotipo, el título, el lema ni los datos de contacto.
+ * La cara trasera (página 2) queda fiel al diseño original con las 10 casillas de sellos.
  */
 export async function generarPdfTarjetas(
   tarjetas: TarjetaFidelizacion[],
@@ -124,41 +125,60 @@ export async function generarPdfTarjetas(
   for (const tarjeta of tarjetas) {
     const [frontPage, backPage] = await outDoc.copyPages(templateDoc, [0, 1]);
 
-    // Generar QR con alta corrección de errores (nivel H)
-    const qrDataUrl = await generarQrDataUrl(tarjeta.token_qr, 360);
+    // Generar QR con alta corrección de errores (nivel H) en alta resolución
+    const qrDataUrl = await generarQrDataUrl(tarjeta.token_qr, 600);
     const qrBytes = dataUrlToUint8Array(qrDataUrl);
     const qrImage = await outDoc.embedPng(qrBytes);
 
-    // Dimensiones de la página trasera: 259.65 x 170.08 pt
-    // Zona inferior izquierda libre (debajo de círculo 6 y a la izquierda de "Café Bar Nexus · Polígono Chinales 45, Córdoba")
-    const quietZoneX = 17;
-    const quietZoneY = 15;
-    const quietZoneSize = 32;
-    const qrPadding = 2;
+    // Dimensiones de la página delantera: 259.65 x 170.08 pt
+    // Zona lateral izquierda libre (sin tapar el logo Nexus ni "TARJETA DE MENÚS" / lema / dirección)
+    const quietZoneX = 10;
+    const quietZoneY = 72;
+    const quietZoneSize = 48;
+    const qrPadding = 3.5;
 
-    // Fondo blanco para garantizar lectura del QR sobre el fondo oscuro de la tarjeta
-    backPage.drawRectangle({
+    // Fondo blanco con borde dorado para garantizar alto contraste y zona de quietud
+    frontPage.drawRectangle({
       x: quietZoneX,
       y: quietZoneY,
       width: quietZoneSize,
       height: quietZoneSize,
       color: rgb(1, 1, 1),
       borderColor: rgb(0.96, 0.72, 0.2),
-      borderWidth: 0.75
+      borderWidth: 1
     });
 
-    backPage.drawImage(qrImage, {
+    frontPage.drawImage(qrImage, {
       x: quietZoneX + qrPadding,
       y: quietZoneY + qrPadding,
       width: quietZoneSize - qrPadding * 2,
       height: quietZoneSize - qrPadding * 2
     });
 
-    // Código legible NX-XXXX en la zona inferior derecha libre (junto al pie, sin tapar 10º GRATIS)
-    backPage.drawText(tarjeta.codigo_corto, {
-      x: 208,
-      y: 22,
-      size: 7.5,
+    // Etiqueta legible NX-XXXX centrada debajo del QR sobre pastilla oscura
+    const codeText = tarjeta.codigo_corto;
+    const codeFontSize = 7.5;
+    const codeWidth = fontBold.widthOfTextAtSize(codeText, codeFontSize);
+    const pillPadX = 4;
+    const pillW = codeWidth + pillPadX * 2;
+    const pillH = 11;
+    const pillX = quietZoneX + (quietZoneSize - pillW) / 2;
+    const pillY = quietZoneY - pillH - 3;
+
+    frontPage.drawRectangle({
+      x: pillX,
+      y: pillY,
+      width: pillW,
+      height: pillH,
+      color: rgb(0.06, 0.08, 0.1),
+      borderColor: rgb(0.96, 0.72, 0.2),
+      borderWidth: 0.6
+    });
+
+    frontPage.drawText(codeText, {
+      x: pillX + pillPadX,
+      y: pillY + 3,
+      size: codeFontSize,
       font: fontBold,
       color: rgb(0.99, 0.83, 0.3)
     });
@@ -274,7 +294,7 @@ function dibujarEstrella14Puntas(
   ctx.closePath();
 }
 
-async function renderizarCaraDelanteraJpgBlob(): Promise<Blob> {
+async function renderizarCaraDelanteraJpgBlob(tarjeta: TarjetaFidelizacion): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_JPG_WIDTH;
   canvas.height = CARD_JPG_HEIGHT;
@@ -286,6 +306,53 @@ async function renderizarCaraDelanteraJpgBlob(): Promise<Blob> {
 
   const bgImg = await cargarImagen(FRONT_BG_URL);
   ctx.drawImage(bgImg, 0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
+
+  // QR único de gran tamaño (16 × 16 mm = 240 × 240 px a 381 DPI) en zona lateral izquierda libre
+  const qrDataUrl = await generarQrDataUrl(tarjeta.token_qr, 640);
+  const qrImg = await cargarImagen(qrDataUrl);
+  const qrBoxSize = 240;
+  const qrBoxX = 48;
+  const qrBoxY = 225;
+  const qrPad = 14;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#F5B833';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 14);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.stroke();
+  ctx.drawImage(qrImg, qrBoxX + qrPad, qrBoxY + qrPad, qrBoxSize - qrPad * 2, qrBoxSize - qrPad * 2);
+  ctx.restore();
+
+  // Código legible NX-XXXX debajo del QR sobre pastilla oscura de alto contraste
+  ctx.save();
+  ctx.font = '800 30px "Consolas", "Courier New", monospace';
+  const codeText = tarjeta.codigo_corto;
+  const textMetrics = ctx.measureText(codeText);
+  const pillPadX = 16;
+  const pillW = Math.max(150, textMetrics.width + pillPadX * 2);
+  const pillH = 44;
+  const pillX = qrBoxX + (qrBoxSize - pillW) / 2;
+  const pillY = qrBoxY + qrBoxSize + 12;
+
+  ctx.fillStyle = 'rgba(12, 16, 20, 0.92)';
+  ctx.strokeStyle = '#F5B833';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FCD34D';
+  ctx.fillText(codeText, qrBoxX + qrBoxSize / 2, pillY + pillH / 2 + 1);
+  ctx.restore();
 
   // Textos frontales en alta definición (mismas coordenadas en mm que la plantilla oficial)
   dibujarTextoDorado(
@@ -313,7 +380,7 @@ async function renderizarCaraDelanteraJpgBlob(): Promise<Blob> {
   return canvasToJpegBlob(canvas, CARD_JPG_QUALITY);
 }
 
-async function renderizarCaraTraseraJpgBlob(tarjeta: TarjetaFidelizacion): Promise<Blob> {
+async function renderizarCaraTraseraJpgBlob(): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_JPG_WIDTH;
   canvas.height = CARD_JPG_HEIGHT;
@@ -425,41 +492,14 @@ async function renderizarCaraTraseraJpgBlob(tarjeta: TarjetaFidelizacion): Promi
   ctx.fillText('Café Bar Nexus · Polígono Chinales 45, Córdoba', mmToPxX(0), mmToPxY(-21.6));
   ctx.restore();
 
-  // QR único de alta densidad en zona inferior izquierda segura
-  const qrDataUrl = await generarQrDataUrl(tarjeta.token_qr, 480);
-  const qrImg = await cargarImagen(qrDataUrl);
-  const qrBoxSize = 114;
-  const qrBoxX = 64;
-  const qrBoxY = 642;
-  const qrPad = 8;
-
-  ctx.save();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#F5B833';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 8);
-  ctx.fill();
-  ctx.stroke();
-  ctx.drawImage(qrImg, qrBoxX + qrPad, qrBoxY + qrPad, qrBoxSize - qrPad * 2, qrBoxSize - qrPad * 2);
-  ctx.restore();
-
-  // Código legible NX-XXXX en la zona inferior derecha segura
-  ctx.save();
-  ctx.font = '800 34px "Consolas", "Courier New", monospace';
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#FCD34D';
-  ctx.fillText(tarjeta.codigo_corto, mmToPxX(38.0), mmToPxY(-21.4));
-  ctx.restore();
-
   return canvasToJpegBlob(canvas, CARD_JPG_QUALITY);
 }
 
 /**
  * Exporta los cartones de fidelidad en JPG de alta calidad para imprenta
  * (85,6 × 54 mm / ratio 1.585:1 a 1284 × 810 px, ~381 DPI, calidad 0.98).
- * - Para 1 tarjeta: descarga directamente Delantera.jpg y Trasera.jpg.
- * - Para lotes (>1): empaqueta Delantera.jpg + todas las Traseras.jpg en un ZIP.
+ * - Para 1 tarjeta: descarga directamente Delantera.jpg (con QR grande) y Trasera.jpg (10 sellos).
+ * - Para lotes (>1): empaqueta Trasera.jpg (compartida) + todas las Delanteras.jpg (con QR único) en un ZIP.
  */
 export async function generarJpgTarjetas(
   tarjetas: TarjetaFidelizacion[],
@@ -469,11 +509,11 @@ export async function generarJpgTarjetas(
     throw new Error('No hay tarjetas seleccionadas para exportar en JPG.');
   }
 
-  const frontBlob = await renderizarCaraDelanteraJpgBlob();
+  const backBlob = await renderizarCaraTraseraJpgBlob();
 
   if (tarjetas.length === 1) {
     const tarjeta = tarjetas[0];
-    const backBlob = await renderizarCaraTraseraJpgBlob(tarjeta);
+    const frontBlob = await renderizarCaraDelanteraJpgBlob(tarjeta);
     const baseName = nombreArchivo
       ? nombreArchivo.replace(/\.jpg$/i, '')
       : `Tarjeta_Menu_Nexus_${tarjeta.codigo_corto}`;
@@ -485,11 +525,11 @@ export async function generarJpgTarjetas(
   }
 
   const zip = new JSZip();
-  zip.file('Tarjeta_Menu_Nexus_Delantera.jpg', frontBlob);
+  zip.file('Tarjeta_Menu_Nexus_Trasera.jpg', backBlob);
 
   for (const tarjeta of tarjetas) {
-    const backBlob = await renderizarCaraTraseraJpgBlob(tarjeta);
-    zip.file(`Tarjeta_Menu_Nexus_${tarjeta.codigo_corto}_Trasera.jpg`, backBlob);
+    const frontBlob = await renderizarCaraDelanteraJpgBlob(tarjeta);
+    zip.file(`Tarjeta_Menu_Nexus_${tarjeta.codigo_corto}_Delantera.jpg`, frontBlob);
   }
 
   const zipBlob = await zip.generateAsync({ type: 'blob' });
