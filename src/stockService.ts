@@ -243,9 +243,31 @@ export async function descontarStockVenta(
       }
     }
 
-    // 2. Descontar variedad / sabor específico (Monster, Refrescos, etc.)
-    const saborArtId = item.sabor_articulo_id || item.saborArticuloId;
-    if (saborArtId) {
+    // 2. Descontar variedad / sabor específico (Monster, Refrescos, Zumos/Batidos, Combinados)
+    let saborArtId = item.sabor_articulo_id || item.saborArticuloId || null;
+    if (!saborArtId) {
+      const mVar = nombreLimpio.match(/^(?:Monster|Refresco|Zumo\s*\/\s*Batido|Combinado)\s*\((.+)\)$/i);
+      if (mVar && mVar[1]) {
+        const subNombre = mVar[1].trim();
+        const candidatos = /^Monster\s*\(/i.test(nombreLimpio)
+          ? [`Monster ${subNombre}`, subNombre]
+          : [subNombre];
+        for (const cand of candidatos) {
+          const { data: varRow } = await supabase
+            .from('articulos_cafeteria')
+            .select('id')
+            .ilike('nombre', cand)
+            .limit(1)
+            .maybeSingle();
+          if (varRow?.id) {
+            saborArtId = varRow.id;
+            break;
+          }
+        }
+      }
+    }
+
+    if (saborArtId && String(saborArtId) !== String(artInvId || '')) {
       const saborArtIdStr = String(saborArtId);
       const resSabor = await descontarStockConCAS({
         tabla: 'articulos_cafeteria',
@@ -258,6 +280,7 @@ export async function descontarStockVenta(
       } else {
         descontados++;
         if (resSabor.nuevoStock !== undefined && resSabor.stockAnterior !== resSabor.nuevoStock) {
+          console.info(`[Stock] Variedad ${saborArtIdStr}: ${resSabor.stockAnterior} -> ${resSabor.nuevoStock} (-${cantidadVendida})`);
           await sincronizarStockProductosCarta(saborArtIdStr, resSabor.nuevoStock);
           const errMov = await registrarMovimientoVenta({
             articuloId: saborArtIdStr,

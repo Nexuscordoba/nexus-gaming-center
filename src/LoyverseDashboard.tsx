@@ -3930,11 +3930,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       for (const linea of (orig.lineas || [])) {
         const cantVendida = Math.abs(Number(linea.cantidad || 0));
         if (cantVendida <= 0) continue;
-        const artId = linea.articulo_id || linea.articulo_inventario_id || linea.producto_id;
-        const artRef = artId
-          ? articulosMaestro.find(a => a.id === artId)
-          : articulosMaestro.find(a => a.nombre?.trim().toLowerCase() === String(linea.nombre || '').trim().toLowerCase());
-        if (artRef && artRef.controla_stock !== false) {
+        const nomLinea = String(linea.nombre || '').trim();
+        const devolverArticulo = async (artRef: any) => {
+          if (!artRef || artRef.controla_stock === false) return;
           const nuevoStock = Number((Number(artRef.stock_actual || 0) + cantVendida).toFixed(4));
           const { error: errStockDev } = await supabase.from('articulos_cafeteria').update({ stock_actual: nuevoStock }).eq('id', artRef.id);
           if (errStockDev) console.error('Error devolviendo stock en rectificativa:', errStockDev);
@@ -3944,8 +3942,33 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             tipo_movimiento: 'DEVOLUCION',
             cantidad: cantVendida,
             usuario_nombre: adminVerificado?.nombre || 'Administrador',
-            observaciones: `Rectificativa ${docRect?.numero_completo || orig.numero_completo}: ${linea.nombre || artRef.nombre}`
+            observaciones: `Rectificativa ${docRect?.numero_completo || orig.numero_completo}: ${nomLinea || artRef.nombre}`
           }]);
+        };
+
+        const artId = linea.articulo_id || linea.articulo_inventario_id || linea.producto_id;
+        const artDirect = artId
+          ? articulosMaestro.find(a => a.id === artId)
+          : articulosMaestro.find(a => a.nombre?.trim().toLowerCase() === nomLinea.toLowerCase());
+        await devolverArticulo(artDirect);
+
+        const mVar = nomLinea.match(/^(?:Monster|Refresco|Zumo\s*\/\s*Batido|Combinado)\s*\((.+)\)$/i);
+        if (mVar && mVar[1]) {
+          const sub = mVar[1].trim().toLowerCase();
+          const artVar = articulosMaestro.find(a => {
+            const n = a.nombre?.trim().toLowerCase();
+            return n === sub || n === `monster ${sub}`;
+          });
+          if (artVar && artVar.id !== artDirect?.id) {
+            await devolverArticulo(artVar);
+          }
+          if (/^Refresco\s*\(/i.test(nomLinea) && !artDirect) {
+            const artPadreRef = articulosMaestro.find(a => a.nombre?.toLowerCase().startsWith('refrescos ('));
+            if (artPadreRef && artPadreRef.id !== artVar?.id) await devolverArticulo(artPadreRef);
+          } else if (/^Monster\s*\(/i.test(nomLinea) && !artDirect) {
+            const artPadreMon = articulosMaestro.find(a => a.nombre?.trim().toLowerCase() === 'monster');
+            if (artPadreMon && artPadreMon.id !== artVar?.id) await devolverArticulo(artPadreMon);
+          }
         }
       }
 

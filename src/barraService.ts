@@ -398,7 +398,7 @@ export async function cobrarTicketBarra(params: {
   camareroNombre: string;
   configFiscal?: ConfiguracionFiscal | null;
   cajaHoyId?: number;
-}): Promise<{ ok: boolean; factura?: any; error?: string }> {
+}): Promise<{ ok: boolean; factura?: any; error?: string; stockWarning?: string }> {
   const { ticket, metodo, camareroNombre, configFiscal, cajaHoyId } = params;
 
   const cfgFallback: ConfiguracionFiscal = {
@@ -501,6 +501,7 @@ export async function cobrarTicketBarra(params: {
   }
 
   // 4b. Descontar stock de productos, inventario, variedades y escandallos (con Kardex)
+  let stockWarning: string | undefined;
   try {
     const resStock = await descontarStockVenta(ticket.items || [], {
       usuario: camareroNombre,
@@ -508,9 +509,11 @@ export async function cobrarTicketBarra(params: {
     });
     if (!resStock.ok) {
       console.error('Errores descontando stock en ticket de barra:', resStock.errores);
+      stockWarning = `Cobro OK, pero hubo un aviso al descontar stock: ${resStock.errores.join(' | ')}`;
     }
-  } catch (errStock) {
+  } catch (errStock: any) {
     console.error('Error inesperado descontando stock en ticket de barra:', errStock);
+    stockWarning = `Cobro OK, pero falló el descuento de stock: ${errStock?.message || 'Error desconocido'}`;
   }
 
   // 5. Imprimir ticket fiscal definitivo con Raw Print
@@ -543,5 +546,5 @@ export async function cobrarTicketBarra(params: {
     console.error('Error al imprimir ticket fiscal final:', errPrint);
   }
 
-  return { ok: true, factura: facturaFinal };
+  return { ok: true, factura: facturaFinal, stockWarning };
 }

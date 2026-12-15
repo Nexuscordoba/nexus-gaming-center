@@ -778,16 +778,20 @@ export default function BarraView({
       });
 
       if (res.ok) {
-        onAlerta?.(
-          `¡Ticket ${ticketFinal.numero_ticket} cobrado (${ticketFinal.total.toFixed(2)} €) en ${metodo.toUpperCase()}!`,
-          'exito'
-        );
+        if (res.stockWarning) {
+          onAlerta?.(res.stockWarning, 'aviso');
+        } else {
+          onAlerta?.(
+            `¡Ticket ${ticketFinal.numero_ticket} cobrado (${ticketFinal.total.toFixed(2)} €) en ${metodo.toUpperCase()}!`,
+            'exito'
+          );
+        }
         // Si estábamos editando este ticket en el borrador, limpiarlo
         if (ticketEnEdicionId === ticketFinal.id || modalCobroTicket.id.startsWith('temp_')) {
           limpiarBorrador();
         }
         setModalCobroTicket(null);
-        await refrescarTickets();
+        await Promise.all([refrescarTickets(), cargarSaboresMonster()]);
       } else {
         onAlerta?.(`Error al procesar cobro: ${res.error || 'Desconocido'}`, 'error');
       }

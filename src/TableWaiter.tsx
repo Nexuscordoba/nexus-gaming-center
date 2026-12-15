@@ -3116,9 +3116,11 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       );
       if (!res.ok) {
         console.error('Errores al descontar inventario en Supabase:', res.errores);
+        mostrarAlerta(`⚠️ Aviso de stock al cobrar: ${res.errores.join(' | ')}`, 'aviso');
       }
-    } catch (invError) {
+    } catch (invError: any) {
       console.error('Error al descontar inventario en Supabase:', invError);
+      mostrarAlerta(`⚠️ Error al descontar stock en Supabase: ${invError?.message || 'Error desconocido'}`, 'aviso');
     }
   };
 
@@ -3203,7 +3205,6 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       const deltaTarjeta = metodo !== 'efectivo' ? desglose.totalFinal : 0;
       await actualizarCajaDiariaAtomica(cajaHoy.id, deltaEfectivo, deltaTarjeta);
 
-      setCobrandoMesa(null);
       if (docEmitido) {
         imprimirDocumentoFiscalHTML({
           ...docEmitido,
@@ -3221,6 +3222,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       }
 
       await descontarInventarioSupabase(itemsACobrar);
+      setCobrandoMesa(null);
 
       setCarritoActual([]);
       if (getNombreMesa(mesaSeleccionada) === mesaNombre) {

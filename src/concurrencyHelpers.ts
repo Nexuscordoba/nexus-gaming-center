@@ -52,7 +52,11 @@ export async function descontarStockConCAS(params: {
 
     const { data: updated, error: updErr } = await query.select('id, stock_actual').maybeSingle();
 
-    if (!updErr && updated) {
+    if (updErr) {
+      return { ok: false, stockAnterior: stockActual, nuevoStock: stockActual, motivo: updErr.message };
+    }
+
+    if (updated) {
       return { ok: true, stockAnterior: stockActual, nuevoStock: Number(updated.stock_actual) };
     }
 
