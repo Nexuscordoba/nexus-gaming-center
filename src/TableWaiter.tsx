@@ -4872,7 +4872,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         const desgloseDestino = mesaDestinoObj ? calcularDesgloseMesa(mesaDestinoObj.mesa, mesaDestinoObj.items) : null;
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-            <form onSubmit={confirmarTraspasoMesa} className="w-full max-w-lg bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <form onSubmit={confirmarTraspasoMesa} className="w-full max-w-2xl bg-[#0d0f17] border border-amber-500/40 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <div className="flex items-center gap-2 text-amber-400">
                   <ArrowRightLeft className="h-5 w-5" />
@@ -4886,7 +4886,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-300 block">Selecciona la mesa de destino:</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
                   {listaBotonesMesas
                     .filter((btn) => !mesaCoincide(btn.val, modalTraspaso.origen))
                     .map((btn) => {
@@ -4898,18 +4898,18 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                           key={btn.val}
                           type="button"
                           onClick={() => setModalTraspaso({ ...modalTraspaso, destino: btn.val })}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                             seleccionada
                               ? 'bg-amber-500/20 border-amber-400 text-white ring-2 ring-amber-400/50'
                               : ocupadaObj
                               ? 'bg-amber-950/20 border-amber-500/30 text-amber-200 hover:border-amber-400/60'
-                              : 'bg-black/50 border-white/10 text-slate-300 hover:border-emerald-400/50'
+                              : 'bg-black/50 border-white/10 text-slate-200 hover:border-emerald-400/50'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-black text-xs truncate">{btn.nombreMesaDB}</span>
+                          <span className="font-black text-sm leading-snug break-words">{btn.nombreMesaDB}</span>
+                          <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
+                              className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
                                 ocupadaObj
                                   ? 'bg-amber-500/25 text-amber-300'
                                   : 'bg-emerald-500/20 text-emerald-300'
@@ -4917,12 +4917,12 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                             >
                               {ocupadaObj ? 'Ocupada' : 'Libre'}
                             </span>
+                            {ocupadaObj && (
+                              <span className="text-[11px] font-mono text-amber-400 font-bold">
+                                {importeOcupada.toFixed(2)} € · {ocupadaObj.items.reduce((a, i) => a + i.cantidad, 0)} uds
+                              </span>
+                            )}
                           </div>
-                          {ocupadaObj && (
-                            <span className="text-[10px] font-mono text-amber-400 font-bold">
-                              {importeOcupada.toFixed(2)} € · {ocupadaObj.items.reduce((a, i) => a + i.cantidad, 0)} uds
-                            </span>
-                          )}
                         </button>
                       );
                     })}
@@ -4961,7 +4961,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3 pt-2">
+              <div className="px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-400">Destino seleccionado:</span>
+                <span className="text-sm font-black text-amber-300 text-right">
+                  {modalTraspaso.destino ? getNombreMesa(modalTraspaso.destino) : 'Ninguna'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
                 <button type="button" onClick={() => setModalTraspaso(null)} className="py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-300 cursor-pointer">Cancelar</button>
                 <button type="submit" disabled={modalTraspaso.procesando} className="py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase cursor-pointer disabled:opacity-50">
                   {modalTraspaso.procesando
