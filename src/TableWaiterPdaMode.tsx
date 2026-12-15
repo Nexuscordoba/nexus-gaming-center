@@ -41,10 +41,18 @@ import {
   esProductoMonster,
   esProductoCombinadoRefresco,
   esProductoCombinadoEnergetica,
-  esVariedadCombinadoRefresco,
-  esProductoTostada,
-  esProductoMenu
+  esVariedadCombinadoRefresco
 } from './reservasMenuTypes';
+import {
+  CAFES_DESGLOSADOS,
+  RESTO_DESAYUNO_DESGLOSADOS,
+  AGUAS_DESGLOSADAS,
+  CERVEZAS_DESGLOSADAS,
+  buscarProductoEnCarta as buscarProductoCartaUnificado,
+  filtrarBocadillosCarta,
+  filtrarPizzasCarta,
+  filtrarTapasRacionesCarta
+} from './catalogoTpvUnificado';
 
 export interface PdaProducto {
   id: number | string;
@@ -337,43 +345,15 @@ export default function TableWaiterPdaMode({
     fallbackPrecio: number,
     fallbackDestino: 'barra' | 'cocina' = 'barra',
     fallbackCategoria = 'General'
-  ): PdaProducto => {
-    const normKeywords = keywords.map((k) => normalizarTexto(k));
-    const exacto = productosCarta.find((p) => {
-      const n = normalizarTexto(p.nombre);
-      return normKeywords.some((k) => n === k);
-    });
-    if (exacto) {
-      return {
-        ...exacto,
-        nombre: fallbackNombre,
-        precio: fallbackPrecio,
-        destino: exacto.destino || fallbackDestino
-      };
-    }
-    const parcial = productosCarta.find((p) => {
-      const n = normalizarTexto(p.nombre);
-      return normKeywords.some((k) => n.includes(k));
-    });
-    if (parcial) {
-      return {
-        ...parcial,
-        nombre: fallbackNombre,
-        precio: fallbackPrecio,
-        destino: parcial.destino || fallbackDestino
-      };
-    }
-    return {
-      id: `pda-${normalizarTexto(fallbackNombre).replace(/[^a-z0-9]+/g, '-')}`,
-      nombre: fallbackNombre,
-      precio: fallbackPrecio,
-      categoria: fallbackCategoria,
-      destino: fallbackDestino,
-      porcentaje_iva: 10,
-      tipo_iva: 10,
-      controla_stock: false
-    };
-  };
+  ): PdaProducto =>
+    buscarProductoCartaUnificado(
+      productosCarta,
+      keywords,
+      fallbackNombre,
+      fallbackPrecio,
+      fallbackDestino,
+      fallbackCategoria
+    );
 
   const prodRefrescoBase = useMemo(
     () =>
@@ -425,45 +405,11 @@ export default function TableWaiterPdaMode({
     return buscarProductoEnCarta(['bolleria'], 'Bollería', 1.8, 'barra', 'Desayunos y Cafés');
   }, [productosCarta]);
 
-  const bocadillosCarta = useMemo(
-    () =>
-      productosCarta.filter((p) => {
-        const cat = normalizarTexto(p.categoria);
-        const nom = normalizarTexto(p.nombre);
-        return cat.includes('bocadillo') || nom.includes('bocadillo') || nom.includes('serranito');
-      }),
-    [productosCarta]
-  );
+  const bocadillosCarta = useMemo(() => filtrarBocadillosCarta(productosCarta), [productosCarta]);
 
-  const pizzasCarta = useMemo(
-    () =>
-      productosCarta.filter((p) => {
-        const cat = normalizarTexto(p.categoria);
-        const nom = normalizarTexto(p.nombre);
-        return cat.includes('pizza') || nom.includes('pizza');
-      }),
-    [productosCarta]
-  );
+  const pizzasCarta = useMemo(() => filtrarPizzasCarta(productosCarta), [productosCarta]);
 
-  const tapasRacionesCarta = useMemo(
-    () =>
-      productosCarta.filter((p) => {
-        const cat = normalizarTexto(p.categoria);
-        const nom = normalizarTexto(p.nombre);
-        if (esProductoTostada(p.nombre) || esProductoMenu(p.nombre)) return false;
-        if (cat.includes('bocadillo') || nom.includes('bocadillo') || nom.includes('serranito')) return false;
-        if (cat.includes('pizza') || nom.includes('pizza')) return false;
-        return (
-          cat.includes('tapa') ||
-          cat.includes('racion') ||
-          cat.includes('plato') ||
-          cat.includes('cocina') ||
-          cat.includes('comida') ||
-          (p.destino === 'cocina' && !cat.includes('desayuno') && !cat.includes('libre'))
-        );
-      }),
-    [productosCarta]
-  );
+  const tapasRacionesCarta = useMemo(() => filtrarTapasRacionesCarta(productosCarta), [productosCarta]);
 
   const cantidadEnCarritoPorNombre = (nombre: string): number => {
     const norm = normalizarTexto(nombre);
@@ -868,24 +814,13 @@ export default function TableWaiterPdaMode({
 
     // DESAYUNO -> CAFÉ
     if (currentNode === 'desayuno_cafe') {
-      const cafes: Array<{ nombre: string; precio: number }> = [
-        { nombre: 'Café solo', precio: 1.5 },
-        { nombre: 'Cortado', precio: 1.5 },
-        { nombre: 'Con leche', precio: 1.5 },
-        { nombre: 'Leche manchada', precio: 1.5 },
-        { nombre: 'Descafeinado sobre', precio: 1.5 },
-        { nombre: 'Descafeinado máquina', precio: 1.5 },
-        { nombre: 'Café doble', precio: 1.8 },
-        { nombre: 'Manchado largo', precio: 1.8 },
-        { nombre: 'Bombón', precio: 1.8 }
-      ];
       return (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {cafes.map((c) =>
+          {CAFES_DESGLOSADOS.map((c) =>
             renderProductButton(
               c.nombre,
               c.precio,
-              () => agregarItemFijo(c.nombre, c.precio, 'barra', [c.nombre], 'Desayunos y Cafés'),
+              () => agregarItemFijo(c.nombre, c.precio, c.destino, c.keywords, c.categoria),
               { countInCart: cantidadEnCarritoPorNombre(c.nombre) }
             )
           )}
@@ -895,23 +830,13 @@ export default function TableWaiterPdaMode({
 
     // DESAYUNO -> RESTO BEBIDAS
     if (currentNode === 'desayuno_resto') {
-      const itemsResto: Array<{ nombre: string; precio: number }> = [
-        { nombre: 'Leche', precio: 1.0 },
-        { nombre: 'Manzanilla', precio: 1.5 },
-        { nombre: 'Tila', precio: 1.5 },
-        { nombre: 'Poleo', precio: 1.5 },
-        { nombre: 'Té Verde', precio: 1.5 },
-        { nombre: 'Té Negro', precio: 1.5 },
-        { nombre: 'Té Rojo', precio: 1.5 },
-        { nombre: 'Zumo de naranja', precio: 2.5 }
-      ];
       return (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {itemsResto.map((item) =>
+          {RESTO_DESAYUNO_DESGLOSADOS.map((item) =>
             renderProductButton(
               item.nombre,
               item.precio,
-              () => agregarItemFijo(item.nombre, item.precio, 'barra', [item.nombre], 'Desayunos y Cafés'),
+              () => agregarItemFijo(item.nombre, item.precio, item.destino, item.keywords, item.categoria),
               { countInCart: cantidadEnCarritoPorNombre(item.nombre) }
             )
           )}
@@ -1156,17 +1081,13 @@ export default function TableWaiterPdaMode({
     if (currentNode === 'bebidas_agua') {
       return (
         <div className="grid grid-cols-2 gap-3">
-          {renderProductButton(
-            'Agua 50cl',
-            1.0,
-            () => agregarItemFijo('Agua 50cl', 1.0, 'barra', ['agua mineral (50 cl)', 'agua 50'], 'Bebidas'),
-            { countInCart: cantidadEnCarritoPorNombre('Agua 50cl') }
-          )}
-          {renderProductButton(
-            'Agua 1,5L',
-            2.5,
-            () => agregarItemFijo('Agua 1,5L', 2.5, 'barra', ['agua mineral (litro y medio)', 'agua 1,5', 'agua 1.5'], 'Bebidas'),
-            { countInCart: cantidadEnCarritoPorNombre('Agua 1,5L') }
+          {AGUAS_DESGLOSADAS.map((a) =>
+            renderProductButton(
+              a.nombre,
+              a.precio,
+              () => agregarItemFijo(a.nombre, a.precio, a.destino, a.keywords, a.categoria),
+              { countInCart: cantidadEnCarritoPorNombre(a.nombre) }
+            )
           )}
         </div>
       );
@@ -1231,21 +1152,13 @@ export default function TableWaiterPdaMode({
 
     // BEBIDAS -> CERVEZA
     if (currentNode === 'bebidas_cerveza') {
-      const cervezas: Array<{ nombre: string; precio: number; keywords: string[] }> = [
-        { nombre: 'Cerveza sin alcohol (lata)', precio: 2.0, keywords: ['cerveza sin alcohol', 'sin alcohol'] },
-        { nombre: 'Caña', precio: 1.6, keywords: ['caña de cerveza', 'caña'] },
-        { nombre: 'Copa', precio: 2.2, keywords: ['copa de cerveza', 'copa cerveza'] },
-        { nombre: 'Maceta', precio: 3.0, keywords: ['maceta'] },
-        { nombre: 'Botellín 1925', precio: 3.2, keywords: ['1925'] },
-        { nombre: 'Botellín Especial Alhambra', precio: 2.8, keywords: ['especial alhambra', 'alhambra'] }
-      ];
       return (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {cervezas.map((c) =>
+          {CERVEZAS_DESGLOSADAS.map((c) =>
             renderProductButton(
               c.nombre,
               c.precio,
-              () => agregarItemFijo(c.nombre, c.precio, 'barra', c.keywords, 'Bebidas'),
+              () => agregarItemFijo(c.nombre, c.precio, c.destino, c.keywords, c.categoria),
               { countInCart: cantidadEnCarritoPorNombre(c.nombre) }
             )
           )}

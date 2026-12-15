@@ -81,6 +81,10 @@ import {
 } from 'lucide-react';
 import TableWaiterPdaMode, { type PdaProducto } from './TableWaiterPdaMode';
 import {
+  obtenerCatalogoCompletoUnificado,
+  obtenerProductosUnificadosPorCategoria
+} from './catalogoTpvUnificado';
+import {
   type ReservaMesa,
   type MenuReservadoItem,
   type ZonaLocal,
@@ -2362,9 +2366,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       setSeleccionesCombo({});
     } else {
       setCarritoActual((prev) => {
-        const existe = prev.find((p) => p.id === prod.id && !p.notaExtra && !p.saborMonster);
+        const existe = prev.find((p) => p.id === prod.id && p.nombre === prod.nombre && !p.notaExtra && !p.saborMonster);
         if (existe) {
-          return prev.map((p) => (p.id === prod.id && !p.notaExtra && !p.saborMonster ? { ...p, cantidad: p.cantidad + 1 } : p));
+          return prev.map((p) => (p.id === prod.id && p.nombre === prod.nombre && !p.notaExtra && !p.saborMonster ? { ...p, cantidad: p.cantidad + 1 } : p));
         }
         return [...prev, { ...prod, cantidad: 1, idCarritoUnico: Date.now() + Math.random() }];
       });
@@ -6375,19 +6379,14 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                   </button>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {productosCarta
-                  .filter((p) => {
-                    if (busquedaNombre.trim()) {
-                      return p.nombre.toLowerCase().includes(busquedaNombre.trim().toLowerCase());
-                    }
-                    const catProd = (p.categoria || '').trim().toLowerCase();
-                    const catActiva = categoriaActiva.trim().toLowerCase();
-                    if (!catProd) return true;
-                    return catProd === catActiva || catProd.includes(catActiva) || catActiva.includes(catProd);
-                  })
-                  .map((prod) => (
+                {(busquedaNombre.trim()
+                  ? obtenerCatalogoCompletoUnificado(productosCarta, categoriasDisponibles).filter((p) =>
+                      p.nombre.toLowerCase().includes(busquedaNombre.trim().toLowerCase())
+                    )
+                  : obtenerProductosUnificadosPorCategoria(productosCarta, categoriaActiva)
+                ).map((prod) => (
                     <div
-                      key={prod.id}
+                      key={`${prod.id}-${prod.nombre}`}
                       className={`p-3 rounded-2xl bg-[#0d0f17] border flex items-center justify-between gap-3 shadow-md transition-colors hover:bg-white/[0.02] ${
                         prod.es_combo ? 'border-amber-500/40 bg-amber-950/10' : 'border-white/10'
                       }`}
