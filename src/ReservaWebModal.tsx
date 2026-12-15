@@ -28,6 +28,7 @@ import {
   etiquetaZona,
   extraerNumeroMesa,
   normalizarListaPlatos,
+  generarUuidV4,
   normalizarZona,
   obtenerDiaSemanaDesdeFecha,
   obtenerFechaHoyISO,
@@ -518,7 +519,7 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
     try {
       const grupoId =
         tipoServicio === 'local' && comensales > 4
-          ? `web_grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+          ? generarUuidV4()
           : null;
 
       const zonaElegida =

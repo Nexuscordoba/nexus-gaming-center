@@ -27,7 +27,8 @@ import {
   extraerNumeroMesa,
   normalizarZona,
   obtenerFechaHoyISO,
-  obtenerHoraActualHHMM
+  obtenerHoraActualHHMM,
+  generarUuidV4
 } from './reservasMenuTypes';
 
 interface MesasReservasPanelProps {
@@ -352,15 +353,18 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
           );
           if (segundaLibre) mesaAdicionalId = String(segundaLibre.id);
         }
-        grupoId = `grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        grupoId = generarUuidV4();
       }
+
+      const mesaIdFinal = mesaAsignadaId && String(mesaAsignadaId).trim() ? mesaAsignadaId : null;
+      const mesaAdicFinal = mesaAdicionalId && String(mesaAdicionalId).trim() ? mesaAdicionalId : null;
 
       const payload = {
         fecha: camareroFecha,
         hora: camareroHora,
-        zona: camareroZona,
-        mesa_id: mesaAsignadaId,
-        mesa_adicional_id: mesaAdicionalId,
+        zona: normalizarZona(camareroZona),
+        mesa_id: mesaIdFinal,
+        mesa_adicional_id: mesaAdicFinal,
         comensales: camareroComensales,
         nombre_cliente: camareroNombre.trim(),
         telefono: camareroTelefono.trim(),
