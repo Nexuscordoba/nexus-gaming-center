@@ -1,5 +1,5 @@
 // src/CobroModal.tsx
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Banknote,
   CreditCard,
@@ -56,6 +56,13 @@ export default function CobroModal({
   const [direccion, setDireccion] = useState('');
   const [codigoPostal, setCodigoPostal] = useState('');
   const [clientesGuardados, setClientesGuardados] = useState<DatosFiscalesCliente[]>([]);
+  const envioBloqueadoRef = useRef(false);
+
+  useEffect(() => {
+    if (!procesando) {
+      envioBloqueadoRef.current = false;
+    }
+  }, [procesando]);
 
   // Sincronizar si cambia modoFacturaInicial
   useEffect(() => {
@@ -116,12 +123,14 @@ export default function CobroModal({
   };
 
   const manejarCobro = () => {
-    if (procesando) return;
+    if (procesando || envioBloqueadoRef.current) return;
     if (efectivoInsuficiente) return;
+    envioBloqueadoRef.current = true;
 
     let datosFiscales: DatosFiscalesCliente | undefined = undefined;
     if (emitirFactura) {
       if (!nifCif.trim() || !razonSocial.trim()) {
+        envioBloqueadoRef.current = false;
         alert('Por favor, indica obligatoriamente el NIF / CIF y el Nombre / Razón Social para emitir la factura.');
         return;
       }

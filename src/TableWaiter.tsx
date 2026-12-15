@@ -589,6 +589,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [modificandoPreTicket, setModificandoPreTicket] = useState<string | null>(null);
   const [refrescandoMesas, setRefrescandoMesas] = useState(false);
   const [cobrandoMesa, setCobrandoMesa] = useState<string | null>(null);
+  const cobroEnCursoRef = useRef(false);
   const [cargandoCierreCaja, setCargandoCierreCaja] = useState(false);
   const [procesandoCajaManual, setProcesandoCajaManual] = useState(false);
   const [procesandoCuentaAparcada, setProcesandoCuentaAparcada] = useState(false);
@@ -3133,7 +3134,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     comandasInsertsOffline?: any[],
     datosFiscales?: DatosFiscalesCliente
   ) => {
-    if (cobrandoMesa) return;
+    if (cobrandoMesa || cobroEnCursoRef.current) return;
 
     if (cajaAtrasada) {
       mostrarAlerta('¡ATENCIÓN! Cierra primero la caja del día anterior antes de cobrar.', 'aviso');
@@ -3149,6 +3150,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     const itemsACobrar = itemsOverride && itemsOverride.length > 0 ? itemsOverride : mesaObj?.items;
     if (!itemsACobrar || itemsACobrar.length === 0 || !camareroActivo) return;
 
+    cobroEnCursoRef.current = true;
     setCobrandoMesa(mesaNombre);
 
     const desglose = calcularDesgloseMesa(mesaNombre, itemsACobrar);
@@ -3160,9 +3162,55 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       ? `${datosFiscales.direccion}${datosFiscales.codigoPostal ? ` (CP ${datosFiscales.codigoPostal})` : ''}`.trim()
       : null;
 
+    let docEmitidoYaCreado = false;
+
     try {
       if (!navigator.onLine) {
         throw new Error('Sin conexión a internet (offline)');
+      }
+
+      // Protección anti-duplicados 1: si es un cobro de mesa ya abierta (sin carrito nuevo), verificar que sigue pendiente en BD
+      const esSoloMesaAbierta = !comandasInsertsOffline || comandasInsertsOffline.length === 0;
+      if (esSoloMesaAbierta) {
+        const { data: pendientesMesa, error: errCheckMesa } = await supabase
+          .from('comandas_cocina')
+          .select('id')
+          .ilike('mesa', mesaNombre)
+          .eq('pagado', false)
+          .limit(1);
+        if (!errCheckMesa && (!pendientesMesa || pendientesMesa.length === 0)) {
+          mostrarAlerta(`La mesa ${mesaNombre} ya había sido cobrada.`, 'aviso');
+          setCarritoActual([]);
+          if (getNombreMesa(mesaSeleccionada) === mesaNombre) setCuentaMesaActual([]);
+          setMesasAbiertas((prev) => prev.filter((m) => !mesaCoincide(m.mesa, mesaNombre)));
+          await cargarMesasAbiertas();
+          return;
+        }
+      }
+
+      // Protección anti-duplicados 2: evitar emitir dos tickets idénticos en la misma mesa en < 25s
+      const hace25s = new Date(Date.now() - 25000).toISOString();
+      const { data: recientes } = await supabase
+        .from('facturas_tickets')
+        .select('id, numero_completo, total_final, lineas')
+        .ilike('mesa', mesaNombre)
+        .gte('fecha_expedicion', hace25s)
+        .order('fecha_expedicion', { ascending: false })
+        .limit(3);
+
+      const duplicadoReciente = (recientes || []).find(
+        (r: any) =>
+          Math.abs(Number(r.total_final || 0) - desglose.totalFinal) < 0.01 &&
+          Array.isArray(r.lineas) &&
+          r.lineas.length === desglose.lineasCalculadas.length
+      );
+      if (duplicadoReciente) {
+        mostrarAlerta(
+          `Cobro duplicado evitado: ${mesaNombre} ya tiene el ticket ${duplicadoReciente.numero_completo} emitido hace unos segundos.`,
+          'aviso'
+        );
+        await cargarMesasAbiertas();
+        return;
       }
 
       const { data: docEmitido, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
@@ -3186,6 +3234,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       });
 
       if (rpcError) throw rpcError;
+      if (docEmitido) {
+        docEmitidoYaCreado = true;
+      }
 
       await supabase
         .from('comandas_cocina')
@@ -3247,6 +3298,18 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
 
       await Promise.all([cargarMesasAbiertas(), cargarCaja(), cargarProductosCarta()]);
     } catch (err: any) {
+      if (docEmitidoYaCreado) {
+        // El ticket legal ya se emitió en Supabase; no encolar en offline para no duplicar la venta
+        console.warn('Ticket emitido pero falló un paso posterior de refresco:', err);
+        setCarritoActual([]);
+        if (getNombreMesa(mesaSeleccionada) === mesaNombre) {
+          setCuentaMesaActual([]);
+        }
+        setMesasAbiertas((prev) => prev.filter((m) => !mesaCoincide(m.mesa, mesaNombre)));
+        mostrarAlerta('Ticket emitido correctamente, pero falló la actualización visual por red. Revisa mesas abiertas.', 'aviso');
+        return;
+      }
+
       const pedidoOffline = {
         id_cola: `offline_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         tipo_operacion: 'cobro',
@@ -3299,6 +3362,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         mostrarAlerta(`❌ Error Supabase: ${detalle}. Guardado en cola offline para sincronizar.`, 'error');
       }
     } finally {
+      cobroEnCursoRef.current = false;
       setCobrandoMesa(null);
     }
   };
@@ -3307,7 +3371,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     metodo: 'efectivo' | 'tarjeta' | 'bizum',
     datosFiscales?: DatosFiscalesCliente
   ) => {
-    if (!camareroActivo || enviando || cobrandoMesa !== null) return;
+    if (!camareroActivo || enviando || cobrandoMesa !== null || cobroEnCursoRef.current) return;
     if (cuentaMesaActual.length === 0 && carritoActual.length === 0) return;
 
     if (cajaAtrasada) {
@@ -3458,7 +3522,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     metodo: 'efectivo' | 'tarjeta' | 'bizum',
     datosFiscales?: DatosFiscalesCliente
   ) => {
-    if (!modalCobroMesa) return;
+    if (!modalCobroMesa || cobrandoMesa !== null || cobroEnCursoRef.current) return;
     const { mesaNombre, esExpressConCarrito } = modalCobroMesa;
 
     if (esExpressConCarrito || (mesaCoincide(mesaSeleccionada, mesaNombre) && carritoActual.length > 0)) {
