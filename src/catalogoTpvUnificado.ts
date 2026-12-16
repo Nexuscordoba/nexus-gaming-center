@@ -65,6 +65,7 @@ export const RESTO_DESAYUNO_DESGLOSADOS: DefinicionItemFijo[] = [
   { nombre: 'Té Verde', precio: 1.5, destino: 'barra', keywords: ['te verde', 'infusiones'], categoria: 'Desayunos y Cafés' },
   { nombre: 'Té Negro', precio: 1.5, destino: 'barra', keywords: ['te negro', 'infusiones'], categoria: 'Desayunos y Cafés' },
   { nombre: 'Té Rojo', precio: 1.5, destino: 'barra', keywords: ['te rojo', 'infusiones'], categoria: 'Desayunos y Cafés' },
+  { nombre: 'Cola Cao', precio: 2.0, destino: 'barra', keywords: ['cola cao', 'chocolate caliente'], categoria: 'Desayunos y Cafés' },
   { nombre: 'Zumo de naranja', precio: 2.5, destino: 'barra', keywords: ['zumo de naranja'], categoria: 'Desayunos y Cafés' }
 ];
 
