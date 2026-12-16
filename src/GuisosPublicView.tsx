@@ -35,7 +35,6 @@ import {
   dispararEmailGuiso,
   cargarConfiguracionGuisosDB,
   limpiarReservasExpiradasEnDB,
-  calcularExpiraPagoAt,
   formatearHoraLimiteHumana,
   generarEnlaceGestionCliente,
   type ConfiguracionPagoGuisos,
@@ -335,7 +334,10 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
     const fechaPlato = guisoActivoModal.fecha;
     // Reservas confirmadas de mesa en esa misma fecha y hora
     const reservasEnTurno = reservasMesas.filter(
-      (r) => r.fecha === fechaPlato && r.hora_servicio === horaServicio && r.estado === 'confirmada'
+      (r) =>
+        r.fecha === fechaPlato &&
+        (r.hora_servicio || (r as any).hora) === horaServicio &&
+        r.estado === 'confirmada'
     );
     const mesasOcupadasIds = new Set(reservasEnTurno.map((r) => r.mesa_id).filter(Boolean));
 
@@ -446,7 +448,6 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         });
         return;
       }
-      const cfg = configPago || (await cargarConfiguracionGuisosDB());
       const racionesPrevias = racionesPorGuiso.get(guisoActivoModal.id) || 0;
       const yaEstabaConfirmado = guisoActivoModal.estado === 'confirmado';
       const racionesNuevas = Math.max(1, Number(racionesReserva || 1));
@@ -455,21 +456,8 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         guisoActivoModal.estado === 'buscando_minimo' &&
         nuevoTotalRaciones >= Number(guisoActivoModal.min_raciones || 1);
 
-      // Calcular fecha/hora exacta en la que expira el pago si el plato está o pasa a confirmado
-      let expiraISO: string | null = null;
-      if (yaEstabaConfirmado) {
-        expiraISO = calcularExpiraPagoAt(
-          guisoActivoModal,
-          cfg.horas_limite_directo || 1,
-          new Date()
-        );
-      } else if (alcanzaMinimoAhora) {
-        expiraISO = calcularExpiraPagoAt(
-          guisoActivoModal,
-          cfg.horas_limite_preventa || 4,
-          new Date()
-        );
-      }
+      // Con pago directo en el local no se aplica caducidad automática por falta de prepago
+      const expiraISO: string | null = null;
 
       // Si es comer en el local, buscar y asignar mesa libre en la zona elegida
       let mesaAsignadaId: string | null = null;
@@ -477,7 +465,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         const reservasEnTurno = reservasMesas.filter(
           (r) =>
             r.fecha === guisoActivoModal.fecha &&
-            r.hora_servicio === horaServicio &&
+            (r.hora_servicio || (r as any).hora) === horaServicio &&
             r.estado === 'confirmada'
         );
         const ocupadasIds = new Set(reservasEnTurno.map((r) => r.mesa_id).filter(Boolean));
@@ -546,23 +534,25 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
       const idReservaGuisoFinal =
         (reservaInsertada as any)?.id || crypto.randomUUID();
 
-      // Si es comer en el local, registrar también en reservas_mesas
+      // Si es comer en el local, registrar también en reservas_mesas (usando las columnas reales de la tabla)
       if (modalidadReserva === 'barra') {
         try {
-          await supabase.from('reservas_mesas').insert([
+          const { error: errMesa } = await supabase.from('reservas_mesas').insert([
             {
               mesa_id: mesaAsignadaId,
               reserva_guiso_id: idReservaGuisoFinal,
               fecha: guisoActivoModal.fecha,
-              hora_servicio: horaServicio,
-              zona_preferida: zonaPreferida,
+              hora: horaServicio,
+              zona: zonaPreferida,
               comensales: comensalesMesa,
               nombre_cliente: nombreCliente.trim(),
               telefono: telefonoCliente.trim(),
+              origen: 'guisos_web',
               estado: 'confirmada',
-              observaciones: `Reserva con ${racionesNuevas} raciones de "${guisoActivoModal.nombre_plato}"`
+              notas: `Reserva con ${racionesNuevas} raciones de "${guisoActivoModal.nombre_plato}"`
             }
           ]);
+          if (errMesa) console.warn('Aviso guardando en reservas_mesas:', errMesa);
         } catch (errMesa) {
           console.warn('Aviso guardando en reservas_mesas:', errMesa);
         }
@@ -696,7 +686,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
           .from('reservas_mesas')
           .update({
             comensales: comensalesNuevos,
-            observaciones: `Reserva con ${racionesTotales} raciones de "${guiso.nombre_plato}"`
+            notas: `Reserva con ${racionesTotales} raciones de "${guiso.nombre_plato}"`
           })
           .eq('reserva_guiso_id', reservaExistente.id);
       } catch (errMesa) {
@@ -712,12 +702,9 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         nuevoTotalRaciones >= Number(guiso.min_raciones || 1);
 
       let guisoActualizado = { ...guiso };
-      let expiraISO = reservaExistente.expira_pago_at;
+      const expiraISO: string | null = null;
 
       if (alcanzaMinimoAhora) {
-        const cfg = configPago || (await cargarConfiguracionGuisosDB());
-        expiraISO = calcularExpiraPagoAt(guiso, cfg.horas_limite_preventa || 4, new Date());
-
         const { error: errConf } = await supabase
           .from('guisos_programados')
           .update({ estado: 'confirmado' })
@@ -861,17 +848,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
     setMensajeGestionOk(null);
 
     try {
-      const cfg = configPago || (await cargarConfiguracionGuisosDB());
-      const nuevoPlatoConfirmado = nuevoGuiso.estado === 'confirmado';
-      let nuevoExpiraISO: string | null = null;
-
-      if (nuevoPlatoConfirmado) {
-        nuevoExpiraISO = calcularExpiraPagoAt(
-          nuevoGuiso,
-          cfg.horas_limite_directo || 1,
-          new Date()
-        );
-      }
+      const nuevoExpiraISO: string | null = null;
 
       // 1. Actualizar reserva_guiso
       const { error: errUpdateRes } = await supabase
@@ -885,13 +862,13 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
 
       if (errUpdateRes) throw errUpdateRes;
 
-      // 2. Si tenía mesa asignada en local, actualizar fecha y observaciones en reservas_mesas
+      // 2. Si tenía mesa asignada en local, actualizar fecha y notas en reservas_mesas
       try {
         await supabase
           .from('reservas_mesas')
           .update({
             fecha: nuevoGuiso.fecha,
-            observaciones: `Reserva cambiada al plato: ${nuevoGuiso.nombre_plato}`
+            notas: `Reserva cambiada al plato: ${nuevoGuiso.nombre_plato}`
           })
           .eq('reserva_guiso_id', reservaSeleccionada.id);
       } catch {}

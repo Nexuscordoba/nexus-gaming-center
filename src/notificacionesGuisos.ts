@@ -117,11 +117,14 @@ export const cargarConfiguracionGuisosDB = async (): Promise<ConfiguracionPagoGu
       .maybeSingle();
 
     if (!error && data) {
+      const waRaw = data.telefono_whatsapp || data.whatsapp_bar;
       const config: ConfiguracionPagoGuisos = {
         horas_limite_preventa: Number(data.horas_limite_preventa ?? 4),
         horas_limite_directo: Number(data.horas_limite_directo ?? 1),
-        telefonoWhatsAppBar: data.telefono_whatsapp || CONFIGURACION_PAGO_DEFAULT.telefonoWhatsAppBar,
-        numeroBizum: data.numero_bizum || CONFIGURACION_PAGO_DEFAULT.numeroBizum,
+        telefonoWhatsAppBar: waRaw
+          ? normalizarTelefonoWhatsApp(waRaw)
+          : CONFIGURACION_PAGO_DEFAULT.telefonoWhatsAppBar,
+        numeroBizum: data.numero_bizum || data.bizum_info || CONFIGURACION_PAGO_DEFAULT.numeroBizum,
         enlacePago: data.enlace_pago || CONFIGURACION_PAGO_DEFAULT.enlacePago,
         instruccionesPago: data.instrucciones_pago || CONFIGURACION_PAGO_DEFAULT.instruccionesPago
       };
@@ -169,10 +172,8 @@ export const guardarConfiguracionGuisosDB = async (
         id: 1,
         horas_limite_preventa: fusionada.horas_limite_preventa,
         horas_limite_directo: fusionada.horas_limite_directo,
-        telefono_whatsapp: fusionada.telefonoWhatsAppBar,
-        numero_bizum: fusionada.numeroBizum,
-        enlace_pago: fusionada.enlacePago,
-        instrucciones_pago: fusionada.instruccionesPago,
+        whatsapp_bar: fusionada.telefonoWhatsAppBar,
+        bizum_info: fusionada.instruccionesPago || 'Pago directo en el local',
         updated_at: new Date().toISOString()
       }
     ]);
