@@ -418,7 +418,7 @@ export const TOSTADA_TIPOS = [
   'Bacon con queso'
 ] as const;
 
-export const TOSTADA_EXTRAS = ['Mermelada', 'Miel', 'Mantequilla', 'Paté', 'Jamón'] as const;
+export const TOSTADA_EXTRAS = ['Mermelada', 'Miel', 'Mantequilla', 'Paté', 'Jamón', 'Atún'] as const;
 export const EXTRA_TOSTADA_PRECIO = 0.3;
 export const EXTRA_JAMON_ENTERA_PRECIO = 0.6;
 
