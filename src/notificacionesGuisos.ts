@@ -82,9 +82,9 @@ export const CONFIGURACION_PAGO_DEFAULT: ConfiguracionPagoGuisos = {
   horas_limite_preventa: 4,
   horas_limite_directo: 1,
   telefonoWhatsAppBar: '34624262059',
-  numeroBizum: '624 262 059',
+  numeroBizum: '624 26 20 59',
   enlacePago: 'https://www.nexusgamingcenter.es/#guisos',
-  instruccionesPago: 'Indica en el concepto de Bizum: GUISO y tu Nombre'
+  instruccionesPago: 'El pago se realiza directamente en el local al comer o recoger tu pedido.'
 };
 
 export const obtenerConfiguracionPagoGuisos = (): ConfiguracionPagoGuisos => {
@@ -453,15 +453,13 @@ export const generarEnlaceWhatsAppAdminAClienteConfirmacion = (
   guiso: GuisoProgramado,
   linkPagoPersonalizado?: string
 ): string => {
-  const cfg = obtenerConfiguracionPagoGuisos();
   const telefonoDestino = normalizarTelefonoWhatsApp(reserva.telefono);
   const fechaTexto = formatearFechaHumana(guiso.fecha);
   const modalidadTexto =
     reserva.modalidad === 'takeaway' ? 'Para llevar / Takeaway 🛍️' : 'Para tomar en Barra / Sala 🪑';
   const totalImporte = calcularImporteReserva(guiso, reserva.raciones, reserva.modalidad).toFixed(2);
-  const enlacePago = (linkPagoPersonalizado || cfg.enlacePago).trim();
-  const horaLimiteTxt = formatearHoraLimiteHumana(reserva.expira_pago_at);
   const linkGestion = generarEnlaceGestionCliente(reserva.id);
+  void linkPagoPersonalizado;
 
   const mensaje = [
     `¡Hola ${reserva.nombre_cliente}! 👋 Te escribimos desde *Café Bar Nexus* (Chinales 45).`,
@@ -472,18 +470,15 @@ export const generarEnlaceWhatsAppAdminAClienteConfirmacion = (
     `• Plato: ${guiso.nombre_plato}`,
     `• Cantidad: ${reserva.raciones} ${reserva.raciones === 1 ? 'ración' : 'raciones'}`,
     `• Modalidad: ${modalidadTexto}`,
-    `• Total a abonar: *${totalImporte} €*`,
+    `• Importe a abonar en el local: *${totalImporte} €*`,
     ``,
-    `💳 *Instrucciones de Pago / Bizum:*`,
-    `• Bizum al: *${cfg.numeroBizum}*`,
-    `• Concepto: GUISO ${String(reserva.nombre_cliente).toUpperCase().slice(0, 15)}`,
-    horaLimiteTxt ? `• ⏳ *Plazo límite:* Tienes hasta *${horaLimiteTxt}* para abonar. Pasada esa hora, la plaza y mesa se liberan automáticamente.` : '',
-    cfg.instruccionesPago ? `• ${cfg.instruccionesPago}` : '',
-    enlacePago ? `• O abona online: ${enlacePago}` : '',
+    `✅ *Confirmación y pago:*`,
+    `• Por favor, confírmanos por este WhatsApp que cuentas con tu ración/recogida.`,
+    `• *El pago se realiza directamente en el local* al comer en sala o al recoger tu pedido (sin pago anticipado).`,
     ``,
     `🔗 Gestionar o cambiar mi reserva: ${linkGestion}`,
     ``,
-    `Por favor, responde con el justificante para dejar tu ración 100% asegurada. ¡Muchas gracias y buen provecho! 🥄`
+    `¡Muchas gracias y buen provecho! 🥄`
   ].filter(Boolean).join('\n');
 
   return `https://wa.me/${telefonoDestino}?text=${encodeURIComponent(mensaje)}`;
@@ -504,21 +499,19 @@ export const generarEnlaceWhatsAppClienteABar = (
   const modalidadTexto =
     reserva.modalidad === 'takeaway' ? 'Para llevar / Delivery 🛍️' : 'Para tomar en el bar 🪑';
   const totalImporte = calcularImporteReserva(guiso, reserva.raciones, reserva.modalidad).toFixed(2);
-  const horaLimiteTxt = formatearHoraLimiteHumana(reserva.expira_pago_at);
 
   const mensaje = platoConfirmado
     ? [
         `¡Hola equipo de Nexus! 👋`,
-        `Acabo de reservar mi ración en el plato *CONFIRMADO*:`,
+        `Confirmo mi reserva en el plato *APROBADO*:`,
         ``,
         `🍲 *${guiso.nombre_plato}* (${fechaTexto})`,
         `👤 Nombre: ${reserva.nombre_cliente}`,
         `📞 Teléfono: ${reserva.telefono}`,
         `🥄 Raciones: ${reserva.raciones} (${modalidadTexto})`,
-        `💶 Importe total: *${totalImporte} €*`,
-        horaLimiteTxt ? `⏳ Plazo límite informado: ${horaLimiteTxt}` : '',
+        `💶 Importe a abonar en el local: *${totalImporte} €*`,
         ``,
-        `Quiero formalizar ahora el abono directo de mi reserva mediante Bizum o justificante. ¡Gracias!`
+        `Confirmo definitivamente mi ración. El pago lo realizaré directamente en el local. ¡Gracias!`
       ].filter(Boolean).join('\n')
     : [
         `¡Hola equipo de Nexus! 👋`,
@@ -528,9 +521,9 @@ export const generarEnlaceWhatsAppClienteABar = (
         `👤 Nombre: ${reserva.nombre_cliente}`,
         `📞 Teléfono: ${reserva.telefono}`,
         `🥄 Raciones: ${reserva.raciones} (${modalidadTexto})`,
-        `💶 Importe previsto al confirmar: *${totalImporte} €*`,
+        `💶 Importe previsto (pago en el local al confirmar): *${totalImporte} €*`,
         ``,
-        `Quedo atento/a para cuando se alcance el mínimo de raciones. ¡Gracias!`
+        `Quedo atento/a al segundo correo para confirmar por WhatsApp cuando se alcance el mínimo. ¡Gracias!`
       ].join('\n');
 
   return `https://wa.me/${telefonoBar}?text=${encodeURIComponent(mensaje)}`;

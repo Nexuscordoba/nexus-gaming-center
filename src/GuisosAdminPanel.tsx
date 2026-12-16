@@ -262,6 +262,32 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
 
   const [enlacePagoConfig, setEnlacePagoConfig] = useState<string>(() => configPago.enlacePago);
 
+  // Registro local rápido de reservas confirmadas por WhatsApp
+  const [waConfirmadosMap, setWaConfirmadosMap] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('nexus_guisos_wa_confirmados_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const alternarConfirmadoWhatsApp = (reserva: ReservaGuiso) => {
+    setWaConfirmadosMap((prev) => {
+      const next = { ...prev, [reserva.id]: !prev[reserva.id] };
+      try {
+        localStorage.setItem('nexus_guisos_wa_confirmados_v1', JSON.stringify(next));
+      } catch {}
+      notificar(
+        next[reserva.id]
+          ? `Confirmación por WhatsApp registrada para ${reserva.nombre_cliente}.`
+          : `Confirmación por WhatsApp desmarcada para ${reserva.nombre_cliente}.`,
+        'info'
+      );
+      return next;
+    });
+  };
+
   const diasSemanaFormulario = useMemo(() => obtenerDiasSemana(semanaSelectorOffset), [semanaSelectorOffset]);
   const diasSemanaListado = useMemo(() => obtenerDiasSemana(semanaListadoOffset), [semanaListadoOffset]);
   const fechasSemanaListadoSet = useMemo(
@@ -1224,7 +1250,9 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
         .eq('id', reserva.id);
       if (error) throw error;
       notificar(
-        `Reserva de ${reserva.nombre_cliente} marcada como ${nuevoEstado.toUpperCase()}.`,
+        nuevoEstado === 'pagado'
+          ? `Reserva de ${reserva.nombre_cliente} marcada como PAGADO EN LOCAL.`
+          : `Reserva de ${reserva.nombre_cliente} marcada como PENDIENTE.`,
         nuevoEstado === 'pagado' ? 'ok' : 'info'
       );
       await cargarGuisosYReservas();
@@ -2778,7 +2806,21 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                                       🔄 +2h
                                     </button>
 
-                                    {/* BOTÓN CONMUTAR PAGO */}
+                                    {/* BOTÓN MARCAR CONFIRMADO POR WHATSAPP */}
+                                    <button
+                                      type="button"
+                                      onClick={() => alternarConfirmadoWhatsApp(res)}
+                                      className={`px-1.5 py-0.5 rounded font-black text-[9px] uppercase cursor-pointer whitespace-nowrap ${
+                                        waConfirmadosMap[res.id]
+                                          ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                                          : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700 hover:text-white'
+                                      }`}
+                                      title="Marcar o desmarcar si el cliente ya confirmó por WhatsApp"
+                                    >
+                                      {waConfirmadosMap[res.id] ? '✓ WA Confirmado' : 'Marcar WA'}
+                                    </button>
+
+                                    {/* BOTÓN CONMUTAR PAGO EN LOCAL */}
                                     <button
                                       type="button"
                                       onClick={() => alternarEstadoPagoReserva(res)}
@@ -2787,9 +2829,9 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                                           : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 hover:text-white'
                                       }`}
-                                      title="Alternar entre Pagado y Pendiente"
+                                      title="Alternar entre Pagado en local y Pendiente"
                                     >
-                                      {res.estado_pago === 'pagado' ? 'Pendiente' : '✓ Pagado'}
+                                      {res.estado_pago === 'pagado' ? '✓ Pagado en local' : '💶 Pagado en local'}
                                     </button>
 
                                     <a
@@ -2797,10 +2839,10 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                                       target="_blank"
                                       rel="noreferrer"
                                       className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] whitespace-nowrap shadow-sm flex items-center gap-1 cursor-pointer"
-                                      title="Abrir WhatsApp para enviar instrucciones de pago y Bizum"
+                                      title="Abrir WhatsApp para confirmar la reserva con el cliente (pago en el local)"
                                     >
                                       <span>📲</span>
-                                      <span>WhatsApp Pago</span>
+                                      <span>WhatsApp Confirmar</span>
                                     </a>
 
                                     <button

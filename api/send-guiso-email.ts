@@ -104,7 +104,7 @@ export default async function handler(req: any, res: any) {
       `Tu plaza ha quedado guardada en nuestra preventa.`,
       ``,
       `IMPORTANTE - FASE DE PREVENTA: NO DEBES PAGAR NADA TODAVÍA.`,
-      `Este plato necesita alcanzar un mínimo de raciones para encender los fogones. En cuanto alcancemos el objetivo te enviaremos la confirmación definitiva con los datos de abono.`,
+      `Este plato necesita alcanzar un mínimo de raciones para encender los fogones. En cuanto alcancemos el objetivo te enviaremos un segundo correo con el enlace a nuestro WhatsApp (624 26 20 59) para confirmar tu ración. El pago se realiza directamente en el local.`,
       ``,
       `Detalles de tu reserva:`,
       `- Plato: ${plato}`,
@@ -140,7 +140,7 @@ export default async function handler(req: any, res: any) {
               Fase de Preventa: No debes pagar nada todavía
             </p>
             <p style="color: #e0e7ff; font-size: 13px; line-height: 1.5; margin: 0;">
-              Este guiso necesita alcanzar un mínimo de raciones para encender los fogones. En cuanto alcancemos el objetivo te enviaremos un correo y WhatsApp con la confirmación y los datos de abono.
+              Este guiso necesita alcanzar un mínimo de raciones para encender los fogones. En cuanto alcancemos el objetivo te enviaremos un segundo correo con el enlace a nuestro WhatsApp (<strong>624 26 20 59</strong>) para confirmar tu ración. El pago se realizará directamente en el local.
             </p>
           </div>
 
@@ -175,40 +175,33 @@ export default async function handler(req: any, res: any) {
     `;
   }
 
-  // 2. PLATO CONFIRMADO (SOLICITUD DE PAGO / ABONO)
+  // 2. PLATO CONFIRMADO (CONFIRMACIÓN POR WHATSAPP Y PAGO EN EL LOCAL)
   else if (tipo === 'plato_confirmado_pago') {
-    asunto = `Confirmacion de plato y datos de abono: ${plato} - Nexus`;
+    asunto = `¡Plato confirmado! Confirma tu reserva por WhatsApp: ${plato} - Nexus`;
 
-    const waMensajeJustificante = encodeURIComponent(
-      `Hola equipo de Nexus. Envío el justificante de pago para mi reserva del guiso "${plato}" (${fechaTexto}) a nombre de ${nombre} (${raciones} raciones · ${importeFormateado} €).`
+    const waMensajeConfirmacion = encodeURIComponent(
+      `¡Hola equipo de Nexus! Confirmo mi reserva del guiso "${plato}" (${fechaTexto}) a nombre de ${nombre} (${raciones} ${raciones === 1 ? 'ración' : 'raciones'} · ${modalidadTexto} · ${importeFormateado} €). El pago lo realizaré en el local. ¡Gracias!`
     );
-    const linkWhatsAppJustificante = `https://wa.me/${waNumeroLimpio}?text=${waMensajeJustificante}`;
+    const linkWhatsAppConfirmacion = `https://wa.me/${waNumeroLimpio}?text=${waMensajeConfirmacion}`;
 
     textContent = [
       `Hola ${nombre},`,
       ``,
       `Buenas noticias: el guiso "${plato}" para el ${fechaTexto} ya ha alcanzado el mínimo requerido y está oficialmente confirmado en nuestros fogones.`,
       ``,
-      horaLimiteHumana
-        ? `IMPORTANTE - PLAZO LÍMITE: Tienes hasta las ${horaLimiteHumana} para abonar tu reserva (Bizum o Tarjeta). Si no se abona antes de esa hora, la reserva y tu mesa se liberarán automáticamente.\n`
-        : '',
+      `CÓMO CONFIRMAR TU RACIÓN:`,
+      `1. Pincha en el siguiente enlace para abrir nuestro WhatsApp (624 26 20 59) y confirmar definitivamente tu ración / recogida:`,
+      `${linkWhatsAppConfirmacion}`,
+      `2. El pago (${importeFormateado} €) se realizará directamente en el local al comer en sala o al recoger tu pedido (no tienes que pagar nada por adelantado).`,
+      ``,
       `Resumen de tu reserva:`,
       `- Plato: ${plato}`,
       `- Día: ${fechaTexto}`,
       horaServicio ? `- Hora: ${horaServicio}` : '',
       `- Raciones: ${raciones} (${modalidadTexto})`,
       zonaMesa ? `- Mesa / Destino: ${zonaMesa}` : '',
-      `- TOTAL A ABONAR: ${importeFormateado} €`,
-      ``,
-      `Instrucciones de Pago:`,
-      `- Bizum al teléfono: ${numeroBizum}`,
-      `- Concepto: GUISO ${String(nombre).toUpperCase().slice(0, 15)}`,
-      horaLimiteHumana ? `- Plazo para abonar: Hasta las ${horaLimiteHumana}` : (fechaCorteHumana ? `- Fecha límite: ${fechaCorteHumana}` : ''),
-      instruccionesPago ? `- ${instruccionesPago}` : '',
-      enlacePago ? `- O paga online con tarjeta: ${enlacePago}` : '',
-      ``,
-      `Por favor, envía tu justificante por WhatsApp al teléfono ${waNumeroLimpio} para dejar tu ración 100% asegurada.`,
-      enlaceGestion ? `\nPara cambiar de guiso o cancelar tu reserva: ${enlaceGestion}` : '',
+      `- Importe a abonar en el local: ${importeFormateado} €`,
+      enlaceGestion ? `\nPara gestionar, cambiar de guiso o cancelar tu reserva: ${enlaceGestion}` : '',
       ``,
       `Café Bar Nexus · Polígono Chinales 45, Córdoba`,
       `https://www.nexusgamingcenter.es/#guisos`
@@ -224,49 +217,30 @@ export default async function handler(req: any, res: any) {
         <div style="padding: 24px 0;">
           <p style="font-size: 16px; margin: 0 0 12px 0;">Buenas noticias, <strong>${nombre}</strong>,</p>
           <p style="font-size: 14px; color: #cbd5e1; line-height: 1.6; margin: 0 0 18px 0;">
-            El guiso <strong>${plato}</strong> para el <strong>${fechaTexto}</strong> ya ha alcanzado el mínimo requerido y está <strong>confirmado en cocina</strong>.
+            El guiso <strong>${plato}</strong> para el <strong>${fechaTexto}</strong> ya ha alcanzado el mínimo de raciones requerido y está <strong>aprobado y confirmado en cocina</strong>.
           </p>
 
-          <!-- AVISO DE PLAZO LÍMITE DE PAGO -->
-          ${horaLimiteHumana ? `
-            <div style="background-color: #3b1405; border: 1.5px solid #f59e0b; border-radius: 14px; padding: 16px; margin: 18px 0; text-align: center;">
-              <p style="color: #fde68a; font-size: 14px; font-weight: 900; margin: 0 0 6px 0;">
-                ⏳ PLAZO DE PAGO: HASTA LAS ${horaLimiteHumana.toUpperCase()}
-              </p>
-              <p style="color: #fed7aa; font-size: 12px; margin: 0; line-height: 1.5;">
-                Tienes hasta las <strong>${horaLimiteHumana}</strong> para abonar tu reserva. Pasada esa hora, la reserva y tu mesa se liberarán automáticamente.
-              </p>
-            </div>
-          ` : ''}
-
-          <!-- CAJA DESTACADA DE PAGO -->
+          <!-- CAJA DESTACADA DE CONFIRMACIÓN POR WHATSAPP Y PAGO EN EL LOCAL -->
           <div style="background: linear-gradient(145deg, #062817 0%, #081a12 100%); border: 1.5px solid #10b981; border-radius: 16px; padding: 22px; margin: 22px 0; box-shadow: 0 10px 25px rgba(16, 185, 129, 0.15);">
             <div style="text-align: center; margin-bottom: 16px;">
-              <span style="color: #6ee7b7; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">Total a abonar</span>
+              <span style="color: #6ee7b7; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">Importe a abonar en el local</span>
               <div style="color: #ffffff; font-size: 32px; font-weight: 900; margin-top: 2px;">${importeFormateado} €</div>
               <p style="color: #a7f3d0; font-size: 12px; margin: 4px 0 0 0;">(${raciones} ${raciones === 1 ? 'ración' : 'raciones'} · ${modalidadTexto})</p>
             </div>
 
             <div style="background-color: rgba(0, 0, 0, 0.4); border-radius: 12px; padding: 14px; margin-bottom: 16px; font-size: 13px; line-height: 1.6;">
-              <p style="margin: 0 0 8px 0; color: #f1f5f9;"><strong>Instrucciones de Pago:</strong></p>
+              <p style="margin: 0 0 8px 0; color: #f1f5f9;"><strong>Último paso para asegurar tu ración:</strong></p>
               <ul style="margin: 0; padding-left: 20px; color: #e2e8f0;">
-                <li><strong>Bizum al teléfono:</strong> <span style="color: #34d399; font-weight: 900; font-size: 15px;">${numeroBizum}</span></li>
-                <li><strong>Concepto:</strong> <span style="font-family: monospace; color: #a7f3d0;">GUISO ${String(nombre).toUpperCase().slice(0, 15)}</span></li>
-                ${fechaCorteHumana ? `<li><strong>Fecha límite de corte:</strong> <span style="color: #fcd34d;">${fechaCorteHumana}</span></li>` : ''}
+                <li><strong>Confirma por WhatsApp (624 26 20 59):</strong> pulsa el botón inferior para enviarnos el mensaje ya preparado y confirmar tu asistencia o recogida.</li>
+                <li><strong>Pago directo en el local:</strong> no pagas nada por adelantado; abonarás tu pedido directamente en el bar al comer en sala o al recogerlo.</li>
               </ul>
-              ${instruccionesPago ? `<p style="margin: 8px 0 0 0; font-size: 12px; color: #cbd5e1; border-top: 1px dashed #334155; padding-top: 6px;">${instruccionesPago}</p>` : ''}
             </div>
 
-            <!-- BOTÓN WHATSAPP JUSTIFICANTE -->
+            <!-- BOTÓN WHATSAPP CONFIRMACIÓN -->
             <div style="text-align: center; margin-top: 14px;">
-              <a href="${linkWhatsAppJustificante}" style="display: inline-block; background-color: #25D366; color: #042f1a; font-weight: 900; font-size: 13px; padding: 12px 24px; border-radius: 12px; text-decoration: none; box-shadow: 0 4px 15px rgba(37, 211, 102, 0.4);">
-                Enviar Justificante por WhatsApp
+              <a href="${linkWhatsAppConfirmacion}" style="display: inline-block; background-color: #25D366; color: #042f1a; font-weight: 900; font-size: 14px; padding: 14px 26px; border-radius: 12px; text-decoration: none; box-shadow: 0 4px 15px rgba(37, 211, 102, 0.4);">
+                📲 Confirmar mi reserva por WhatsApp
               </a>
-              ${enlacePago ? `
-                <div style="margin-top: 10px;">
-                  <a href="${enlacePago}" style="color: #6ee7b7; font-size: 12px; text-decoration: underline;">O pagar mediante tarjeta / web</a>
-                </div>
-              ` : ''}
             </div>
           </div>
 
@@ -279,10 +253,6 @@ export default async function handler(req: any, res: any) {
               ${zonaMesa ? `<tr><td style="color: #94a3b8;">Mesa / Destino:</td><td><strong>${zonaMesa}</strong></td></tr>` : ''}
             </table>
           </div>
-
-          <p style="font-size: 12px; color: #94a3b8; line-height: 1.5; margin: 16px 0 0 0;">
-            * Tu ración quedará 100% asegurada una vez recibido el abono o justificante antes de la hora de corte.
-          </p>
 
           ${enlaceGestion ? `
             <div style="text-align: center; margin-top: 18px; padding-top: 14px; border-top: 1px dashed #334155;">

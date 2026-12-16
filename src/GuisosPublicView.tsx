@@ -112,51 +112,6 @@ const construirDiasSemana = (
   });
 };
 
-function RelojCuentaAtras({ expiraISO }: { expiraISO?: string | null }) {
-  const [segundosRestantes, setSegundosRestantes] = useState<number | null>(() => {
-    if (!expiraISO) return null;
-    const diff = new Date(expiraISO).getTime() - Date.now();
-    return Math.max(0, Math.floor(diff / 1000));
-  });
-
-  useEffect(() => {
-    if (!expiraISO) return;
-    const tick = () => {
-      const diff = new Date(expiraISO).getTime() - Date.now();
-      setSegundosRestantes(Math.max(0, Math.floor(diff / 1000)));
-    };
-    tick();
-    const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
-  }, [expiraISO]);
-
-  if (segundosRestantes === null) return null;
-
-  if (segundosRestantes <= 0) {
-    return (
-      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 font-mono text-xs font-black border border-rose-500/40">
-        <span>⌛</span>
-        <span>PLAZO DE PAGO EXPIRADO</span>
-      </div>
-    );
-  }
-
-  const horas = Math.floor(segundosRestantes / 3600);
-  const minutos = Math.floor((segundosRestantes % 3600) / 60);
-  const segundos = segundosRestantes % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-
-  return (
-    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono text-xs font-black shadow-inner">
-      <Clock className="w-3.5 h-3.5 text-amber-400 animate-spin" style={{ animationDuration: '4s' }} />
-      <span>
-        {horas > 0 ? `${horas}h ` : ''}
-        {pad(minutos)}m {pad(segundos)}s restantes para abonar
-      </span>
-    </div>
-  );
-}
-
 export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProps) {
   const [guisos, setGuisos] = useState<GuisoProgramado[]>([]);
   const [reservas, setReservas] = useState<ReservaGuiso[]>([]);
@@ -1342,19 +1297,21 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
             <>
               <p className="mt-3 text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
                 Cada día proponemos nuestros mejores guisos tradicionales de cuchara.{' '}
-                <strong className="text-amber-300">Apúntate gratis a tu plato favorito:</strong> en cuanto alcanzamos el mínimo de raciones, encendemos los fogones y te avisamos.
+                <strong className="text-amber-300">Apúntate gratis sin pagar nada por adelantado:</strong>{' '}
+                confirmas por WhatsApp cuando se apruebe el plato y{' '}
+                <strong className="text-white">pagas directamente en el local</strong>.
               </p>
 
-              {/* PASOS EXPLICATIVOS COMPACTOS */}
-              <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl mx-auto text-left">
+              {/* PASOS EXPLICATIVOS CLAROS DE LA OPERATIVA */}
+              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 max-w-4xl mx-auto text-left">
                 <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-3.5 flex items-start gap-3">
                   <div className="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-black text-sm shrink-0">
                     1
                   </div>
                   <div>
-                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Elige día y plato</h3>
-                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                      Reserva para tomar en el bar o para llevar.
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Solicitud sin pago</h3>
+                    <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                      Te apuntas en la web sin pagar nada por adelantado y recibes un <strong className="text-white">primer correo</strong> de confirmación de solicitud.
                     </p>
                   </div>
                 </div>
@@ -1364,9 +1321,9 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                     2
                   </div>
                   <div>
-                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Alcanzamos el mínimo</h3>
-                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                      No pagas nada al apuntarte mientras busca mínimo.
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Plato aprobado</h3>
+                    <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                      Al alcanzar el mínimo de raciones, recibes un <strong className="text-white">segundo correo</strong> confirmando que el guiso está aprobado.
                     </p>
                   </div>
                 </div>
@@ -1376,9 +1333,21 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                     3
                   </div>
                   <div>
-                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">¡A los fogones!</h3>
-                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-                      Al confirmarse, formalizas tu reserva y lo disfrutas.
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Confirma por WhatsApp</h3>
+                    <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                      Desde ese segundo correo abres nuestro <strong className="text-emerald-300">WhatsApp (624 26 20 59)</strong> para confirmar tu ración o recogida.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#0c0d14]/85 backdrop-blur p-3.5 flex items-start gap-3">
+                  <div className="h-8 w-8 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-400 flex items-center justify-center font-black text-sm shrink-0">
+                    4
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-black text-white uppercase">Pago en el local</h3>
+                    <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                      <strong className="text-white">Pagas directamente en el local</strong> al disfrutarlo en sala o al pasar a recoger tu pedido.
                     </p>
                   </div>
                 </div>
@@ -2366,50 +2335,37 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                 </button>
               </form>
             ) : (
-              /* ================= PASO POST-CONFIRMACIÓN (PAGO DIRECTO / WHATSAPP) ================= */
+              /* ================= PASO POST-CONFIRMACIÓN (WHATSAPP + PAGO EN LOCAL) ================= */
               <div className="space-y-5">
                 <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/30 p-5 text-center space-y-2">
                   <CheckCircle2 className="h-12 w-12 text-emerald-400 mx-auto" />
                   <h4 className="text-lg font-black text-white">
                     {reservaCompletada.yaEstabaConfirmado ||
                     reservaCompletada.recienConfirmadoConEstaReserva
-                      ? '¡Tu ración está 100% asegurada en fogones!'
-                      : '¡Te has apuntado correctamente a la preventa!'}
+                      ? '¡Plato confirmado! Confirma tu ración por WhatsApp'
+                      : '¡Solicitud registrada sin pago anticipado!'}
                   </h4>
                   <p className="text-xs text-slate-300 leading-relaxed">
                     {reservaCompletada.recienConfirmadoConEstaReserva
-                      ? '🎉 ¡Increíble! Con tus raciones acabamos de alcanzar el mínimo requerido y el guiso ha pasado automáticamente a CONFIRMADO.'
+                      ? '🎉 ¡Genial! Con tus raciones acabamos de alcanzar el mínimo requerido y el guiso queda APROBADO. Envíanos un WhatsApp para confirmar y pagarás directamente en el local.'
                       : reservaCompletada.yaEstabaConfirmado
-                      ? 'El guiso ya está confirmado para cocinar. Formaliza a continuación el abono directo de tu reserva.'
-                      : `Ya sumamos ${reservaCompletada.racionesTotalesAhora} de ${reservaCompletada.guiso.min_raciones} raciones. Te avisaremos por WhatsApp en cuanto alcancemos el mínimo.`}
+                      ? 'El guiso ya está aprobado en cocina. Pulsa el botón de WhatsApp inferior para confirmar definitivamente tu ración/recogida. El pago se realiza directamente en el local.'
+                      : `Ya sumamos ${reservaCompletada.racionesTotalesAhora} de ${reservaCompletada.guiso.min_raciones} raciones. Te hemos enviado un primer correo de solicitud y recibirás un segundo correo con el enlace a WhatsApp cuando se apruebe el plato.`}
                   </p>
                 </div>
 
-                {/* INSTRUCCIONES Y BOTÓN DE PAGO RÁPIDO + WHATSAPP */}
+                {/* RESUMEN DE IMPORTE A PAGAR EN EL LOCAL */}
                 {(reservaCompletada.yaEstabaConfirmado ||
                   reservaCompletada.recienConfirmadoConEstaReserva) && (
-                  <div className="rounded-2xl border border-amber-500/40 bg-[#131722] p-4 space-y-3">
+                  <div className="rounded-2xl border border-amber-500/40 bg-[#131722] p-4 space-y-2.5">
                     <div className="flex items-center gap-2 text-amber-400 font-black text-xs uppercase">
                       <CreditCard className="h-4 w-4" />
-                      <span>Formalización de Abono Directo</span>
+                      <span>Confirmación por WhatsApp · Pago en el local</span>
                     </div>
 
-                    {/* CUENTA ATRÁS DEL PLAZO DE PAGO */}
-                    {reservaCompletada.reserva.expira_pago_at && (
-                      <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/30 text-center space-y-2">
-                        <div className="flex justify-center">
-                          <RelojCuentaAtras expiraISO={reservaCompletada.reserva.expira_pago_at} />
-                        </div>
-                        <p className="text-xs text-amber-200">
-                          ⏳ Tienes hasta las{' '}
-                          <strong>{reservaCompletada.horaLimiteHumana || 'la hora de corte'}</strong>{' '}
-                          para abonar tu reserva (Bizum o Tarjeta). Si no se abona antes de esa hora, la reserva y tu mesa se liberarán automáticamente.
-                        </p>
-                      </div>
-                    )}
-
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      Importe a abonar por tus <strong>{reservaCompletada.reserva.raciones} raciones</strong>:{' '}
+                      Importe a abonar directamente en el local por tus{' '}
+                      <strong>{reservaCompletada.reserva.raciones} raciones</strong>:{' '}
                       <strong className="text-emerald-400 text-sm">
                         {calcularImporteReserva(
                           reservaCompletada.guiso,
@@ -2419,8 +2375,8 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                         €
                       </strong>
                     </p>
-                    <p className="text-[11px] text-slate-400">
-                      Pulsa el botón de WhatsApp inferior para recibir/confirmar el enlace de pago rápido (Bizum / Tarjeta) o confirmar tu hora de recogida/mesa con barra.
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      No pagas nada por adelantado. Pulsa el botón de WhatsApp (624 26 20 59) para confirmar definitivamente tu asistencia o recogida.
                     </p>
                   </div>
                 )}
@@ -2436,8 +2392,8 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                     <span>
                       {reservaCompletada.yaEstabaConfirmado ||
                       reservaCompletada.recienConfirmadoConEstaReserva
-                        ? '📲 Formalizar Abono y Confirmar por WhatsApp'
-                        : '📲 Enviar mi Resguardo de Reserva por WhatsApp'}
+                        ? '📲 Confirmar mi reserva por WhatsApp'
+                        : '📲 Abrir WhatsApp (624 26 20 59)'}
                     </span>
                   </a>
 
@@ -2814,55 +2770,24 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                         </div>
                       </div>
 
-                      {/* BLOQUE INFORMATIVO DE PAGO CON CUENTA ATRÁS SI ESTÁ CONFIRMADO Y PENDIENTE */}
+                      {/* BLOQUE INFORMATIVO DE CONFIRMACIÓN POR WHATSAPP Y PAGO EN EL LOCAL */}
                       {esPendiente && guisoActual?.estado === 'confirmado' && (
-                        <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-950/25 space-y-2 text-center">
-                          <div className="flex justify-center">
-                            <RelojCuentaAtras expiraISO={reservaSeleccionada.expira_pago_at} />
-                          </div>
-
-                          <p className="text-xs text-amber-200/90 leading-relaxed">
-                            ⏳ <strong>Importante:</strong> Tienes hasta las{' '}
-                            <strong>
-                              {formatearHoraLimiteHumana(reservaSeleccionada.expira_pago_at) || 'la hora de corte'}
-                            </strong>{' '}
-                            para abonar tu reserva (Bizum o Tarjeta). Si no se abona antes de esa hora, la reserva y tu mesa se liberarán automáticamente.
+                        <div className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-950/20 space-y-2.5 text-center">
+                          <p className="text-xs text-emerald-200/95 leading-relaxed">
+                            🍲 <strong>¡Plato aprobado!</strong> Confirma definitivamente tu ración o recogida escribiéndonos por nuestro WhatsApp (<strong>624 26 20 59</strong>).{' '}
+                            <strong className="text-white">El pago se realiza directamente en el local</strong> al comer en sala o recoger tu pedido.
                           </p>
-
-                          <div className="p-2.5 rounded-lg bg-black/50 border border-amber-500/30 text-xs text-slate-200 text-left space-y-1">
-                            <p>
-                              💳 <strong>Bizum:</strong>{' '}
-                              <span className="text-amber-300 font-mono font-bold">
-                                {configPago?.numeroBizum || '624 262 059'}
-                              </span>
-                            </p>
-                            <p className="text-[11px] text-slate-400">
-                              Concepto: GUISO {String(reservaSeleccionada.nombre_cliente).toUpperCase()}
-                            </p>
-                          </div>
 
                           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                             <a
                               href={waUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 shadow-md cursor-pointer"
+                              className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 shadow-md cursor-pointer"
                             >
                               <span>📲</span>
-                              <span>Enviar Justificante WhatsApp</span>
+                              <span>Confirmar por WhatsApp (624 26 20 59)</span>
                             </a>
-
-                            {configPago?.enlacePago && (
-                              <a
-                                href={configPago.enlacePago}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs inline-flex items-center gap-1.5 border border-slate-700 cursor-pointer"
-                              >
-                                <span>💳</span>
-                                <span>Pagar Online</span>
-                              </a>
-                            )}
                           </div>
                         </div>
                       )}
