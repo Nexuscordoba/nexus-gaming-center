@@ -1733,7 +1733,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                                       </div>
                                     )}
                                     <div className="min-w-0">
-                                      <h4 className="text-xs sm:text-sm font-black text-white truncate">
+                                      <h4 className="text-xs sm:text-sm font-black text-white break-words">
                                         {alt.nombre_plato}
                                       </h4>
                                       <p className="text-xs text-emerald-400 font-bold">
@@ -1806,17 +1806,17 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d14] via-[#0c0d14]/25 to-transparent" />
 
-                        <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5">
+                        <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5">
                           <span className="px-2.5 py-1 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs font-bold text-white capitalize">
                             📅 {formatearFechaHumana(guiso.fecha)}
                           </span>
 
                           {esConfirmado ? (
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black shadow flex items-center gap-1">
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black shadow flex items-center gap-1 shrink-0">
                               🟢 Confirmado
                             </span>
                           ) : (
-                            <span className="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow flex items-center gap-1">
+                            <span className="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow flex items-center gap-1 shrink-0">
                               🟡 Preventa
                             </span>
                           )}
@@ -1834,17 +1834,17 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                     ) : (
                       /* ENCABEZADO LIMPIO Y COMPACTO SIN FOTO INVENTADA */
                       <div className="relative px-4 pt-3.5 pb-3 bg-gradient-to-br from-[#171926] via-[#10131e] to-[#0c0d14] border-b border-white/[0.07]">
-                        <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <span className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-xs font-bold text-amber-300 capitalize">
                             📅 {formatearFechaHumana(guiso.fecha)}
                           </span>
 
                           {esConfirmado ? (
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black shadow flex items-center gap-1">
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black shadow flex items-center gap-1 shrink-0">
                               🟢 Confirmado
                             </span>
                           ) : (
-                            <span className="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow flex items-center gap-1">
+                            <span className="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow flex items-center gap-1 shrink-0">
                               🟡 Buscando mínimo
                             </span>
                           )}
@@ -1868,11 +1868,11 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                     {/* CONTENIDO COMPACTO DEL PLATO (p-4) */}
                     <div className="p-4 space-y-3">
                       <div>
-                        <h3 className="text-base sm:text-lg font-black text-white leading-snug line-clamp-1">
+                        <h3 className="text-base sm:text-lg font-black text-white leading-snug break-words">
                           {guiso.nombre_plato}
                         </h3>
                         {guiso.descripcion && (
-                          <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed line-clamp-2">
+                          <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed break-words">
                             {guiso.descripcion}
                           </p>
                         )}
@@ -1880,7 +1880,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                       </div>
 
                       {/* BLOQUES DE PRECIO COMPACTOS Y ESTILIZADOS */}
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div className="rounded-xl border border-amber-500/25 bg-amber-950/20 px-2.5 py-2 flex flex-col justify-between">
                           <span className="text-[10px] sm:text-xs font-black uppercase text-amber-300 tracking-wide">
                             🪑 En el Bar
@@ -1992,47 +1992,50 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
       {/* ================= MODAL DE RESERVA SIN FRICCIÓN Y LÓGICA HÍBRIDA ================= */}
       {guisoActivoModal && (
         <div
-          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/85 backdrop-blur-md p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 overflow-y-auto"
           onClick={cerrarModalReserva}
         >
           <div
-            className="w-full max-w-lg rounded-3xl border border-amber-500/40 bg-[#0c0d14] p-5 sm:p-7 shadow-2xl space-y-4 my-auto max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-[calc(100vw-1rem)] sm:max-w-xl mx-auto box-border rounded-3xl border border-amber-500/40 bg-[#0c0d14] shadow-2xl my-auto max-h-[92dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* CABECERA DEL MODAL */}
-            <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/10">
-              <div>
+            {/* CABECERA FIJA DEL MODAL */}
+            <div className="p-4 sm:p-6 pb-3 sm:pb-4 border-b border-white/10 flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
                   📅 {formatearFechaHumana(guisoActivoModal.fecha)} · 🛑 Corte:{' '}
                   {formatearFechaCorteHumana(guisoActivoModal)}
                 </span>
-                <h3 className="text-xl sm:text-2xl font-black text-white mt-1">
+                <h3 className="text-lg sm:text-2xl font-black text-white mt-1 break-words">
                   {guisoActivoModal.nombre_plato}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={cerrarModalReserva}
-                className="text-slate-400 hover:text-white p-2 rounded-xl bg-white/5 cursor-pointer"
+                aria-label="Cerrar modal de reserva"
+                className="text-slate-400 hover:text-white p-2 rounded-xl bg-white/5 cursor-pointer shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
+            {/* CUERPO CON SCROLL VERTICAL FLUIDO */}
+            <div className="p-4 sm:p-6 pt-3 sm:pt-4 space-y-4 overflow-y-auto overflow-x-hidden flex-1 min-h-0">
             {!reservaCompletada ? (
               /* FORMULARIO DE RESERVA SIN FRICCIÓN */
               <form onSubmit={handleConfirmarReserva} className="space-y-4">
                 {/* AVISO DESTACADO SI EL GUISO YA ESTÁ CONFIRMADO */}
                 {guisoActivoModal.estado === 'confirmado' ? (
-                  <div className="rounded-2xl border border-emerald-500/50 bg-emerald-950/40 p-4 text-xs sm:text-sm text-emerald-200 leading-relaxed shadow-[0_0_25px_rgba(16,185,129,0.15)]">
+                  <div className="rounded-2xl border border-emerald-500/50 bg-emerald-950/40 p-3.5 sm:p-4 text-xs sm:text-sm text-emerald-200 leading-relaxed shadow-[0_0_25px_rgba(16,185,129,0.15)]">
                     <p className="font-bold">
-                      ⚡ ¡Plato Confirmado y en marcha! Este guiso ya ha alcanzado su mínimo y se cocinará sin falta. Al apuntarte ahora, tu ración queda asegurada inmediatamente, por lo que en el siguiente paso formalizaremos el abono directo de tu reserva.
+                      ⚡ ¡Plato Confirmado y en marcha! Este guiso ya ha alcanzado su mínimo y se cocinará sin falta. Al apuntarte ahora, confirmas por WhatsApp y pagas directamente en el local.
                     </p>
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-amber-500/30 bg-amber-950/30 p-4 text-xs sm:text-sm text-amber-200/90 leading-relaxed">
-                    🟡 <strong>Preventa sin compromiso de pago inmediato:</strong> Te apuntas gratis hoy y solo abonas tu reserva cuando el plato alcance las{' '}
-                    <strong>{guisoActivoModal.min_raciones} raciones mínimas</strong>.
+                  <div className="rounded-2xl border border-amber-500/30 bg-amber-950/30 p-3.5 sm:p-4 text-xs sm:text-sm text-amber-200/90 leading-relaxed">
+                    🟡 <strong>Preventa sin pago anticipado:</strong> Te apuntas gratis hoy, confirmas por WhatsApp cuando alcance las{' '}
+                    <strong>{guisoActivoModal.min_raciones} raciones mínimas</strong> y pagas directamente en el local.
                   </div>
                 )}
 
@@ -2041,7 +2044,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                   <label className="text-xs sm:text-sm font-black uppercase text-slate-300 block mb-2">
                     1. ¿Cómo prefieres disfrutarlo?
                   </label>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
                       type="button"
                       disabled={!disponibilidadMesasModal.hayAlgunaMesaEnLocal}
@@ -2171,7 +2174,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                       <span className="text-xs font-bold text-slate-300 block mb-2">
                         📍 Elige Zona Preferida (Disponibilidad en vivo a las {horaServicio}):
                       </span>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {/* BOTÓN INTERIOR */}
                         <button
                           type="button"
@@ -2380,7 +2383,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                   {enviandoReserva
                     ? 'Registrando tu reserva...'
                     : guisoActivoModal.estado === 'confirmado'
-                    ? '⚡ Confirmar Ración y Pasar al Abono Directo'
+                    ? '⚡ Confirmar Ración'
                     : '🍲 Apuntarme Ahora a la Preventa'}
                 </button>
               </form>
@@ -2487,6 +2490,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}
