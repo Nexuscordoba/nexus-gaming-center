@@ -36,11 +36,9 @@ import TableWaiter from './TableWaiter';
 import GuisosPublicView from './GuisosPublicView';
 import CartaBarPublicView from './CartaBarPublicView';
 import FidelidadPublicView from './FidelidadPublicView';
-import FinDeAnoView from './FinDeAnoView';
-import { FIN_DE_ANO_FORM_PUBLICADO } from './finDeAnoConfig';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'home' | 'bar' | 'guisos' | 'fin-de-ano'>('home');
+  const [currentView, setCurrentView] = useState<'home' | 'bar' | 'guisos'>('home');
   const [abrirAlergenosEnBar, setAbrirAlergenosEnBar] = useState(false);
   const [irANavidadEnBar, setIrANavidadEnBar] = useState(false);
   const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
@@ -384,18 +382,6 @@ export default function App() {
         setIrANavidadEnBar(false);
         setCurrentView('guisos');
         window.scrollTo(0, 0);
-      } else if (
-        hashBase === '#fin-de-ano' ||
-        hashBase === '#/fin-de-ano' ||
-        hashBase === '#nochevieja' ||
-        hashBase === '#/nochevieja' ||
-        hashBase === '#fiesta-fin-de-ano' ||
-        hashBase === '#/fiesta-fin-de-ano'
-      ) {
-        setAbrirAlergenosEnBar(false);
-        setIrANavidadEnBar(false);
-        setCurrentView('fin-de-ano');
-        window.scrollTo(0, 0);
       } else if (hash === '#staff' || hash === '#equipo') {
         setSubdomainRoute('staff');
       } else if (hash === '#escape' || hash === '#escaperooms') {
@@ -463,15 +449,8 @@ export default function App() {
     };
   }, []);
 
-  const navigateTo = (view: 'home' | 'bar' | 'guisos' | 'fin-de-ano') => {
-    window.location.hash =
-      view === 'bar'
-        ? 'bar'
-        : view === 'guisos'
-        ? 'guisos'
-        : view === 'fin-de-ano'
-        ? 'fin-de-ano'
-        : '';
+  const navigateTo = (view: 'home' | 'bar' | 'guisos') => {
+    window.location.hash = view === 'bar' ? 'bar' : view === 'guisos' ? 'guisos' : '';
     setCurrentView(view);
     window.scrollTo(0, 0);
   };
@@ -808,20 +787,6 @@ export default function App() {
                   <span className="hidden sm:inline">Guisos de la Casa</span>
                   <span className="sm:hidden">Guisos</span>
                 </button>
-                {FIN_DE_ANO_FORM_PUBLICADO && (
-                  <button
-                    onClick={() => navigateTo('fin-de-ano')}
-                    className={`h-9 px-2.5 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                      currentView === 'fin-de-ano'
-                        ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
-                        : 'border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 hover:border-white/20'
-                    }`}
-                  >
-                    <span className="shrink-0">🥂</span>
-                    <span className="hidden sm:inline">Fin de Año</span>
-                    <span className="sm:hidden">Fin Año</span>
-                  </button>
-                )}
                 <button
                   onClick={() => navigateTo('home')}
                   className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
@@ -849,16 +814,6 @@ export default function App() {
                   <span className="hidden sm:inline">Guisos de la Casa</span>
                   <span className="sm:hidden">Guisos</span>
                 </button>
-                {FIN_DE_ANO_FORM_PUBLICADO && (
-                  <button
-                    onClick={() => navigateTo('fin-de-ano')}
-                    className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 hover:border-amber-400/60 text-amber-200 font-semibold transition-all flex items-center gap-1.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
-                  >
-                    <span className="shrink-0">🥂</span>
-                    <span className="hidden sm:inline">Fin de Año</span>
-                    <span className="sm:hidden">Fin Año</span>
-                  </button>
-                )}
                 <a 
                   href="https://escape.nexusgamingcenter.es" 
                   className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-slate-200 hover:text-cyan-300 font-semibold transition-all flex items-center gap-1.5 text-xs sm:text-sm whitespace-nowrap"
@@ -879,9 +834,7 @@ export default function App() {
         </div>
       </header>
 
-      {currentView === 'fin-de-ano' ? (
-        <FinDeAnoView onVolverInicio={() => navigateTo('home')} />
-      ) : currentView === 'guisos' ? (
+      {currentView === 'guisos' ? (
         <GuisosPublicView onIrACartaBar={() => navigateTo('bar')} />
       ) : currentView === 'bar' ? (
         <CartaBarPublicView
@@ -943,14 +896,6 @@ export default function App() {
                 >
                   <span>🍲 Guisos de la Casa</span>
                 </button>
-                {FIN_DE_ANO_FORM_PUBLICADO && (
-                  <button
-                    onClick={() => navigateTo('fin-de-ano')}
-                    className="rounded-xl bg-[#1a1320]/90 backdrop-blur-md border border-amber-400/50 text-amber-200 px-6 py-3.5 font-bold hover:bg-[#251a2e] hover:border-amber-400/80 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
-                  >
-                    <span>🥂 Fiesta Fin de Año</span>
-                  </button>
-                )}
                 <a
                   href="https://escape.nexusgamingcenter.es"
                   className="rounded-xl bg-[#121a29]/90 backdrop-blur-md border border-cyan-400/45 text-cyan-200 px-6 py-3.5 font-bold hover:bg-[#192438] hover:border-cyan-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 shadow-lg shadow-black/30"

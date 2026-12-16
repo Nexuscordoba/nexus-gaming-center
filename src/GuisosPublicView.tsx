@@ -52,7 +52,7 @@ interface GuisosPublicViewProps {
 
 // Interruptor temporal para desactivar pedidos/encargos sin eliminar la lógica existente.
 // Cambiar a `true` para reactivar el calendario y las reservas de Guisos de la Casa.
-const GUISOS_PEDIDOS_ACTIVOS = false;
+const GUISOS_PEDIDOS_ACTIVOS = true;
 
 const NOMBRES_DIAS_SEMANA = [
   'Lunes',
@@ -183,7 +183,8 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
   const [excluidosAlergenos, setExcluidosAlergenos] = useState<string[]>([]);
   const [incluirTrazasEnFiltro, setIncluirTrazasEnFiltro] = useState<boolean>(false);
 
-  // Estado del formulario interactivo de sugerencias (modo pre-lanzamiento)
+  // Estado del formulario interactivo de sugerencias
+  const [mostrarFormSugerencias, setMostrarFormSugerencias] = useState<boolean>(false);
   const [sugerenciaPlato, setSugerenciaPlato] = useState<string>('');
   const [sugerenciaNombre, setSugerenciaNombre] = useState<string>('');
   const [sugerenciaContacto, setSugerenciaContacto] = useState<string>('');
@@ -1085,6 +1086,177 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
     }
   };
 
+  const renderContenidoFormularioSugerencias = () =>
+    sugerenciaEnviada ? (
+      <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/30 p-6 text-center space-y-4">
+        <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-400">
+          <CheckCircle2 className="h-6 w-6" />
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="text-lg font-black text-white">
+            ¡Gracias por tu propuesta!
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
+            Hemos tomado nota de tu sugerencia para los próximos Guisos de la Casa. Si nos dejaste tu contacto, te avisaremos en cuanto encendamos los fogones.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSugerenciaEnviada(false);
+              setErrorSugerencia(null);
+            }}
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_20px_rgba(245,158,11,0.25)] hover:opacity-95 transition-all cursor-pointer"
+          >
+            Enviar otra sugerencia
+          </button>
+          {GUISOS_PEDIDOS_ACTIVOS ? (
+            <button
+              type="button"
+              onClick={() => setMostrarFormSugerencias(false)}
+              className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer"
+            >
+              <span>Cerrar</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onIrACartaBar}
+              className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer"
+            >
+              <UtensilsCrossed className="h-4 w-4 text-amber-400" />
+              <span>Ver Carta del Bar</span>
+            </button>
+          )}
+        </div>
+      </div>
+    ) : (
+      <form onSubmit={enviarSugerenciaGuiso} className="space-y-4">
+        <div>
+          <label
+            htmlFor="sugerencia-plato"
+            className="block text-xs font-black uppercase tracking-wider text-amber-300 mb-1.5"
+          >
+            Plato o guiso que te gustaría ver <span className="text-rose-400">*</span>
+          </label>
+          <input
+            id="sugerencia-plato"
+            type="text"
+            required
+            maxLength={150}
+            value={sugerenciaPlato}
+            onChange={(e) => setSugerenciaPlato(e.target.value)}
+            placeholder="Carrillada en salsa, rabo de toro, fabada, lentejas caseras..."
+            className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none px-4 py-3 text-sm text-white placeholder:text-slate-500 transition-colors"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label
+              htmlFor="sugerencia-nombre"
+              className="block text-xs font-bold text-slate-300 mb-1.5"
+            >
+              Tu nombre <span className="text-slate-500 font-normal">(opcional)</span>
+            </label>
+            <div className="relative">
+              <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="sugerencia-nombre"
+                type="text"
+                maxLength={100}
+                value={sugerenciaNombre}
+                onChange={(e) => setSugerenciaNombre(e.target.value)}
+                placeholder="Ej: Laura, Carlos..."
+                className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="sugerencia-contacto"
+              className="block text-xs font-bold text-slate-300 mb-1.5"
+            >
+              Email o teléfono <span className="text-slate-500 font-normal">(opcional)</span>
+            </label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="sugerencia-contacto"
+                type="text"
+                maxLength={120}
+                value={sugerenciaContacto}
+                onChange={(e) => setSugerenciaContacto(e.target.value)}
+                placeholder="tu@email.com o 600 000 000"
+                className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors"
+              />
+            </div>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Déjanos tu contacto si quieres que te avisemos cuando lo estrenemos.
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="sugerencia-comentarios"
+            className="block text-xs font-bold text-slate-300 mb-1.5"
+          >
+            Comentarios o sugerencias <span className="text-slate-500 font-normal">(opcional)</span>
+          </label>
+          <textarea
+            id="sugerencia-comentarios"
+            rows={3}
+            maxLength={500}
+            value={sugerenciaComentarios}
+            onChange={(e) => setSugerenciaComentarios(e.target.value)}
+            placeholder="Cuéntanos cómo te gusta, si lo pedirías para comer aquí o para llevar, qué día prefieres..."
+            className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none px-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors resize-y"
+          />
+        </div>
+
+        {errorSugerencia && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <span>{errorSugerencia}</span>
+          </div>
+        )}
+
+        <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <button
+            type="submit"
+            disabled={enviandoSugerencia}
+            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.3)] hover:opacity-95 disabled:opacity-60 transition-all cursor-pointer flex items-center justify-center gap-2"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>{enviandoSugerencia ? 'Enviando propuesta...' : 'Enviar propuesta de guiso'}</span>
+            {!enviandoSugerencia && <ArrowRight className="h-4 w-4" />}
+          </button>
+
+          {GUISOS_PEDIDOS_ACTIVOS ? (
+            <button
+              type="button"
+              onClick={() => setMostrarFormSugerencias(false)}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <span>Cancelar</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onIrACartaBar}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <UtensilsCrossed className="h-3.5 w-3.5 text-amber-400" />
+              <span>Mientras tanto, ver Carta del Bar</span>
+            </button>
+          )}
+        </div>
+      </form>
+    );
+
   return (
     <main className="flex-grow">
       {/* HERO COMPACTO DE GUISOS DE LA CASA (#guisos) */}
@@ -1212,7 +1384,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                 </div>
               </div>
 
-              {/* BOTÓN RÁPIDO PARA GESTIONAR O CONSULTAR RESERVA */}
+              {/* BOTÓN RÁPIDO PARA GESTIONAR O CONSULTAR RESERVA + SUGERIR GUISO */}
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
@@ -1225,6 +1397,18 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                 >
                   <span>🔍</span>
                   <span>Gestionar / Cambiar mi reserva</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSugerenciaEnviada(false);
+                    setErrorSugerencia(null);
+                    setMostrarFormSugerencias(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-950/70 hover:bg-amber-900/80 border border-amber-500/45 text-amber-200 font-bold text-xs sm:text-sm shadow-[0_0_20px_rgba(245,158,11,0.18)] transition-all cursor-pointer"
+                >
+                  <span>💡</span>
+                  <span>Sugerir un guiso para la carta</span>
                 </button>
               </div>
             </>
@@ -1248,155 +1432,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
               </p>
             </div>
 
-            {sugerenciaEnviada ? (
-              <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/30 p-6 text-center space-y-4">
-                <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-400">
-                  <CheckCircle2 className="h-6 w-6" />
-                </div>
-                <div className="space-y-1.5">
-                  <h3 className="text-lg font-black text-white">
-                    ¡Gracias por tu propuesta!
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
-                    Hemos tomado nota de tu sugerencia para los próximos Guisos de la Casa. Si nos dejaste tu contacto, te avisaremos en cuanto encendamos los fogones.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSugerenciaEnviada(false);
-                      setErrorSugerencia(null);
-                    }}
-                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_20px_rgba(245,158,11,0.25)] hover:opacity-95 transition-all cursor-pointer"
-                  >
-                    Enviar otra sugerencia
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onIrACartaBar}
-                    className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer"
-                  >
-                    <UtensilsCrossed className="h-4 w-4 text-amber-400" />
-                    <span>Ver Carta del Bar</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={enviarSugerenciaGuiso} className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="sugerencia-plato"
-                    className="block text-xs font-black uppercase tracking-wider text-amber-300 mb-1.5"
-                  >
-                    Plato o guiso que te gustaría ver <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    id="sugerencia-plato"
-                    type="text"
-                    required
-                    maxLength={150}
-                    value={sugerenciaPlato}
-                    onChange={(e) => setSugerenciaPlato(e.target.value)}
-                    placeholder="Carrillada en salsa, rabo de toro, fabada, lentejas caseras..."
-                    className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none px-4 py-3 text-sm text-white placeholder:text-slate-500 transition-colors"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="sugerencia-nombre"
-                      className="block text-xs font-bold text-slate-300 mb-1.5"
-                    >
-                      Tu nombre <span className="text-slate-500 font-normal">(opcional)</span>
-                    </label>
-                    <div className="relative">
-                      <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        id="sugerencia-nombre"
-                        type="text"
-                        maxLength={100}
-                        value={sugerenciaNombre}
-                        onChange={(e) => setSugerenciaNombre(e.target.value)}
-                        placeholder="Ej: Laura, Carlos..."
-                        className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="sugerencia-contacto"
-                      className="block text-xs font-bold text-slate-300 mb-1.5"
-                    >
-                      Email o teléfono <span className="text-slate-500 font-normal">(opcional)</span>
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        id="sugerencia-contacto"
-                        type="text"
-                        maxLength={120}
-                        value={sugerenciaContacto}
-                        onChange={(e) => setSugerenciaContacto(e.target.value)}
-                        placeholder="tu@email.com o 600 000 000"
-                        className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors"
-                      />
-                    </div>
-                    <p className="mt-1 text-[11px] text-slate-400">
-                      Déjanos tu contacto si quieres que te avisemos cuando lo estrenemos.
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="sugerencia-comentarios"
-                    className="block text-xs font-bold text-slate-300 mb-1.5"
-                  >
-                    Comentarios o sugerencias <span className="text-slate-500 font-normal">(opcional)</span>
-                  </label>
-                  <textarea
-                    id="sugerencia-comentarios"
-                    rows={3}
-                    maxLength={500}
-                    value={sugerenciaComentarios}
-                    onChange={(e) => setSugerenciaComentarios(e.target.value)}
-                    placeholder="Cuéntanos cómo te gusta, si lo pedirías para comer aquí o para llevar, qué día prefieres..."
-                    className="w-full rounded-xl bg-[#08090d] border border-white/15 focus:border-amber-400 focus:outline-none px-4 py-2.5 text-sm text-white placeholder:text-slate-500 transition-colors resize-y"
-                  />
-                </div>
-
-                {errorSugerencia && (
-                  <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                    <span>{errorSugerencia}</span>
-                  </div>
-                )}
-
-                <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <button
-                    type="submit"
-                    disabled={enviandoSugerencia}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.3)] hover:opacity-95 disabled:opacity-60 transition-all cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    <span>{enviandoSugerencia ? 'Enviando propuesta...' : 'Enviar propuesta de guiso'}</span>
-                    {!enviandoSugerencia && <ArrowRight className="h-4 w-4" />}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onIrACartaBar}
-                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <UtensilsCrossed className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Mientras tanto, ver Carta del Bar</span>
-                  </button>
-                </div>
-              </form>
-            )}
+            {renderContenidoFormularioSugerencias()}
           </div>
         </section>
       ) : (
@@ -2975,6 +3011,45 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
           </div>
         </div>
       )}
+      {/* ================= MODAL DE SUGERENCIAS DE GUISOS ================= */}
+      {mostrarFormSugerencias && (
+        <div
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/85 backdrop-blur-md p-4 overflow-y-auto"
+          onClick={() => setMostrarFormSugerencias(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-3xl border border-amber-500/40 bg-gradient-to-b from-[#131722] to-[#0c0d14] p-5 sm:p-7 shadow-2xl space-y-5 my-auto max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
+              <div className="flex items-center gap-3">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 shrink-0">
+                  <ChefHat className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg sm:text-xl font-black text-white leading-tight">
+                    ¿Qué guiso te gustaría que cocináramos?
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    Cuéntanos qué plato casero no puede faltar en nuestros fogones.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMostrarFormSugerencias(false)}
+                aria-label="Cerrar formulario de sugerencias"
+                className="text-slate-400 hover:text-white p-1.5 rounded-xl bg-white/5 cursor-pointer shrink-0"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {renderContenidoFormularioSugerencias()}
+          </div>
+        </div>
+      )}
+
       <TablaAlergenosModal
         abierto={modalAlergenosAbierto}
         onCerrar={() => setModalAlergenosAbierto(false)}
