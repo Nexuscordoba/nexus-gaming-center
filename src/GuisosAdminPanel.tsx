@@ -2757,8 +2757,16 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                                       {res.raciones} rac. {res.modalidad === 'takeaway' ? '🛍️' : '🪑'}
                                     </span>
 
-                                    <span className="font-black text-emerald-400 font-mono whitespace-nowrap text-[11px]">
+                                    <span className="font-black text-emerald-400 font-mono whitespace-nowrap text-[11px] flex items-center gap-1">
                                       {importeCliente.toFixed(2)}€
+                                      {res.raciones >= 4 && (
+                                        <span
+                                          className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[9px] font-black"
+                                          title="10% de descuento aplicado por 4 o más raciones"
+                                        >
+                                          -10%
+                                        </span>
+                                      )}
                                     </span>
 
                                     {/* BADGE DE PLAZO / EXPIRACIÓN */}

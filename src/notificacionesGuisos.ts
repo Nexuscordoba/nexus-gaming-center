@@ -403,13 +403,45 @@ export const obtenerPrecioUnitarioReserva = (
     : Number(guiso.precio_barra || 0);
 };
 
+export interface DesgloseImporteReserva {
+  precioUnitario: number;
+  raciones: number;
+  subtotal: number;
+  descuentoPorcentaje: number;
+  descuento: number;
+  total: number;
+  aplicaDescuento: boolean;
+}
+
+export const calcularDesgloseImporteReserva = (
+  guiso: Pick<GuisoProgramado, 'precio_barra' | 'precio_takeaway'>,
+  raciones: number,
+  modalidad: ModalidadReservaGuiso
+): DesgloseImporteReserva => {
+  const racionesLimpias = Math.max(1, Number(raciones || 1));
+  const precioUnitario = obtenerPrecioUnitarioReserva(guiso, modalidad);
+  const subtotal = Number((precioUnitario * racionesLimpias).toFixed(2));
+  const aplicaDescuento = racionesLimpias >= 4;
+  const descuentoPorcentaje = aplicaDescuento ? 10 : 0;
+  const descuento = aplicaDescuento ? Number((subtotal * 0.1).toFixed(2)) : 0;
+  const total = Number((subtotal - descuento).toFixed(2));
+  return {
+    precioUnitario,
+    raciones: racionesLimpias,
+    subtotal,
+    descuentoPorcentaje,
+    descuento,
+    total,
+    aplicaDescuento
+  };
+};
+
 export const calcularImporteReserva = (
   guiso: Pick<GuisoProgramado, 'precio_barra' | 'precio_takeaway'>,
   raciones: number,
   modalidad: ModalidadReservaGuiso
 ): number => {
-  const unitario = obtenerPrecioUnitarioReserva(guiso, modalidad);
-  return Number((unitario * Math.max(1, Number(raciones || 1))).toFixed(2));
+  return calcularDesgloseImporteReserva(guiso, raciones, modalidad).total;
 };
 
 /**
@@ -458,7 +490,11 @@ export const generarEnlaceWhatsAppAdminAClienteConfirmacion = (
   const fechaTexto = formatearFechaHumana(guiso.fecha);
   const modalidadTexto =
     reserva.modalidad === 'takeaway' ? 'Para llevar / Takeaway 🛍️' : 'Para tomar en Barra / Sala 🪑';
-  const totalImporte = calcularImporteReserva(guiso, reserva.raciones, reserva.modalidad).toFixed(2);
+  const desglose = calcularDesgloseImporteReserva(guiso, reserva.raciones, reserva.modalidad);
+  const totalImporte = desglose.total.toFixed(2);
+  const textoDescuento = desglose.aplicaDescuento
+    ? ` (10% dto. por 4+ raciones aplicado: -${desglose.descuento.toFixed(2)} €)`
+    : '';
   const linkGestion = generarEnlaceGestionCliente(reserva.id);
   void linkPagoPersonalizado;
 
@@ -471,7 +507,7 @@ export const generarEnlaceWhatsAppAdminAClienteConfirmacion = (
     `• Plato: ${guiso.nombre_plato}`,
     `• Cantidad: ${reserva.raciones} ${reserva.raciones === 1 ? 'ración' : 'raciones'}`,
     `• Modalidad: ${modalidadTexto}`,
-    `• Importe a abonar en el local: *${totalImporte} €*`,
+    `• Importe a abonar en el local: *${totalImporte} €*${textoDescuento}`,
     ``,
     `✅ *Confirmación y pago:*`,
     `• Por favor, confírmanos por este WhatsApp que cuentas con tu ración/recogida.`,
@@ -499,7 +535,11 @@ export const generarEnlaceWhatsAppClienteABar = (
   const fechaTexto = formatearFechaHumana(guiso.fecha);
   const modalidadTexto =
     reserva.modalidad === 'takeaway' ? 'Para llevar / Delivery 🛍️' : 'Para tomar en el bar 🪑';
-  const totalImporte = calcularImporteReserva(guiso, reserva.raciones, reserva.modalidad).toFixed(2);
+  const desglose = calcularDesgloseImporteReserva(guiso, reserva.raciones, reserva.modalidad);
+  const totalImporte = desglose.total.toFixed(2);
+  const textoDescuento = desglose.aplicaDescuento
+    ? ` (10% dto. 4+ raciones aplicado)`
+    : '';
 
   const mensaje = platoConfirmado
     ? [
@@ -510,7 +550,7 @@ export const generarEnlaceWhatsAppClienteABar = (
         `👤 Nombre: ${reserva.nombre_cliente}`,
         `📞 Teléfono: ${reserva.telefono}`,
         `🥄 Raciones: ${reserva.raciones} (${modalidadTexto})`,
-        `💶 Importe a abonar en el local: *${totalImporte} €*`,
+        `💶 Importe a abonar en el local: *${totalImporte} €*${textoDescuento}`,
         ``,
         `Confirmo definitivamente mi ración. El pago lo realizaré directamente en el local. ¡Gracias!`
       ].filter(Boolean).join('\n')
@@ -522,7 +562,7 @@ export const generarEnlaceWhatsAppClienteABar = (
         `👤 Nombre: ${reserva.nombre_cliente}`,
         `📞 Teléfono: ${reserva.telefono}`,
         `🥄 Raciones: ${reserva.raciones} (${modalidadTexto})`,
-        `💶 Importe previsto (pago en el local al confirmar): *${totalImporte} €*`,
+        `💶 Importe previsto (pago en el local al confirmar): *${totalImporte} €*${textoDescuento}`,
         ``,
         `Quedo atento/a al segundo correo para confirmar por WhatsApp cuando se alcance el mínimo. ¡Gracias!`
       ].join('\n');
@@ -630,7 +670,8 @@ export const dispararEmailGuiso = async (params: {
 
   const cfg = obtenerConfiguracionPagoGuisos();
   const fechaTexto = formatearFechaHumana(guiso.fecha);
-  const totalImporte = calcularImporteReserva(guiso, reserva.raciones, reserva.modalidad);
+  const desglose = calcularDesgloseImporteReserva(guiso, reserva.raciones, reserva.modalidad);
+  const totalImporte = desglose.total;
   const fechaCorteHumana = formatearFechaCorteHumana(guiso);
   const horaLimiteHumana =
     params.horaLimiteHumana || formatearHoraLimiteHumana((reserva as any).expira_pago_at);
@@ -653,6 +694,9 @@ export const dispararEmailGuiso = async (params: {
         horaServicio: reserva.hora_servicio,
         modalidad: reserva.modalidad,
         raciones: reserva.raciones,
+        subtotalImporte: desglose.subtotal,
+        descuentoImporte: desglose.descuento,
+        descuentoPorcentaje: desglose.descuentoPorcentaje,
         totalImporte,
         zonaMesa:
           zonaMesa ||

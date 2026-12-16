@@ -43,6 +43,9 @@ export default async function handler(req: any, res: any) {
     horaServicio,
     modalidad = 'barra', // 'barra' | 'takeaway'
     raciones = 1,
+    subtotalImporte = 0,
+    descuentoImporte = 0,
+    descuentoPorcentaje = 0,
     totalImporte = 0,
     zonaMesa = '',
     numeroBizum = '624 262 059',
@@ -87,6 +90,14 @@ export default async function handler(req: any, res: any) {
     modalidad === 'takeaway' ? 'Para llevar / Takeaway' : 'En el local (Sala/Terraza)';
   const fechaTexto = fechaHumana || fecha || 'próximamente';
   const importeFormateado = Number(totalImporte || 0).toFixed(2);
+  const descuentoNum = Number(descuentoImporte || 0);
+  const subtotalNum = Number(subtotalImporte || 0);
+  const tieneDescuento = Number(descuentoPorcentaje || 0) > 0 && descuentoNum > 0;
+  const textoDescuentoEmail = tieneDescuento
+    ? ` (incluye 10% dto. 4+ raciones: -${descuentoNum.toFixed(2)} € sobre ${subtotalNum.toFixed(2)} €)`
+    : '';
+  const textoPromoLocal =
+    modalidad !== 'takeaway' ? ' · Incluye 1 bebida y pan gratis por ración' : '';
   const waNumeroLimpio = String(telefonoWhatsAppBar || '').replace(/\D+/g, '') || '34624262059';
 
   let asunto = '';
@@ -111,9 +122,9 @@ export default async function handler(req: any, res: any) {
       `- Día de servicio: ${fechaTexto}`,
       horaServicio ? `- Hora prevista: ${horaServicio}` : '',
       `- Raciones: ${raciones}`,
-      `- Modalidad: ${modalidadTexto}`,
+      `- Modalidad: ${modalidadTexto}${textoPromoLocal}`,
       zonaMesa ? `- Ubicación: ${zonaMesa}` : '',
-      `- Importe previsto al confirmar: ${importeFormateado} €`,
+      `- Importe previsto al confirmar: ${importeFormateado} €${textoDescuentoEmail}`,
       ``,
       `Si necesitas consultar o modificar tu reserva, puedes escribirnos por WhatsApp al ${waNumeroLimpio}.`,
       ``,
@@ -154,11 +165,15 @@ export default async function handler(req: any, res: any) {
               <tr><td style="color: #94a3b8;">Día de servicio:</td><td><strong>${fechaTexto}</strong></td></tr>
               ${horaServicio ? `<tr><td style="color: #94a3b8;">Hora prevista:</td><td><strong>${horaServicio}</strong></td></tr>` : ''}
               <tr><td style="color: #94a3b8;">Raciones:</td><td><strong>${raciones} ${raciones === 1 ? 'ración' : 'raciones'}</strong></td></tr>
-              <tr><td style="color: #94a3b8;">Modalidad:</td><td><strong>${modalidadTexto}</strong></td></tr>
+              <tr><td style="color: #94a3b8;">Modalidad:</td><td><strong>${modalidadTexto}${textoPromoLocal}</strong></td></tr>
               ${zonaMesa ? `<tr><td style="color: #94a3b8;">Ubicación:</td><td><strong>${zonaMesa}</strong></td></tr>` : ''}
               <tr style="border-top: 1px solid #1e293b;">
                 <td style="color: #00f2fe; padding-top: 10px; font-weight: bold;">Importe previsto:</td>
-                <td style="color: #00f2fe; padding-top: 10px; font-size: 16px; font-weight: 900;">${importeFormateado} €</td>
+                <td style="color: #00f2fe; padding-top: 10px; font-size: 16px; font-weight: 900;">
+                  ${tieneDescuento ? `<span style="color: #94a3b8; font-size: 12px; text-decoration: line-through; margin-right: 6px;">${subtotalNum.toFixed(2)} €</span>` : ''}
+                  ${importeFormateado} €
+                  ${tieneDescuento ? `<div style="color: #fbbf24; font-size: 11px; font-weight: 700; margin-top: 2px;">🎉 Descuento 10 % (4+ raciones): -${descuentoNum.toFixed(2)} €</div>` : ''}
+                </td>
               </tr>
             </table>
           </div>
@@ -180,7 +195,7 @@ export default async function handler(req: any, res: any) {
     asunto = `¡Plato confirmado! Confirma tu reserva por WhatsApp: ${plato} - Nexus`;
 
     const waMensajeConfirmacion = encodeURIComponent(
-      `¡Hola equipo de Nexus! Confirmo mi reserva del guiso "${plato}" (${fechaTexto}) a nombre de ${nombre} (${raciones} ${raciones === 1 ? 'ración' : 'raciones'} · ${modalidadTexto} · ${importeFormateado} €). El pago lo realizaré en el local. ¡Gracias!`
+      `¡Hola equipo de Nexus! Confirmo mi reserva del guiso "${plato}" (${fechaTexto}) a nombre de ${nombre} (${raciones} ${raciones === 1 ? 'ración' : 'raciones'} · ${modalidadTexto} · ${importeFormateado} €${tieneDescuento ? ' con 10% dto. 4+ raciones' : ''}). El pago lo realizaré en el local. ¡Gracias!`
     );
     const linkWhatsAppConfirmacion = `https://wa.me/${waNumeroLimpio}?text=${waMensajeConfirmacion}`;
 
@@ -198,9 +213,9 @@ export default async function handler(req: any, res: any) {
       `- Plato: ${plato}`,
       `- Día: ${fechaTexto}`,
       horaServicio ? `- Hora: ${horaServicio}` : '',
-      `- Raciones: ${raciones} (${modalidadTexto})`,
+      `- Raciones: ${raciones} (${modalidadTexto}${textoPromoLocal})`,
       zonaMesa ? `- Mesa / Destino: ${zonaMesa}` : '',
-      `- Importe a abonar en el local: ${importeFormateado} €`,
+      `- Importe a abonar en el local: ${importeFormateado} €${textoDescuentoEmail}`,
       enlaceGestion ? `\nPara gestionar, cambiar de guiso o cancelar tu reserva: ${enlaceGestion}` : '',
       ``,
       `Café Bar Nexus · Polígono Chinales 45, Córdoba`,
@@ -224,8 +239,10 @@ export default async function handler(req: any, res: any) {
           <div style="background: linear-gradient(145deg, #062817 0%, #081a12 100%); border: 1.5px solid #10b981; border-radius: 16px; padding: 22px; margin: 22px 0; box-shadow: 0 10px 25px rgba(16, 185, 129, 0.15);">
             <div style="text-align: center; margin-bottom: 16px;">
               <span style="color: #6ee7b7; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">Importe a abonar en el local</span>
+              ${tieneDescuento ? `<div style="color: #94a3b8; font-size: 14px; text-decoration: line-through; margin-top: 4px;">${subtotalNum.toFixed(2)} €</div>` : ''}
               <div style="color: #ffffff; font-size: 32px; font-weight: 900; margin-top: 2px;">${importeFormateado} €</div>
-              <p style="color: #a7f3d0; font-size: 12px; margin: 4px 0 0 0;">(${raciones} ${raciones === 1 ? 'ración' : 'raciones'} · ${modalidadTexto})</p>
+              ${tieneDescuento ? `<p style="color: #fbbf24; font-size: 12px; font-weight: 800; margin: 4px 0 0 0;">🎉 10 % de descuento (4+ raciones): -${descuentoNum.toFixed(2)} €</p>` : ''}
+              <p style="color: #a7f3d0; font-size: 12px; margin: 4px 0 0 0;">(${raciones} ${raciones === 1 ? 'ración' : 'raciones'} · ${modalidadTexto}${textoPromoLocal})</p>
             </div>
 
             <div style="background-color: rgba(0, 0, 0, 0.4); border-radius: 12px; padding: 14px; margin-bottom: 16px; font-size: 13px; line-height: 1.6;">

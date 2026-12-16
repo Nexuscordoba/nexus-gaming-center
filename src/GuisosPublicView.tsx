@@ -29,6 +29,7 @@ import {
   estaEnPlanB,
   haSuperadoFechaHoraCorte,
   calcularImporteReserva,
+  calcularDesgloseImporteReserva,
   formatearFechaHumana,
   formatearFechaCorteHumana,
   generarEnlaceWhatsAppClienteABar,
@@ -490,6 +491,12 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         }
       }
 
+      const importeTotalCalculado = calcularImporteReserva(
+        guisoActivoModal,
+        racionesNuevas,
+        modalidadReserva
+      );
+
       const nuevaReservaPayload = {
         guiso_id: guisoActivoModal.id,
         nombre_cliente: nombreCliente.trim(),
@@ -497,6 +504,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         email: emailCliente.trim() ? emailCliente.trim() : null,
         raciones: racionesNuevas,
         modalidad: modalidadReserva,
+        importe_total: importeTotalCalculado,
         estado_pago: 'pendiente' as const,
         expira_pago_at: expiraISO,
         hora_servicio: horaServicio,
@@ -669,16 +677,32 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
           ? (reservaExistente.comensales || reservaExistente.raciones || 1) + racionesNuevasAñadir
           : racionesTotales;
 
-      // Actualizar raciones y comensales en reservas_guisos
+      const nuevoImporteTotal = calcularImporteReserva(
+        guiso,
+        racionesTotales,
+        reservaExistente.modalidad
+      );
+
+      // Actualizar raciones, comensales e importe_total en reservas_guisos (con fallback si no existe columna importe_total)
       const { error: updErr } = await supabase
         .from('reservas_guisos')
         .update({
           raciones: racionesTotales,
-          comensales: comensalesNuevos
+          comensales: comensalesNuevos,
+          importe_total: nuevoImporteTotal
         })
         .eq('id', reservaExistente.id);
 
-      if (updErr) throw updErr;
+      if (updErr) {
+        const { error: updFallbackErr } = await supabase
+          .from('reservas_guisos')
+          .update({
+            raciones: racionesTotales,
+            comensales: comensalesNuevos
+          })
+          .eq('id', reservaExistente.id);
+        if (updFallbackErr) throw updFallbackErr;
+      }
 
       // Si tiene mesa asignada en reservas_mesas, actualizar comensales y nota
       try {
@@ -1325,6 +1349,32 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                     <h3 className="text-xs sm:text-sm font-black text-white uppercase">Pago en el local</h3>
                     <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
                       <strong className="text-white">Pagas directamente en el local</strong> al disfrutarlo en sala o al pasar a recoger tu pedido.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* PROMOCIONES DE LANZAMIENTO */}
+              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-3xl mx-auto text-left">
+                <div className="rounded-2xl border border-amber-500/35 bg-gradient-to-r from-amber-500/15 to-orange-500/10 px-4 py-3 flex items-center gap-3">
+                  <span className="text-xl shrink-0">🎉</span>
+                  <div>
+                    <p className="text-xs sm:text-sm font-black text-amber-300">
+                      10 % de descuento automático
+                    </p>
+                    <p className="text-[11px] sm:text-xs text-slate-300">
+                      En pedidos de <strong className="text-white">4 raciones o más</strong>.
+                    </p>
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 px-4 py-3 flex items-center gap-3">
+                  <span className="text-xl shrink-0">🥖🥤</span>
+                  <div>
+                    <p className="text-xs sm:text-sm font-black text-emerald-300">
+                      Bebida y pan gratuitos
+                    </p>
+                    <p className="text-[11px] sm:text-xs text-slate-300">
+                      Al elegir <strong className="text-white">comer en el local</strong> (1 por ración).
                     </p>
                   </div>
                 </div>
@@ -2036,6 +2086,15 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                       </span>
                     </button>
                   </div>
+
+                  {modalidadReserva === 'barra' && (
+                    <div className="mt-3 rounded-xl border border-emerald-500/40 bg-emerald-950/35 px-3.5 py-2.5 flex items-center gap-2 text-xs text-emerald-200 font-semibold">
+                      <span className="text-base shrink-0">🥖🥤</span>
+                      <span>
+                        <strong>Promoción en el local:</strong> Incluye <strong>1 bebida y pan gratis por ración</strong>.
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* AVISO AUTOMÁTICO SI TODAS LAS MESAS ESTÁN COMPLETAS */}
@@ -2224,19 +2283,33 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                       </button>
                     </div>
 
-                    <div className="text-right">
-                      <span className="text-xs uppercase font-bold text-slate-400 block">
-                        Total Reserva
-                      </span>
-                      <span className="text-xl sm:text-2xl font-black text-emerald-400">
-                        {calcularImporteReserva(
-                          guisoActivoModal,
-                          racionesReserva,
-                          modalidadReserva
-                        ).toFixed(2)}{' '}
-                        €
-                      </span>
-                    </div>
+                    {(() => {
+                      const desglose = calcularDesgloseImporteReserva(
+                        guisoActivoModal,
+                        racionesReserva,
+                        modalidadReserva
+                      );
+                      return (
+                        <div className="text-right space-y-0.5">
+                          <span className="text-xs uppercase font-bold text-slate-400 block">
+                            Total a pagar en el local
+                          </span>
+                          {desglose.aplicaDescuento && (
+                            <div className="space-y-0.5">
+                              <span className="text-xs text-slate-400 line-through block">
+                                {desglose.subtotal.toFixed(2).replace('.', ',')} €
+                              </span>
+                              <span className="text-[11px] font-bold text-amber-300 block">
+                                Descuento 10 % (4+ raciones): -{desglose.descuento.toFixed(2).replace('.', ',')} €
+                              </span>
+                            </div>
+                          )}
+                          <span className="text-xl sm:text-2xl font-black text-emerald-400 block">
+                            {desglose.total.toFixed(2).replace('.', ',')} €
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -2340,18 +2413,34 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                       <span>Confirmación por WhatsApp · Pago en el local</span>
                     </div>
 
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Importe a abonar directamente en el local por tus{' '}
-                      <strong>{reservaCompletada.reserva.raciones} raciones</strong>:{' '}
-                      <strong className="text-emerald-400 text-sm">
-                        {calcularImporteReserva(
-                          reservaCompletada.guiso,
-                          reservaCompletada.reserva.raciones,
-                          reservaCompletada.reserva.modalidad
-                        ).toFixed(2)}{' '}
-                        €
-                      </strong>
-                    </p>
+                    {(() => {
+                      const desglosePost = calcularDesgloseImporteReserva(
+                        reservaCompletada.guiso,
+                        reservaCompletada.reserva.raciones,
+                        reservaCompletada.reserva.modalidad
+                      );
+                      return (
+                        <div className="text-xs text-slate-300 leading-relaxed space-y-1">
+                          <p>
+                            Importe a abonar directamente en el local por tus{' '}
+                            <strong>{reservaCompletada.reserva.raciones} raciones</strong>:{' '}
+                            {desglosePost.aplicaDescuento && (
+                              <span className="text-slate-400 line-through mr-1.5">
+                                {desglosePost.subtotal.toFixed(2).replace('.', ',')} €
+                              </span>
+                            )}
+                            <strong className="text-emerald-400 text-sm">
+                              {desglosePost.total.toFixed(2).replace('.', ',')} €
+                            </strong>
+                          </p>
+                          {desglosePost.aplicaDescuento && (
+                            <p className="text-[11px] font-bold text-amber-300">
+                              🎉 Descuento 10 % (4+ raciones): -{desglosePost.descuento.toFixed(2).replace('.', ',')} € aplicado
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <p className="text-[11px] text-slate-400 leading-relaxed">
                       No pagas nada por adelantado. Pulsa el botón de WhatsApp (624 26 20 59) para confirmar definitivamente tu asistencia o recogida.
                     </p>
@@ -2644,13 +2733,14 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
               /* CASO B: DETALLE Y ACCIONES DE LA RESERVA SELECCIONADA */
               (() => {
                 const guisoActual = guisos.find((g) => g.id === reservaSeleccionada.guiso_id);
-                const precioTotal = guisoActual
-                  ? calcularImporteReserva(
+                const desgloseGestion = guisoActual
+                  ? calcularDesgloseImporteReserva(
                       guisoActual,
                       reservaSeleccionada.raciones,
                       reservaSeleccionada.modalidad
                     )
-                  : 0;
+                  : null;
+                const precioTotal = desgloseGestion ? desgloseGestion.total : 0;
 
                 const waUrl = guisoActual
                   ? generarEnlaceWhatsAppClienteABar(
@@ -2707,9 +2797,19 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                         </div>
 
                         <div className="text-right">
+                          {desgloseGestion?.aplicaDescuento && (
+                            <span className="text-[10px] text-slate-400 line-through block font-mono">
+                              {desgloseGestion.subtotal.toFixed(2).replace('.', ',')} €
+                            </span>
+                          )}
                           <span className="text-sm font-black text-emerald-400 font-mono">
-                            {precioTotal.toFixed(2)} €
+                            {precioTotal.toFixed(2).replace('.', ',')} €
                           </span>
+                          {desgloseGestion?.aplicaDescuento && (
+                            <span className="text-[10px] font-bold text-amber-300 block">
+                              Dto. 10 % (4+ raciones): -{desgloseGestion.descuento.toFixed(2).replace('.', ',')} €
+                            </span>
+                          )}
                           <span className="text-[10px] text-slate-400 block">
                             {reservaSeleccionada.raciones}{' '}
                             {reservaSeleccionada.raciones === 1 ? 'ración' : 'raciones'} ·{' '}
