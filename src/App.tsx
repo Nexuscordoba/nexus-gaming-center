@@ -1028,12 +1028,12 @@ export default function App() {
       {/* QUIÉNES SOMOS */}
       <section className="max-w-6xl mx-auto px-5 pb-10 w-full">
         <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-8 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04] grid gap-6 md:grid-cols-[0.95fr_1.05fr] items-center">
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[16/10]">
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[4/3]">
             <img
               src="/images/equipo.jpg"
               alt="Equipo de Café Bar Nexus en Córdoba"
               loading="lazy"
-              className="h-full w-full object-cover object-center"
+              className="h-full w-full object-cover object-[center_65%]"
             />
           </div>
           <div className="space-y-3">
@@ -1118,12 +1118,12 @@ export default function App() {
             </div>
 
             <div className="flex flex-col justify-between gap-4 md:border-l md:border-white/10 md:pl-10">
-              <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[16/9]">
+              <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[4/3]">
                 <img
                   src="/images/fachada.jpg"
                   alt="Fachada de Café Bar Nexus en Av. de Chinales 45, 14007 Córdoba"
                   loading="lazy"
-                  className="h-full w-full object-cover object-center"
+                  className="h-full w-full object-cover object-[center_45%]"
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">

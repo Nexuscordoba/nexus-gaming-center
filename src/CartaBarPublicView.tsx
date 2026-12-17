@@ -82,18 +82,10 @@ export default function CartaBarPublicView({
       { src: '/images/plato-albondigas.jpg', label: 'Albóndigas caseras en salsa' },
       { src: '/images/plato-croquetas.jpg', label: 'Croquetas caseras' },
       { src: '/images/plato-empanado.jpg', label: 'Filete empanado con guarnición' },
-      { src: '/images/plato-ensalada.jpg', label: 'Ensalada fresca de la casa' },
+      { src: '/images/plato-ensalada.jpg', label: 'Ensalada mixta de la casa' },
       { src: '/images/plato-ensaladilla.jpg', label: 'Ensaladilla rusa casera' },
       { src: '/images/plato-lomo.jpg', label: 'Lomo a la plancha' },
-      { src: '/images/plato-revuelto.jpg', label: 'Revuelto casero' },
-      { src: '/images/carrusel/Carrusel-menu-1.jpg', label: 'Plato del menú del día' },
-      { src: '/images/carrusel/Carrusel-menu-2.jpg', label: 'Cocina casera diaria' },
-      { src: '/images/carrusel/Carrusel-menu-3.jpg', label: 'Primer plato de cuchara' },
-      { src: '/images/carrusel/Carrusel-menu-4.jpg', label: 'Segundo plato del día' },
-      { src: '/images/carrusel/Carrusel-menu-5.jpg', label: 'Sugerencia de cocina' },
-      { src: '/images/carrusel/Carrusel-menu-6.jpg', label: 'Menú completo 12 €' },
-      { src: '/images/carrusel/Carrusel-menu-7.jpg', label: 'Especialidad de la casa' },
-      { src: '/images/carrusel/Carrusel-menu-8.jpg', label: 'Platos recién hechos' }
+      { src: '/images/plato-revuelto.jpg', label: 'Revuelto casero de verduras' }
     ],
     []
   );
@@ -391,11 +383,11 @@ export default function CartaBarPublicView({
       <section className="relative overflow-hidden py-14 sm:py-20 border-b border-white/10">
         <div className="absolute inset-0 z-0">
           <img
-            src="/images/terraza-portada.jpg"
-            alt="Terraza y entrada de Café Bar Nexus en Av. de Chinales 45"
-            className="w-full h-full object-cover object-center opacity-75 brightness-95 contrast-105"
+            src="/images/barra.jpg"
+            alt="Barra interior de Café Bar Nexus en Av. de Chinales 45"
+            className="w-full h-full object-cover object-center opacity-70 brightness-90 contrast-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/65 to-[#0b0f17]/35" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/70 to-[#0b0f17]/40" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(245,158,11,0.16),_transparent_55%)]" />
         </div>
 
@@ -708,7 +700,7 @@ export default function CartaBarPublicView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-5 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
                 {fotosMenuDelDia.map((foto, idx) => (
                   <button
                     key={foto.src}
