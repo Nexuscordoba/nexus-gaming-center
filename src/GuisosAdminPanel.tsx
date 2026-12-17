@@ -121,6 +121,39 @@ const formatFechaISO = (d: Date): string => {
   return `${year}-${month}-${day}`;
 };
 
+const normalizarFechaISO = (fecha?: string | null): string => {
+  const raw = String(fecha || '').trim();
+  const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : raw;
+};
+
+const sumarDiasISO = (fechaISO: string, deltaDias: number): string => {
+  const norm = normalizarFechaISO(fechaISO);
+  if (!norm) return '';
+  const d = new Date(`${norm}T12:00:00`);
+  if (isNaN(d.getTime())) return norm;
+  d.setDate(d.getDate() + deltaDias);
+  return formatFechaISO(d);
+};
+
+const calcularOffsetSemanaDeFecha = (fechaISO: string): number => {
+  const norm = normalizarFechaISO(fechaISO);
+  const target = new Date(`${norm}T12:00:00`);
+  if (isNaN(target.getTime())) return 0;
+
+  const hoy = new Date();
+  const hoyMid = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), 12, 0, 0);
+  const hoyDow = hoyMid.getDay();
+  const lunesActual = new Date(hoyMid);
+  lunesActual.setDate(hoyMid.getDate() + (hoyDow === 0 ? -6 : 1 - hoyDow));
+
+  const targetDow = target.getDay();
+  const lunesTarget = new Date(target);
+  lunesTarget.setDate(target.getDate() + (targetDow === 0 ? -6 : 1 - targetDow));
+
+  return Math.round((lunesTarget.getTime() - lunesActual.getTime()) / (7 * 24 * 60 * 60 * 1000));
+};
+
 const obtenerDiasSemana = (offsetSemanas: number = 0): Array<{ label: string; fecha: string; corto: string }> => {
   const hoy = new Date();
   const dayOfWeek = hoy.getDay(); // 0 domingo, 1 lunes...
@@ -244,6 +277,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
   const [loteEstado, setLoteEstado] = useState<'' | EstadoGuiso>('');
   const [loteMargenCorte, setLoteMargenCorte] = useState<'' | '0' | '1' | '2'>('');
   const [loteHoraCorte, setLoteHoraCorte] = useState<string>('');
+  const [loteNuevaFecha, setLoteNuevaFecha] = useState<string>('');
   const [ejecutandoLote, setEjecutandoLote] = useState<boolean>(false);
 
   // Estado del panel desplegable "🗑️ Borrar por días..."
@@ -372,7 +406,12 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
       if (resGuisos.error) {
         console.error('Error cargando guisos_programados:', resGuisos.error);
       } else if (resGuisos.data) {
-        setGuisos(resGuisos.data as GuisoProgramado[]);
+        const normalizados = (resGuisos.data as GuisoProgramado[]).map((g) => ({
+          ...g,
+          fecha: normalizarFechaISO(g.fecha),
+          fecha_corte: g.fecha_corte ? normalizarFechaISO(g.fecha_corte) : g.fecha_corte
+        }));
+        setGuisos(normalizados);
       }
 
       if (resReservas.error) {
@@ -569,10 +608,21 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
 
   // Al cambiar la fecha exacta manualmente en el input date
   const cambiarFechaServicioManual = (nuevaFechaServicio: string) => {
-    setFechaPlato(nuevaFechaServicio);
-    setFechasSeleccionadas([nuevaFechaServicio]);
-    if (nuevaFechaServicio) {
-      setFechaCorte(calcularFechaCorteMenosDias(nuevaFechaServicio, margenDiasCorte));
+    const norm = normalizarFechaISO(nuevaFechaServicio);
+    setFechaPlato(norm);
+    setFechasSeleccionadas(norm ? [norm] : []);
+    if (norm) {
+      setSemanaSelectorOffset(calcularOffsetSemanaDeFecha(norm));
+      setFechaCorte(calcularFechaCorteMenosDias(norm, margenDiasCorte));
+    }
+  };
+
+  // Mover rápidamente la fecha de servicio del formulario (-1 día / +1 día) ajustando la fecha de corte
+  const moverFechaFormularioDias = (deltaDias: number) => {
+    const base = normalizarFechaISO(fechaPlato) || hoyInicial;
+    const nuevaFecha = sumarDiasISO(base, deltaDias);
+    if (nuevaFecha) {
+      cambiarFechaServicioManual(nuevaFecha);
     }
   };
 
@@ -696,15 +746,30 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     }
   };
 
+  // Sincroniza la fecha en reservas_mesas si el guiso tiene reservas en sala vinculadas (best-effort)
+  const sincronizarFechaMesasGuiso = async (guisoId: string, nuevaFecha: string) => {
+    try {
+      const reservasIds = reservas.filter((r) => r.guiso_id === guisoId).map((r) => r.id);
+      if (reservasIds.length === 0) return;
+      await supabase
+        .from('reservas_mesas')
+        .update({ fecha: nuevaFecha })
+        .in('reserva_guiso_id', reservasIds);
+    } catch (err) {
+      console.warn('Aviso sincronizando fecha en reservas_mesas:', err);
+    }
+  };
+
   // Guardar guiso (Soporta edición individual o inserción masiva en varios días seleccionados)
   const guardarGuiso = async (e: React.FormEvent) => {
     e.preventDefault();
+    const fechaDestinoUnica = normalizarFechaISO(fechaPlato);
     const diasDestino =
       editandoGuisoId || fechasSeleccionadas.length === 0
-        ? [fechaPlato]
-        : [...fechasSeleccionadas].sort();
+        ? [fechaDestinoUnica]
+        : [...fechasSeleccionadas].map(normalizarFechaISO).filter(Boolean).sort();
 
-    if (!nombrePlato.trim() || diasDestino.length === 0 || guardandoGuiso) return;
+    if (!nombrePlato.trim() || diasDestino.length === 0 || !diasDestino[0] || guardandoGuiso) return;
 
     const minNum = Math.max(1, parseInt(minRaciones, 10) || 8);
     const pBarra = Math.max(0, parseFloat(precioBarra) || 0);
@@ -712,16 +777,17 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     const refFecha = diasDestino[0];
     // Margen relativo de días de corte respecto a la fecha de servicio (por defecto 1 día antes a las 21:00)
     const margenDias =
-      margenDiasCorte && margenDiasCorte > 0
+      margenDiasCorte >= 0 && fechaCorte
         ? margenDiasCorte
         : fechaCorte && refFecha
-        ? Math.max(1, calcularDiferenciaDiasCorte(refFecha, fechaCorte))
+        ? Math.max(0, calcularDiferenciaDiasCorte(refFecha, fechaCorte))
         : 1;
 
     setGuardandoGuiso(true);
     try {
       if (editandoGuisoId) {
-        const fechaCorteFinal = fechaCorte || calcularFechaCorteMenosDias(fechaPlato, margenDias);
+        const fechaCorteFinal =
+          normalizarFechaISO(fechaCorte) || calcularFechaCorteMenosDias(fechaDestinoUnica, margenDias);
         const guisoPrevio = guisos.find((g) => g.id === editandoGuisoId);
         // Regla de permanencia: un plato confirmado NUNCA vuelve a 'buscando_minimo'
         const estadoFinal =
@@ -730,7 +796,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
             : estadoPlato;
 
         const payloadBase = {
-          fecha: fechaPlato,
+          fecha: fechaDestinoUnica,
           hora_corte: (horaCorte || '21:00').trim(),
           nombre_plato: nombrePlato.trim(),
           descripcion: descripcionPlato.trim(),
@@ -755,7 +821,23 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
             .eq('id', editandoGuisoId);
           if (fallbackErr) throw fallbackErr;
         }
-        notificar(`Guiso "${payloadBase.nombre_plato}" actualizado correctamente.`, 'ok');
+
+        if (guisoPrevio && normalizarFechaISO(guisoPrevio.fecha) !== fechaDestinoUnica) {
+          await sincronizarFechaMesasGuiso(editandoGuisoId, fechaDestinoUnica);
+        }
+
+        // Mantener visible el guiso en la columna derecha aunque haya cambiado de día o de semana
+        if (modoFiltroSemana !== 'TODAS') {
+          setSemanaListadoOffset(calcularOffsetSemanaDeFecha(fechaDestinoUnica));
+          if (modoFiltroSemana === 'DIA_CONCRETO') {
+            setDiaFiltroListado(fechaDestinoUnica);
+          }
+        }
+
+        notificar(
+          `Guiso "${payloadBase.nombre_plato}" actualizado (${formatearFechaHumana(fechaDestinoUnica)}).`,
+          'ok'
+        );
       } else {
         // Inserción para todos los días seleccionados: CADA DÍA calcula dinámicamente su fecha_corte relativa a su propia fecha_servicio
         const filasConFechaCorte = diasDestino.map((fDia) => ({
@@ -870,11 +952,15 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
   };
 
   const cargarParaEditar = (guiso: GuisoProgramado) => {
-    const fCorteEfectiva = obtenerFechaCorteEfectiva(guiso);
-    const diff = calcularDiferenciaDiasCorte(guiso.fecha, fCorteEfectiva);
+    const fechaNorm = normalizarFechaISO(guiso.fecha);
+    const fCorteEfectiva = normalizarFechaISO(
+      obtenerFechaCorteEfectiva({ ...guiso, fecha: fechaNorm })
+    );
+    const diff = calcularDiferenciaDiasCorte(fechaNorm, fCorteEfectiva);
     setEditandoGuisoId(guiso.id);
-    setFechaPlato(guiso.fecha);
-    setFechasSeleccionadas([guiso.fecha]);
+    setSemanaSelectorOffset(calcularOffsetSemanaDeFecha(fechaNorm));
+    setFechaPlato(fechaNorm);
+    setFechasSeleccionadas([fechaNorm]);
     setMargenDiasCorte(diff);
     setFechaCorte(fCorteEfectiva);
     setHoraCorte(guiso.hora_corte || '21:00');
@@ -1108,8 +1194,10 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     }
 
     const tieneMargenCorte = loteMargenCorte !== '';
+    const nuevaFechaNorm = normalizarFechaISO(loteNuevaFecha);
+    const tieneNuevaFecha = /^\d{4}-\d{2}-\d{2}$/.test(nuevaFechaNorm);
 
-    if (Object.keys(camposActualizar).length === 0 && !tieneMargenCorte) {
+    if (Object.keys(camposActualizar).length === 0 && !tieneMargenCorte && !tieneNuevaFecha) {
       notificar('Rellena al menos un campo en la barra de edición en bloque para aplicarlo.', 'info');
       return;
     }
@@ -1147,15 +1235,46 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
         }
       }
 
-      if (tieneMargenCorte) {
-        const diasAntes = parseInt(loteMargenCorte, 10) || 0;
+      if (tieneMargenCorte || tieneNuevaFecha) {
         const seleccionadosObjs = guisos.filter((g) => idsSeleccionados.includes(g.id));
         for (const g of seleccionadosObjs) {
-          const nuevaFechaCorte = calcularFechaCorteMenosDias(g.fecha, diasAntes);
-          await supabase
+          const fechaActualGuiso = normalizarFechaISO(g.fecha);
+          const fechaDestino = tieneNuevaFecha ? nuevaFechaNorm : fechaActualGuiso;
+          const diasAntes = tieneMargenCorte
+            ? parseInt(loteMargenCorte, 10) || 0
+            : calcularDiferenciaDiasCorte(fechaActualGuiso, obtenerFechaCorteEfectiva(g));
+          const nuevaFechaCorte = calcularFechaCorteMenosDias(fechaDestino, diasAntes);
+
+          const updateData: Record<string, any> = { fecha_corte: nuevaFechaCorte };
+          if (tieneNuevaFecha) {
+            updateData.fecha = fechaDestino;
+          }
+
+          const { error: errFecha } = await supabase
             .from('guisos_programados')
-            .update({ fecha_corte: nuevaFechaCorte })
+            .update(updateData)
             .eq('id', g.id);
+
+          if (errFecha && tieneNuevaFecha) {
+            const { error: fallbackFechaErr } = await supabase
+              .from('guisos_programados')
+              .update({ fecha: fechaDestino })
+              .eq('id', g.id);
+            if (fallbackFechaErr) throw fallbackFechaErr;
+          } else if (errFecha) {
+            throw errFecha;
+          }
+
+          if (tieneNuevaFecha && fechaActualGuiso !== fechaDestino) {
+            await sincronizarFechaMesasGuiso(g.id, fechaDestino);
+          }
+        }
+
+        if (tieneNuevaFecha && modoFiltroSemana !== 'TODAS') {
+          setSemanaListadoOffset(calcularOffsetSemanaDeFecha(nuevaFechaNorm));
+          if (modoFiltroSemana === 'DIA_CONCRETO') {
+            setDiaFiltroListado(nuevaFechaNorm);
+          }
         }
       }
 
@@ -1169,9 +1288,66 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
       setLoteEstado('');
       setLoteMargenCorte('');
       setLoteHoraCorte('');
+      setLoteNuevaFecha('');
       await cargarGuisosYReservas();
     } catch (err: any) {
       notificar('Error en edición masiva: ' + err.message, 'error');
+    } finally {
+      setEjecutandoLote(false);
+    }
+  };
+
+  // DESPLAZAMIENTO RÁPIDO EN BLOQUE (-1 día / +1 día) MANTENIENDO EL MARGEN DE CORTE Y RESERVAS
+  const moverSeleccionadosDias = async (deltaDias: number) => {
+    if (idsSeleccionados.length === 0 || ejecutandoLote) return;
+    const seleccionadosObjs = guisos.filter((g) => idsSeleccionados.includes(g.id));
+    if (seleccionadosObjs.length === 0) return;
+
+    setEjecutandoLote(true);
+    try {
+      let primeraNuevaFecha = '';
+      for (const g of seleccionadosObjs) {
+        const fechaActual = normalizarFechaISO(g.fecha);
+        const nuevaFecha = sumarDiasISO(fechaActual, deltaDias);
+        if (!nuevaFecha) continue;
+        if (!primeraNuevaFecha) primeraNuevaFecha = nuevaFecha;
+
+        const diasAntes =
+          loteMargenCorte !== ''
+            ? parseInt(loteMargenCorte, 10) || 0
+            : calcularDiferenciaDiasCorte(fechaActual, obtenerFechaCorteEfectiva(g));
+        const nuevaFechaCorte = calcularFechaCorteMenosDias(nuevaFecha, diasAntes);
+
+        const { error } = await supabase
+          .from('guisos_programados')
+          .update({ fecha: nuevaFecha, fecha_corte: nuevaFechaCorte })
+          .eq('id', g.id);
+
+        if (error) {
+          const { error: fallbackErr } = await supabase
+            .from('guisos_programados')
+            .update({ fecha: nuevaFecha })
+            .eq('id', g.id);
+          if (fallbackErr) throw fallbackErr;
+        }
+
+        await sincronizarFechaMesasGuiso(g.id, nuevaFecha);
+      }
+
+      if (primeraNuevaFecha && modoFiltroSemana !== 'TODAS') {
+        setSemanaListadoOffset(calcularOffsetSemanaDeFecha(primeraNuevaFecha));
+        if (modoFiltroSemana === 'DIA_CONCRETO') {
+          setDiaFiltroListado(primeraNuevaFecha);
+        }
+      }
+
+      notificar(
+        `📅 ${seleccionadosObjs.length} guiso(s) movido(s) ${deltaDias > 0 ? `+${deltaDias}` : deltaDias} día(s) con su fecha de cierre ajustada.`,
+        'ok'
+      );
+      await cargarGuisosYReservas();
+    } catch (err: any) {
+      notificar('Error moviendo guisos de día: ' + (err?.message || 'Error desconocido'), 'error');
     } finally {
       setEjecutandoLote(false);
     }
@@ -1588,20 +1764,42 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
               })}
             </div>
 
-            {/* RESUMEN DE DÍAS SELECCIONADOS O SELECTOR DE FECHA EXACTA */}
-            <div className="flex items-center justify-between gap-2 pt-0.5">
+            {/* RESUMEN DE DÍAS SELECCIONADOS O SELECTOR DE FECHA EXACTA + BOTONES -1/+1 DÍA */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <span className="text-[10px] font-bold text-slate-400">
                 {fechasSeleccionadas.length > 1 && !editandoGuisoId
                   ? `✅ ${fechasSeleccionadas.length} días marcados para publicar`
                   : '🍽️ Fecha exacta de servicio:'}
               </span>
-              <input
-                type="date"
-                required
-                value={fechaPlato}
-                onChange={(e) => cambiarFechaServicioManual(e.target.value)}
-                className="bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs font-bold text-white outline-none"
-              />
+              <div className="flex items-center gap-1">
+                {(editandoGuisoId || fechasSeleccionadas.length <= 1) && (
+                  <button
+                    type="button"
+                    onClick={() => moverFechaFormularioDias(-1)}
+                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-black text-slate-200 cursor-pointer whitespace-nowrap"
+                    title="Mover al día anterior"
+                  >
+                    ◀ -1 día
+                  </button>
+                )}
+                <input
+                  type="date"
+                  required
+                  value={fechaPlato}
+                  onChange={(e) => cambiarFechaServicioManual(e.target.value)}
+                  className="bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs font-bold text-white outline-none"
+                />
+                {(editandoGuisoId || fechasSeleccionadas.length <= 1) && (
+                  <button
+                    type="button"
+                    onClick={() => moverFechaFormularioDias(1)}
+                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-black text-slate-200 cursor-pointer whitespace-nowrap"
+                    title="Mover al día siguiente"
+                  >
+                    +1 día ▶
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* FECHA Y HORA DE CORTE PREVENTA + BOTONES DE MARGEN RÁPIDO */}
@@ -2383,7 +2581,25 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                   <span className="text-xs font-black text-indigo-200">
                     ⚡ {idsSeleccionados.length} guiso(s) seleccionado(s) — Edición Masiva en Bloque:
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={ejecutandoLote}
+                      onClick={() => moverSeleccionadosDias(-1)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-black text-[11px] cursor-pointer whitespace-nowrap"
+                      title="Mover los guisos seleccionados 1 día atrás ajustando su cierre de preventa"
+                    >
+                      ◀ -1 día
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ejecutandoLote}
+                      onClick={() => moverSeleccionadosDias(1)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-black text-[11px] cursor-pointer whitespace-nowrap"
+                      title="Mover los guisos seleccionados 1 día adelante ajustando su cierre de preventa"
+                    >
+                      +1 día ▶
+                    </button>
                     <button
                       type="button"
                       disabled={ejecutandoLote}
@@ -2402,7 +2618,19 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 items-end">
+                <div className="grid grid-cols-2 sm:grid-cols-7 gap-1.5 items-end">
+                  <div>
+                    <label className="text-[9px] font-bold uppercase text-amber-300 block">
+                      📅 Mover a fecha
+                    </label>
+                    <input
+                      type="date"
+                      value={loteNuevaFecha}
+                      onChange={(e) => setLoteNuevaFecha(e.target.value)}
+                      className="w-full bg-slate-950 border border-amber-500/40 rounded-lg px-2 py-1 text-xs text-white"
+                    />
+                  </div>
+
                   <div>
                     <label className="text-[9px] font-bold uppercase text-slate-400 block">
                       Mín. Raciones
