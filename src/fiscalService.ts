@@ -58,24 +58,32 @@ export function calcularDesgloseImpuestosLineas(
   let totalConIva10 = redondearMoneda(suma10SinDtoGen * factorDtoGeneral);
   let totalConIva21 = redondearMoneda(suma21SinDtoGen * factorDtoGeneral);
 
-  const objetivoTotal = Math.max(
-    0,
+  const objetivoTotal =
     totalFinalObjetivo !== undefined && Number.isFinite(totalFinalObjetivo)
       ? redondearMoneda(totalFinalObjetivo)
-      : redondearMoneda((suma10SinDtoGen + suma21SinDtoGen) * factorDtoGeneral)
-  );
+      : redondearMoneda((suma10SinDtoGen + suma21SinDtoGen) * factorDtoGeneral);
 
-  // Evitar totales o bases negativas por promociones/descuentos que superen un tipo de IVA o el total
-  if (objetivoTotal <= 0) {
+  // Evitar tramos de signo opuesto por promociones/descuentos que superen un tipo de IVA o el total,
+  // manteniendo los importes negativos en facturas rectificativas (objetivoTotal < 0)
+  if (objetivoTotal === 0) {
     totalConIva10 = 0;
     totalConIva21 = 0;
-  } else {
+  } else if (objetivoTotal > 0) {
     if (totalConIva10 < 0) {
       totalConIva21 = Math.max(0, redondearMoneda(totalConIva21 + totalConIva10));
       totalConIva10 = 0;
     }
     if (totalConIva21 < 0) {
       totalConIva10 = Math.max(0, redondearMoneda(totalConIva10 + totalConIva21));
+      totalConIva21 = 0;
+    }
+  } else {
+    if (totalConIva10 > 0) {
+      totalConIva21 = Math.min(0, redondearMoneda(totalConIva21 + totalConIva10));
+      totalConIva10 = 0;
+    }
+    if (totalConIva21 > 0) {
+      totalConIva10 = Math.min(0, redondearMoneda(totalConIva10 + totalConIva21));
       totalConIva21 = 0;
     }
   }
@@ -315,6 +323,47 @@ function obtenerTituloLegalDocumento(factura: any): {
 }
 
 /**
+ * Calcula el desglose de IVA (10% y 21%) para impresión de tickets/facturas,
+ * con respaldo a base_imponible/cuota_iva de BD si el documento no tiene líneas.
+ */
+function obtenerDesgloseParaImpresion(factura: any): {
+  base10Print: number;
+  iva10Print: number;
+  base21Print: number;
+  iva21Print: number;
+} {
+  const lineas: LineaTicketFiscal[] = Array.isArray(factura.lineas) ? factura.lineas : [];
+  const desgloseIvaFactura = calcularDesgloseImpuestosLineas(
+    lineas,
+    Number(factura.descuento_general_porcentaje || 0),
+    factura.total_final !== undefined ? Number(factura.total_final) : undefined
+  );
+
+  let base10Print = redondearMoneda(Number(factura.base_imponible_10 ?? desgloseIvaFactura.base_imponible_10));
+  let iva10Print = redondearMoneda(Number(factura.iva_10 ?? desgloseIvaFactura.iva_10));
+  let base21Print = redondearMoneda(Number(factura.base_imponible_21 ?? desgloseIvaFactura.base_imponible_21));
+  let iva21Print = redondearMoneda(Number(factura.iva_21 ?? desgloseIvaFactura.iva_21));
+
+  if (
+    lineas.length === 0 &&
+    base10Print === 0 &&
+    base21Print === 0 &&
+    Math.abs(Number(factura.base_imponible || 0)) > 0
+  ) {
+    const tipoIva = Number(factura.tipo_iva_aplicado || 10) === 21 ? 21 : 10;
+    if (tipoIva === 21) {
+      base21Print = redondearMoneda(Number(factura.base_imponible));
+      iva21Print = redondearMoneda(Number(factura.cuota_iva || 0));
+    } else {
+      base10Print = redondearMoneda(Number(factura.base_imponible));
+      iva10Print = redondearMoneda(Number(factura.cuota_iva || 0));
+    }
+  }
+
+  return { base10Print, iva10Print, base21Print, iva21Print };
+}
+
+/**
  * Genera el ticket estructurado en texto plano puro de 7-bit ASCII, formateado para rollos térmicos de 80mm o 58mm.
  * Diseño minimalista con saltos de línea limpios, sin separadores ASCII.
  */
@@ -392,15 +441,7 @@ export function generarTicketTextoRawBT(
   });
 
   const lineas: LineaTicketFiscal[] = Array.isArray(factura.lineas) ? factura.lineas : [];
-  const desgloseIvaFactura = calcularDesgloseImpuestosLineas(
-    lineas,
-    Number(factura.descuento_general_porcentaje || 0),
-    factura.total_final !== undefined ? Number(factura.total_final) : undefined
-  );
-  const base10Print = redondearMoneda(Number(factura.base_imponible_10 ?? desgloseIvaFactura.base_imponible_10));
-  const iva10Print = redondearMoneda(Number(factura.iva_10 ?? desgloseIvaFactura.iva_10));
-  const base21Print = redondearMoneda(Number(factura.base_imponible_21 ?? desgloseIvaFactura.base_imponible_21));
-  const iva21Print = redondearMoneda(Number(factura.iva_21 ?? desgloseIvaFactura.iva_21));
+  const { base10Print, iva10Print, base21Print, iva21Print } = obtenerDesgloseParaImpresion(factura);
 
   const buf: string[] = [];
 
@@ -668,15 +709,7 @@ export function imprimirDocumentoFiscalHTML(
   });
 
   const lineas: LineaTicketFiscal[] = Array.isArray(factura.lineas) ? factura.lineas : [];
-  const desgloseIvaFactura = calcularDesgloseImpuestosLineas(
-    lineas,
-    Number(factura.descuento_general_porcentaje || 0),
-    factura.total_final !== undefined ? Number(factura.total_final) : undefined
-  );
-  const base10Print = redondearMoneda(Number(factura.base_imponible_10 ?? desgloseIvaFactura.base_imponible_10));
-  const iva10Print = redondearMoneda(Number(factura.iva_10 ?? desgloseIvaFactura.iva_10));
-  const base21Print = redondearMoneda(Number(factura.base_imponible_21 ?? desgloseIvaFactura.base_imponible_21));
-  const iva21Print = redondearMoneda(Number(factura.iva_21 ?? desgloseIvaFactura.iva_21));
+  const { base10Print, iva10Print, base21Print, iva21Print } = obtenerDesgloseParaImpresion(factura);
 
   const tieneHuellaValida =
     factura.hash_actual &&
@@ -1164,15 +1197,7 @@ export function generarTicketTextoPlano(
   });
 
   const lineas: LineaTicketFiscal[] = Array.isArray(factura.lineas) ? factura.lineas : [];
-  const desgloseIvaFactura = calcularDesgloseImpuestosLineas(
-    lineas,
-    Number(factura.descuento_general_porcentaje || 0),
-    factura.total_final !== undefined ? Number(factura.total_final) : undefined
-  );
-  const base10Print = redondearMoneda(Number(factura.base_imponible_10 ?? desgloseIvaFactura.base_imponible_10));
-  const iva10Print = redondearMoneda(Number(factura.iva_10 ?? desgloseIvaFactura.iva_10));
-  const base21Print = redondearMoneda(Number(factura.base_imponible_21 ?? desgloseIvaFactura.base_imponible_21));
-  const iva21Print = redondearMoneda(Number(factura.iva_21 ?? desgloseIvaFactura.iva_21));
+  const { base10Print, iva10Print, base21Print, iva21Print } = obtenerDesgloseParaImpresion(factura);
 
   const buf: string[] = [];
 
