@@ -1,5 +1,5 @@
 // src/GuisosPublicView.tsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ChefHat,
   Clock,
@@ -134,6 +134,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
 
   // Navegación estricta del Calendario Semanal (0 = Esta semana, 1 = Próxima semana)
   const [semanaOffset, setSemanaOffset] = useState<number>(0);
+  const semanaAutoSeleccionadaRef = useRef<boolean>(false);
   const [diaSeleccionado, setDiaSeleccionado] = useState<string>('TODOS');
   const [excluidosAlergenos, setExcluidosAlergenos] = useState<string[]>([]);
   const [incluirTrazasEnFiltro, setIncluirTrazasEnFiltro] = useState<boolean>(false);
@@ -196,7 +197,29 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
       ]);
 
       if (!resGuisos.error && resGuisos.data) {
-        setGuisos(resGuisos.data as GuisoProgramado[]);
+        const listaGuisos = resGuisos.data as GuisoProgramado[];
+        setGuisos(listaGuisos);
+
+        if (!semanaAutoSeleccionadaRef.current) {
+          semanaAutoSeleccionadaRef.current = true;
+          const setActual = new Set(diasEstaSemana.map((d) => d.fecha));
+          const setSig = new Set(diasProximaSemana.map((d) => d.fecha));
+          if (listaGuisos.some((g) => setActual.has(g.fecha))) {
+            setSemanaOffset(0);
+          } else if (listaGuisos.some((g) => setSig.has(g.fecha))) {
+            setSemanaOffset(1);
+          } else {
+            const hoyISO = formatFechaISO(new Date());
+            const futuro = listaGuisos.find((g) => g.fecha >= hoyISO);
+            if (futuro && diasEstaSemana[0]?.fecha) {
+              const lunesActual = new Date(`${diasEstaSemana[0].fecha}T00:00:00`);
+              const fechaGuiso = new Date(`${futuro.fecha}T00:00:00`);
+              const diffDias = Math.floor((fechaGuiso.getTime() - lunesActual.getTime()) / 86400000);
+              const offsetCalculado = Math.max(0, Math.floor(diffDias / 7));
+              setSemanaOffset(offsetCalculado);
+            }
+          }
+        }
       }
       if (!resReservas.error && resReservas.data) {
         setReservas(resReservas.data as ReservaGuiso[]);
@@ -1222,8 +1245,8 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
             <Flame className="w-4 h-4 text-amber-400 animate-pulse" />
             <span>
               {GUISOS_PEDIDOS_ACTIVOS
-                ? 'Cocina Casera Bajo Demanda · Cero Desperdicio · Chinales 45'
-                : 'Próximo Lanzamiento · Cocina Casera Tradicional · Chinales 45'}
+                ? 'Cocina Casera Bajo Demanda · Cero Desperdicio · Av. de Chinales 45, 14007 Córdoba'
+                : 'Próximo Lanzamiento · Cocina Casera Tradicional · Av. de Chinales 45, 14007 Córdoba'}
             </span>
           </div>
 
@@ -1336,7 +1359,16 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                   <div>
                     <h3 className="text-xs sm:text-sm font-black text-white uppercase">Confirma por WhatsApp</h3>
                     <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                      Desde ese segundo correo abres nuestro <strong className="text-emerald-300">WhatsApp (624 26 20 59)</strong> para confirmar tu ración o recogida.
+                      Desde ese segundo correo abres nuestro{' '}
+                      <a
+                        href={`https://wa.me/${configPago?.telefonoWhatsAppBar || '34624262059'}?text=${encodeURIComponent('Hola, quiero apuntarme a un guiso')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-emerald-300 hover:text-emerald-200 underline"
+                      >
+                        WhatsApp (624 26 20 59)
+                      </a>{' '}
+                      para confirmar tu ración o recogida.
                     </p>
                   </div>
                 </div>
@@ -1406,6 +1438,15 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                   <span>💡</span>
                   <span>Sugerir un guiso para la carta</span>
                 </button>
+                <a
+                  href={`https://wa.me/${configPago?.telefonoWhatsAppBar || '34624262059'}?text=${encodeURIComponent('Hola, quiero apuntarme a un guiso')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-bold text-xs sm:text-sm shadow-[0_0_20px_rgba(16,185,129,0.2)] transition-all"
+                >
+                  <MessageCircle className="h-4 w-4 text-emerald-400" />
+                  <span>WhatsApp Guisos (624 26 20 59)</span>
+                </a>
               </div>
             </>
           )}
@@ -1433,14 +1474,43 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         </section>
       ) : (
         /* CALENDARIO SEMANAL INTERACTIVO ESTRICTO (LUNES A DOMINGO) */
-        <section className="max-w-6xl mx-auto px-5 py-8 space-y-6">
+        <section id="guisos-calendario" className="max-w-6xl mx-auto px-5 py-8 space-y-6">
+        {cantidadGuisosEstaSemana === 0 && cantidadGuisosProximaSemana === 0 && (
+          <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-amber-500/10 px-4 py-3.5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg shadow-amber-950/25">
+            <div className="text-xs sm:text-sm font-bold text-amber-100">
+              🥂 Especial Nochevieja: 29, 30 y 31 de diciembre
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (diasEstaSemana[0]?.fecha) {
+                  const lunesActual = new Date(`${diasEstaSemana[0].fecha}T00:00:00`);
+                  const fechaNochevieja = new Date('2026-12-29T00:00:00');
+                  const diffDias = Math.floor((fechaNochevieja.getTime() - lunesActual.getTime()) / 86400000);
+                  const offsetNV = Math.max(0, Math.floor(diffDias / 7));
+                  setSemanaOffset(offsetNV);
+                  setDiaSeleccionado('TODOS');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2 text-xs font-black uppercase tracking-wider cursor-pointer transition-colors shrink-0 self-start sm:self-auto"
+            >
+              <span>Ver platos</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         <div className="bg-[#0c0d14] border border-white/10 rounded-3xl p-4 sm:p-5 shadow-xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-2 text-amber-400 text-[11px] font-black uppercase tracking-wider">
                 <CalendarDays className="h-3.5 w-3.5" />
                 <span>
-                  {semanaOffset === 0 ? 'Esta Semana' : 'Próxima Semana'} ({rangoSemanaTexto})
+                  {semanaOffset === 0
+                    ? 'Esta Semana'
+                    : semanaOffset === 1
+                    ? 'Próxima Semana'
+                    : 'Semana Programada'}{' '}
+                  ({rangoSemanaTexto})
                 </span>
               </div>
               <h2 className="text-lg sm:text-xl font-black text-white mt-0.5">
@@ -1536,23 +1606,30 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
               const guisosDelDia = guisos.filter((g) => g.fecha === dia.fecha);
               const confirmadosDia = guisosDelDia.filter((g) => g.estado === 'confirmado').length;
               const seleccionado = diaSeleccionado === dia.fecha;
+              const esFinDeSemanaCerrado =
+                (dia.nombre === 'Sábado' || dia.nombre === 'Domingo') && guisosDelDia.length === 0;
 
               return (
                 <button
                   key={dia.fecha}
                   type="button"
-                  onClick={() => setDiaSeleccionado(dia.fecha)}
-                  className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between relative ${
-                    seleccionado
-                      ? 'bg-gradient-to-br from-cyan-500/25 to-blue-600/15 border-cyan-400 text-white shadow-[0_0_20px_rgba(0,242,254,0.2)]'
-                      : 'bg-[#131722]/80 border-white/10 text-slate-300 hover:border-white/25'
+                  disabled={esFinDeSemanaCerrado}
+                  onClick={() => {
+                    if (!esFinDeSemanaCerrado) setDiaSeleccionado(dia.fecha);
+                  }}
+                  className={`p-2.5 rounded-2xl border text-left transition-all flex flex-col justify-between relative ${
+                    esFinDeSemanaCerrado
+                      ? 'bg-[#0b0d14]/60 border-white/5 text-slate-500 opacity-60 cursor-not-allowed'
+                      : seleccionado
+                      ? 'bg-gradient-to-br from-cyan-500/25 to-blue-600/15 border-cyan-400 text-white shadow-[0_0_20px_rgba(0,242,254,0.2)] cursor-pointer'
+                      : 'bg-[#131722]/80 border-white/10 text-slate-300 hover:border-white/25 cursor-pointer'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-xs font-black uppercase tracking-wider text-slate-300">
                       {dia.nombre}
                     </span>
-                    {dia.esHoy && (
+                    {dia.esHoy && !esFinDeSemanaCerrado && (
                       <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950">
                         Hoy
                       </span>
@@ -1560,7 +1637,9 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                   </div>
                   <div className="mt-1">
                     <span className="text-xs sm:text-sm font-bold block text-white">{dia.diaMes}</span>
-                    {guisosDelDia.length > 0 ? (
+                    {esFinDeSemanaCerrado ? (
+                      <span className="text-xs font-bold text-slate-500 mt-0.5 block">Cerrado</span>
+                    ) : guisosDelDia.length > 0 ? (
                       <span
                         className={`text-xs font-black mt-0.5 block ${
                           confirmadosDia > 0 ? 'text-emerald-400' : 'text-amber-400'

@@ -229,8 +229,15 @@ export default function ComidasNavidadSection() {
       id="comidas-navidad"
       className="relative scroll-mt-24 mt-4 rounded-3xl border border-amber-400/35 bg-gradient-to-b from-[#1a1316] via-[#121824] to-[#0e1420] px-6 pt-8 pb-6 sm:px-10 sm:pt-12 sm:pb-10 shadow-2xl shadow-black/45 ring-1 ring-inset ring-white/[0.05]"
     >
-      {/* Decoración sutil de fondo */}
+      {/* Decoración sutil de fondo con foto de la barra */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+        <img
+          src="/images/barra.jpg"
+          alt="Barra de Café Bar Nexus"
+          loading="lazy"
+          className="h-full w-full object-cover object-center opacity-15"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#1a1316]/90 via-[#121824]/88 to-[#0e1420]/95" />
         <div className="absolute -top-24 -right-24 h-72 w-72 rounded-full bg-red-500/10 blur-3xl" />
         <div className="absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-amber-500/10 blur-3xl" />
       </div>
@@ -250,7 +257,7 @@ export default function ComidasNavidadSection() {
               </span>
             </h2>
             <p className="mt-2 text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
-              Dos menús especiales diseñados para grupos, empresas y celebraciones navideñas en Polígono Chinales 45, Córdoba.
+              Dos menús especiales diseñados para grupos, empresas y celebraciones navideñas en Av. de Chinales 45, 14007 Córdoba.
             </p>
           </div>
 
@@ -363,10 +370,10 @@ export default function ComidasNavidadSection() {
             <span>Condiciones de las Comidas de Empresa y Navidad</span>
           </div>
           <ul className="grid gap-2.5 sm:grid-cols-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
-            <li className="flex items-start gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>Todas las fechas disponibles de momento (sin reservas previas registradas).</span>
-            </li>
+        <li className="flex items-start gap-2">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+          <span>Aún quedan fechas libres, ¡reserva la tuya!</span>
+        </li>
             <li className="flex items-start gap-2">
               <Users className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
               <span>

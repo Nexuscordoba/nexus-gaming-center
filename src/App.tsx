@@ -19,7 +19,10 @@ import {
   QrCode,
   Utensils,
   CheckCircle2,
-  WifiOff
+  WifiOff,
+  MessageCircle,
+  ExternalLink,
+  Users
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { redondearMoneda } from './fiscalService';
@@ -368,7 +371,13 @@ export default function App() {
         searchParams.get('tab') === 'alergenos' ||
         searchParams.get('alergenos') === '1';
 
-      if (hashBase === '#bar' || hashBase === '#/bar') {
+      if (
+        hashBase === '#bar' ||
+        hashBase === '#/bar' ||
+        hashBase === '#redes' ||
+        pathname.toLowerCase() === '/bar' ||
+        searchParams.has('bar')
+      ) {
         setAbrirAlergenosEnBar(quiereAlergenos);
         setIrANavidadEnBar(hashParams.get('tab') === 'navidad');
         setCurrentView('bar');
@@ -514,7 +523,7 @@ export default function App() {
         </main>
 
         <footer className="border-t border-white/[0.06] bg-[#050608] text-slate-500 text-xs py-6 text-center">
-          NEXUS CORDOBA SL · NIF: B93887990 · Polígono Chinales 45, Córdoba
+          NEXUS CORDOBA SL · NIF: B93887990 · Av. de Chinales 45, 14007 Córdoba
         </footer>
       </div>
     );
@@ -580,7 +589,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.06),_transparent_50%)] text-slate-200 font-sans selection:bg-cyan-500 selection:text-black flex flex-col justify-between">
+    <div className="min-h-screen overflow-x-hidden bg-[#0b0f17] bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.06),_transparent_50%)] text-slate-200 font-sans selection:bg-cyan-500 selection:text-black flex flex-col justify-between">
       
       {!isOnline && (
         <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[9998] px-4 py-2 rounded-2xl bg-rose-950/95 border border-rose-500/60 text-rose-200 text-xs font-black shadow-2xl flex items-center gap-2 backdrop-blur-md">
@@ -725,7 +734,7 @@ export default function App() {
       )}
 
       <header className="border-b border-white/10 bg-[#0b0f17]/85 backdrop-blur-xl sticky top-0 z-40 shadow-sm shadow-black/25">
-        <div className="max-w-6xl mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-6xl mx-auto px-3 sm:px-5 min-h-16 py-2 sm:py-0 flex flex-wrap items-center justify-between gap-2">
           <div 
             onClick={() => navigateTo('home')}
             className="flex items-center gap-2 sm:gap-3 cursor-pointer shrink-0"
@@ -738,7 +747,7 @@ export default function App() {
             </span>
           </div>
 
-          <nav className="flex items-center gap-1.5 sm:gap-2.5 text-sm shrink-0">
+          <nav className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2.5 text-sm min-w-0">
             {currentView !== 'home' ? (
               <>
                 <button
@@ -858,9 +867,19 @@ export default function App() {
             </div>
 
             <div className="max-w-4xl mx-auto px-5 text-center relative z-10">
-              <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/40 bg-[#0f172a]/80 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-cyan-200 mb-7 shadow-[0_0_24px_rgba(6,182,212,0.22)]">
-                <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-                El nuevo punto de encuentro en Córdoba
+              <div className="flex flex-wrap items-center justify-center gap-2.5 mb-7">
+                <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/40 bg-[#0f172a]/80 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-cyan-200 shadow-[0_0_24px_rgba(6,182,212,0.22)]">
+                  <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                  El nuevo punto de encuentro en Córdoba
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('bar')}
+                  className="inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-[#1a140d]/90 backdrop-blur-md px-4 py-1.5 text-xs font-black text-amber-200 shadow-[0_0_24px_rgba(245,158,11,0.22)] hover:border-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer"
+                >
+                  <Coffee className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <span>Desayunos y menú del día 12 € · L–V 7:00–17:00</span>
+                </button>
               </div>
 
               <h1 className="font-display text-4xl sm:text-6xl lg:text-[4rem] font-black text-white tracking-tight leading-[1.08] uppercase drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]">
@@ -871,7 +890,7 @@ export default function App() {
               </h1>
 
               <p className="mt-6 text-base sm:text-lg text-slate-100/90 max-w-2xl mx-auto leading-relaxed drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
-                Cafetería de especialidad y menús caseros por las mañanas, torneos oficiales de cartas coleccionables y ocio gaming por las tardes.
+                Cafetería y cocina casera por las mañanas, torneos oficiales de cartas coleccionables y ocio gaming por las tardes.
               </p>
 
               <div className="mt-10 flex flex-wrap items-center justify-center gap-3.5 sm:gap-4 text-xs font-bold uppercase tracking-wider">
@@ -919,8 +938,40 @@ export default function App() {
                   </div>
                   <h2 className="font-display text-xl font-bold text-white mb-2.5">Café Bar Nexus</h2>
                   <p className="text-sm text-slate-300/90 leading-relaxed">
-                    Lunes a viernes de 7:00 a 17:00 h. Desayunos variados, menú casero del día y guisos bajo demanda.
+                    Lunes a viernes de 7:00 a 17:00 h. Desayunos, menú casero del día (12 €) con tarjeta de sellos (10.º gratis) y guisos bajo demanda.
                   </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    <a
+                      href="#bar"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateTo('bar');
+                      }}
+                      className="text-[11px] font-bold text-amber-300/90 hover:text-amber-200 bg-amber-500/10 border border-amber-400/25 px-2.5 py-1 rounded-lg transition-colors"
+                    >
+                      Facebook · #bar
+                    </a>
+                    <a
+                      href="#bar"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateTo('bar');
+                      }}
+                      className="text-[11px] font-bold text-amber-300/90 hover:text-amber-200 bg-amber-500/10 border border-amber-400/25 px-2.5 py-1 rounded-lg transition-colors"
+                    >
+                      Instagram · #bar
+                    </a>
+                    <a
+                      href="#bar"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateTo('bar');
+                      }}
+                      className="text-[11px] font-bold text-amber-300/90 hover:text-amber-200 bg-amber-500/10 border border-amber-400/25 px-2.5 py-1 rounded-lg transition-colors"
+                    >
+                      TikTok · #bar
+                    </a>
+                  </div>
                 </div>
                 <div className="mt-7 pt-4 border-t border-white/10 flex items-center justify-between text-xs font-bold text-amber-400">
                   <span>Entrar a la Cafetería</span>
@@ -974,8 +1025,52 @@ export default function App() {
         </main>
       )}
 
+      {/* QUIÉNES SOMOS */}
+      <section className="max-w-6xl mx-auto px-5 pb-10 w-full">
+        <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-8 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04] grid gap-6 md:grid-cols-[0.95fr_1.05fr] items-center">
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[16/10]">
+            <img
+              src="/images/equipo.jpg"
+              alt="Equipo de Café Bar Nexus en Córdoba"
+              loading="lazy"
+              className="h-full w-full object-cover object-center"
+            />
+          </div>
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-500/10 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-amber-300">
+              <Users className="h-3.5 w-3.5" />
+              <span>Quiénes Somos</span>
+            </div>
+            <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
+              Cercanía, cocina casera y trato diario en Chinales
+            </h3>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              En <strong className="text-white">Café Bar Nexus</strong> te recibimos cada mañana desde las 7:00 con desayunos recién hechos, menú del día casero a 12 € y un equipo cercano que cuida cada plato y cada café.
+            </p>
+            <div className="pt-1 flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigateTo('bar')}
+                className="rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 px-4 py-2 text-xs font-bold text-amber-200 transition-colors cursor-pointer"
+              >
+                Ver carta y menú del día
+              </button>
+              <a
+                href="https://wa.me/34624262059?text=Hola%2C%20vengo%20desde%20la%20web%20de%20Caf%C3%A9%20Bar%20Nexus"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 px-4 py-2 text-xs font-bold text-emerald-200 transition-colors inline-flex items-center gap-1.5"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>Escribir por WhatsApp</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="ubicacion" className="max-w-6xl mx-auto px-5 pb-24 sm:pb-28 w-full">
-        <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-8 sm:p-10 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
+        <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-10 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04] space-y-8">
           <div className="grid gap-8 md:grid-cols-2">
             <div>
               <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Dónde Encontrarnos</span>
@@ -985,7 +1080,7 @@ export default function App() {
                 <div className="flex items-start gap-3">
                   <MapPin className="h-5 w-5 text-cyan-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold text-white block">Avenida principal de Chinales 45</span>
+                    <span className="font-bold text-white block">Av. de Chinales 45</span>
                     <span className="text-slate-400">14007 Córdoba, España</span>
                   </div>
                 </div>
@@ -997,25 +1092,71 @@ export default function App() {
                     <span className="text-slate-400 block">Lunes a Viernes: 7:00 a 17:00 h</span>
                   </div>
                 </div>
+
+                <div className="pt-2 flex flex-wrap gap-2.5">
+                  <a
+                    href="https://www.google.com/maps/place/?q=place_id:ChIJdxO3sb_fbQ0RpO6sBwN4MHU"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-xs font-bold text-emerald-200 transition-colors"
+                  >
+                    <MapPin className="h-4 w-4 text-emerald-300 shrink-0" />
+                    <span>Cómo llegar</span>
+                    <ExternalLink className="h-3 w-3 text-emerald-300/75 shrink-0" />
+                  </a>
+                  <a
+                    href="https://wa.me/34624262059?text=Hola%2C%20vengo%20desde%20la%20web%20de%20Caf%C3%A9%20Bar%20Nexus"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/20 hover:bg-emerald-500/30 px-4 py-2.5 text-xs font-bold text-emerald-100 transition-colors"
+                  >
+                    <MessageCircle className="h-4 w-4 text-emerald-300 shrink-0" />
+                    <span>WhatsApp · 624 26 20 59</span>
+                  </a>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-col justify-center md:items-end md:border-l md:border-white/10 md:pl-10">
-              <span className="text-xs text-slate-400 mb-1.5">Contacto y reservas:</span>
-              <a
-                href="mailto:cafeterianexus26@gmail.com"
-                className="text-base font-semibold text-cyan-400 hover:text-cyan-300 hover:underline transition-colors block mb-4"
-              >
-                cafeterianexus26@gmail.com
-              </a>
-              <a
-                href="tel:624262059"
-                className="flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-cyan-300 bg-white/[0.04] hover:bg-white/[0.08] px-4 py-2.5 rounded-xl border border-white/10 transition-colors"
-              >
-                <Phone className="h-4 w-4 text-cyan-400" />
-                <span>624 262 059</span>
-              </a>
+            <div className="flex flex-col justify-between gap-4 md:border-l md:border-white/10 md:pl-10">
+              <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[16/9]">
+                <img
+                  src="/images/fachada.jpg"
+                  alt="Fachada de Café Bar Nexus en Av. de Chinales 45, 14007 Córdoba"
+                  loading="lazy"
+                  className="h-full w-full object-cover object-center"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs text-slate-400 block">Contacto y reservas:</span>
+                  <a
+                    href="mailto:cafeterianexus26@gmail.com"
+                    className="text-sm sm:text-base font-semibold text-cyan-400 hover:text-cyan-300 hover:underline transition-colors"
+                  >
+                    cafeterianexus26@gmail.com
+                  </a>
+                </div>
+                <a
+                  href="tel:624262059"
+                  className="flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-cyan-300 bg-white/[0.04] hover:bg-white/[0.08] px-4 py-2.5 rounded-xl border border-white/10 transition-colors"
+                >
+                  <Phone className="h-4 w-4 text-cyan-400" />
+                  <span>624 26 20 59</span>
+                </a>
+              </div>
             </div>
+          </div>
+
+          {/* Mapa de Google incrustado */}
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 h-64 sm:h-72">
+            <iframe
+              title="Mapa de ubicación de Café Bar Nexus en Av. de Chinales 45, 14007 Córdoba"
+              src="https://www.google.com/maps?q=Av.+de+Chinales+45,+14007+C%C3%B3rdoba&output=embed"
+              className="h-full w-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+            />
           </div>
         </div>
       </section>
@@ -1043,7 +1184,7 @@ export default function App() {
             </div>
 
             <div className="mt-5 space-y-4 text-sm text-slate-300 leading-relaxed">
-              <p>Desayunos completos y menú del día casero disponibles a diario en Chinales 45.</p>
+              <p>Desayunos completos y menú del día casero disponibles a diario en Av. de Chinales 45, 14007 Córdoba.</p>
             </div>
 
             <div className="mt-6 pt-4 border-t border-white/10 flex justify-end">
@@ -1066,22 +1207,20 @@ export default function App() {
             <span className="flex items-center gap-1">
               <Shield className="h-3.5 w-3.5" /> Empresa registrada
             </span>
-            
-            {!adminDesbloqueado && (
-              <>
-                <span>·</span>
-                <button
-                  onClick={() => setModalAdminOpen(true)}
-                  className="flex items-center gap-1 text-slate-600 hover:text-slate-400 transition-colors cursor-pointer bg-transparent border-0 text-xs"
-                  title="Área de Gestión Interna"
-                >
-                  <Lock className="h-3 w-3" />
-                  <span>Área Interna</span>
-                </button>
-              </>
-            )}
           </div>
         </div>
+
+        {/* Botón flotante discreto y accesible de WhatsApp */}
+        <a
+          href="https://wa.me/34624262059?text=Hola%2C%20vengo%20desde%20la%20web%20de%20Caf%C3%A9%20Bar%20Nexus"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Contactar por WhatsApp con Café Bar Nexus"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-300/50 bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-3 text-xs font-black shadow-[0_8px_28px_rgba(16,185,129,0.45)] hover:-translate-y-0.5 transition-all"
+        >
+          <MessageCircle className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">WhatsApp</span>
+        </a>
 
         {modalAdminOpen && (
           <div 

@@ -43,8 +43,30 @@ interface ReservaWebModalProps {
 const HORAS_LLEGADA_LOCAL = ['13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00'];
 const HORAS_RECOGIDA_LLEVAR = ['12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30'];
 
+const obtenerSiguienteDiaLaborableISO = (horaCorteHHMM: string = '13:30'): string => {
+  const ahora = new Date();
+  const hhmm = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+  const cursor = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+
+  // Si hoy es fin de semana (0=Dom, 6=Sáb) o ya pasó la hora de corte de hoy, empezamos desde mañana
+  const diaHoy = cursor.getDay();
+  if (diaHoy === 0 || diaHoy === 6 || (horaCorteHHMM && hhmm >= horaCorteHHMM)) {
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  while (cursor.getDay() === 0 || cursor.getDay() === 6) {
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  const y = cursor.getFullYear();
+  const m = String(cursor.getMonth() + 1).padStart(2, '0');
+  const d = String(cursor.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
 export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalProps) {
   const hoyISO = useMemo(() => obtenerFechaHoyISO(), []);
+  const fechaLaborableInicial = useMemo(() => obtenerSiguienteDiaLaborableISO('13:30'), []);
 
   const [loading, setLoading] = useState(true);
   const [enviando, setEnviando] = useState(false);
@@ -66,7 +88,7 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
   const [paso, setPaso] = useState<1 | 2 | 3 | 4>(1);
   const [modoEntrada, setModoEntrada] = useState<'mesa' | 'solo_menu'>('mesa');
   const [tipoServicio, setTipoServicio] = useState<'local' | 'llevar'>('local');
-  const [fecha, setFecha] = useState<string>(hoyISO);
+  const [fecha, setFecha] = useState<string>(fechaLaborableInicial);
   const [comensales, setComensales] = useState<number>(2);
   const [mesaId, setMesaId] = useState<string>('');
   const [mesaAdicionalId, setMesaAdicionalId] = useState<string>('');
@@ -111,13 +133,15 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
       ]);
 
       if (!resConfig.error && resConfig.data) {
+        const horaCorte = String(resConfig.data.hora_corte_reservas_hoy || '13:30').slice(0, 5);
         setConfigLocal({
           id: 1,
           cocina_abierta: resConfig.data.cocina_abierta !== false,
           reservas_web_activas: resConfig.data.reservas_web_activas !== false,
-          hora_corte_reservas_hoy: String(resConfig.data.hora_corte_reservas_hoy || '13:30').slice(0, 5),
+          hora_corte_reservas_hoy: horaCorte,
           hora_apertura_reservas: String(resConfig.data.hora_apertura_reservas || '09:00').slice(0, 5)
         });
+        setFecha(obtenerSiguienteDiaLaborableISO(horaCorte));
       }
 
       if (!resMesas.error && resMesas.data) {
@@ -155,7 +179,7 @@ export default function ReservaWebModal({ abierto, onCerrar }: ReservaWebModalPr
     setPaso(1);
     setModoEntrada('mesa');
     setTipoServicio('local');
-    setFecha(hoyISO);
+    setFecha(obtenerSiguienteDiaLaborableISO(configLocal.hora_corte_reservas_hoy || '13:30'));
     setComensales(2);
     setMesaId('');
     setMesaAdicionalId('');

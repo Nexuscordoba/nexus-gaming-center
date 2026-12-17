@@ -15,12 +15,23 @@ import {
   Sparkles,
   Star,
   MapPin,
-  ExternalLink
+  ExternalLink,
+  ChevronLeft,
+  ChevronRight,
+  Gift,
+  MessageCircle
 } from 'lucide-react';
 import { supabase } from './supabase';
 import ReservaWebModal from './ReservaWebModal';
 import MenuDelDiaModal from './MenuDelDiaModal';
 import ComidasNavidadSection from './ComidasNavidadSection';
+import {
+  DIAS_SEMANA_LABORABLES,
+  type MenuDiarioSemanal,
+  normalizarListaPlatos,
+  obtenerDiaSemanaDesdeFecha,
+  obtenerFechaHoyISO
+} from './reservasMenuTypes';
 import {
   FAMILIAS_OFICIALES,
   construirCartaPublica,
@@ -56,6 +67,36 @@ export default function CartaBarPublicView({
   const [modalReservaAbierto, setModalReservaAbierto] = useState(false);
   const [modalMenuDiaAbierto, setModalMenuDiaAbierto] = useState(false);
   const [familiaActiva, setFamiliaActiva] = useState<'TODAS' | FamiliaCartaId>('TODAS');
+  const [menusSemanales, setMenusSemanales] = useState<MenuDiarioSemanal[]>([]);
+  const [loadingMenuSemanal, setLoadingMenuSemanal] = useState(true);
+  const [diaMenuActivo, setDiaMenuActivo] = useState<string>(() => {
+    const hoy = obtenerDiaSemanaDesdeFecha(obtenerFechaHoyISO());
+    return DIAS_SEMANA_LABORABLES.some((d) => d.dia_semana.toLowerCase() === hoy.toLowerCase())
+      ? hoy
+      : 'Lunes';
+  });
+  const [fotoCarruselIdx, setFotoCarruselIdx] = useState(0);
+
+  const fotosMenuDelDia = useMemo(
+    () => [
+      { src: '/images/plato-albondigas.jpg', label: 'Albóndigas caseras en salsa' },
+      { src: '/images/plato-croquetas.jpg', label: 'Croquetas caseras' },
+      { src: '/images/plato-empanado.jpg', label: 'Filete empanado con guarnición' },
+      { src: '/images/plato-ensalada.jpg', label: 'Ensalada fresca de la casa' },
+      { src: '/images/plato-ensaladilla.jpg', label: 'Ensaladilla rusa casera' },
+      { src: '/images/plato-lomo.jpg', label: 'Lomo a la plancha' },
+      { src: '/images/plato-revuelto.jpg', label: 'Revuelto casero' },
+      { src: '/images/carrusel/Carrusel-menu-1.jpg', label: 'Plato del menú del día' },
+      { src: '/images/carrusel/Carrusel-menu-2.jpg', label: 'Cocina casera diaria' },
+      { src: '/images/carrusel/Carrusel-menu-3.jpg', label: 'Primer plato de cuchara' },
+      { src: '/images/carrusel/Carrusel-menu-4.jpg', label: 'Segundo plato del día' },
+      { src: '/images/carrusel/Carrusel-menu-5.jpg', label: 'Sugerencia de cocina' },
+      { src: '/images/carrusel/Carrusel-menu-6.jpg', label: 'Menú completo 12 €' },
+      { src: '/images/carrusel/Carrusel-menu-7.jpg', label: 'Especialidad de la casa' },
+      { src: '/images/carrusel/Carrusel-menu-8.jpg', label: 'Platos recién hechos' }
+    ],
+    []
+  );
 
   useEffect(() => {
     if (irANavidadInicial) {
@@ -104,6 +145,89 @@ export default function CartaBarPublicView({
       supabase.removeChannel(channel);
     };
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const cargarMenuSemanal = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('menu_diario_semanal')
+          .select('id, dia_semana, orden, primeros, segundos, postres, activo')
+          .order('orden', { ascending: true });
+
+        if (!error && mounted) {
+          const existentes = data || [];
+          const normalizados: MenuDiarioSemanal[] = DIAS_SEMANA_LABORABLES.map((def) => {
+            const found = existentes.find(
+              (row: any) =>
+                String(row.dia_semana || '').trim().toLowerCase() === def.dia_semana.toLowerCase() ||
+                Number(row.orden) === def.orden
+            );
+            if (found) {
+              return {
+                id: found.id,
+                dia_semana: def.dia_semana,
+                orden: Number(found.orden || def.orden),
+                primeros: normalizarListaPlatos(found.primeros),
+                segundos: normalizarListaPlatos(found.segundos),
+                postres: normalizarListaPlatos(found.postres),
+                activo: found.activo !== false
+              };
+            }
+            return {
+              dia_semana: def.dia_semana,
+              orden: def.orden,
+              primeros: [],
+              segundos: [],
+              postres: [],
+              activo: true
+            };
+          });
+          setMenusSemanales(normalizados);
+        }
+      } catch (err) {
+        console.error('Error cargando menú diario semanal en #bar:', err);
+      } finally {
+        if (mounted) setLoadingMenuSemanal(false);
+      }
+    };
+
+    cargarMenuSemanal();
+
+    const channelMenu = supabase
+      .channel('public-bar-menu-semanal')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'menu_diario_semanal' },
+        () => {
+          cargarMenuSemanal();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      mounted = false;
+      supabase.removeChannel(channelMenu);
+    };
+  }, []);
+
+  const menuDiaSeleccionadoObj = useMemo(() => {
+    return (
+      menusSemanales.find((d) => d.dia_semana.toLowerCase() === diaMenuActivo.toLowerCase()) || {
+        dia_semana: diaMenuActivo,
+        orden: 1,
+        primeros: [],
+        segundos: [],
+        postres: [],
+        activo: true
+      }
+    );
+  }, [menusSemanales, diaMenuActivo]);
+
+  const tienePlatosMenuDia =
+    menuDiaSeleccionadoObj.primeros.length > 0 ||
+    menuDiaSeleccionadoObj.segundos.length > 0 ||
+    menuDiaSeleccionadoObj.postres.length > 0;
 
   const cartaCompleta = useMemo(() => construirCartaPublica(productosDB), [productosDB]);
 
@@ -267,11 +391,11 @@ export default function CartaBarPublicView({
       <section className="relative overflow-hidden py-14 sm:py-20 border-b border-white/10">
         <div className="absolute inset-0 z-0">
           <img
-            src="https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=2000&q=85"
-            alt="Café Bar Nexus"
-            className="w-full h-full object-cover object-center opacity-55 brightness-95 contrast-105"
+            src="/images/terraza-portada.jpg"
+            alt="Terraza y entrada de Café Bar Nexus en Av. de Chinales 45"
+            className="w-full h-full object-cover object-center opacity-75 brightness-95 contrast-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/70 to-[#0b0f17]/40" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/65 to-[#0b0f17]/35" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(245,158,11,0.16),_transparent_55%)]" />
         </div>
 
@@ -279,7 +403,7 @@ export default function CartaBarPublicView({
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#181410]/85 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-amber-200 mb-5 shadow-[0_0_20px_rgba(245,158,11,0.18)]">
               <Clock className="w-3.5 h-3.5 text-amber-400" />
-              <span>Lunes a Viernes de 7:00 a 17:00 · Polígono Chinales 45</span>
+              <span>Lunes a Viernes de 7:00 a 17:00 · Av. de Chinales 45, 14007 Córdoba</span>
             </div>
 
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight uppercase drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">
@@ -320,6 +444,13 @@ export default function CartaBarPublicView({
       {/* BANNER EDITORIAL: COMIDAS DE EMPRESA Y GRUPOS */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
         <div className="relative overflow-hidden rounded-2xl border border-amber-400/35 bg-gradient-to-r from-[#1a1316] via-[#141925] to-[#121824] px-6 py-5 sm:px-8 sm:py-6 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
+          <img
+            src="/images/barra.jpg"
+            alt="Barra y salón de Café Bar Nexus"
+            loading="lazy"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-20"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1a1316]/90 via-[#141925]/80 to-[#121824]/90" />
           <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-amber-500/10 blur-3xl" />
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
             <div className="space-y-1.5">
@@ -345,6 +476,261 @@ export default function CartaBarPublicView({
               <span>Ver menús y solicitar fecha</span>
               <ArrowRight className="h-4 w-4 shrink-0" />
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* BLOQUE DESTACADO: MENÚ DEL DÍA (CONECTADO AL BACKOFFICE) + TARJETA DE SELLOS + GALERÍA */}
+      <section id="menu-del-dia" className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">
+        <div className="rounded-3xl border border-amber-400/35 bg-[#121824]/95 backdrop-blur-md p-5 sm:p-8 shadow-2xl shadow-black/35 ring-1 ring-inset ring-white/[0.04] space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-5">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-amber-300 mb-2">
+                <Soup className="h-3.5 w-3.5 text-amber-400" />
+                <span>Cocina Casera Lunes a Viernes</span>
+              </div>
+              <h2 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight">
+                Menú del Día — <span className="text-amber-400">12 €</span>
+                {medioMenuInfo && (
+                  <span className="ml-2.5 text-sm sm:text-base font-bold text-slate-300">
+                    (Medio menú {medioMenuInfo.precio !== undefined ? formatearPrecioEuro(medioMenuInfo.precio) : medioMenuInfo.precioTexto || '8,00 €'})
+                  </span>
+                )}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 mt-1">
+                {menuDiaInfo?.descripcion || '1º + 2º + pan + postre o café + bebida · Para tomar en local o recoger.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setModalReservaAbierto(true)}
+                className="rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg shadow-amber-500/20 hover:brightness-105 transition-all cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <CalendarDays className="h-4 w-4" />
+                <span>Reservar Menú</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalMenuDiaAbierto(true)}
+                className="rounded-xl border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 px-4 py-2.5 text-xs font-bold text-amber-200 transition-colors cursor-pointer"
+              >
+                Ver en pantalla completa
+              </button>
+            </div>
+          </div>
+
+          {/* PROMOCIÓN TARJETA DE SELLOS (10.º MENÚ GRATIS) + PIZARRA */}
+          <div className="grid gap-4 md:grid-cols-[1.35fr_0.65fr] items-stretch">
+            <div className="rounded-2xl border border-white/10 bg-[#0d121c]/90 p-4 sm:p-5 flex flex-col justify-between gap-4">
+              {/* Selector de días L-V */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-400">
+                  Platos configurados para:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {DIAS_SEMANA_LABORABLES.map((d) => (
+                    <button
+                      key={d.dia_semana}
+                      type="button"
+                      onClick={() => setDiaMenuActivo(d.dia_semana)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                        diaMenuActivo.toLowerCase() === d.dia_semana.toLowerCase()
+                          ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
+                          : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      {d.dia_semana}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {loadingMenuSemanal ? (
+                <div className="py-6 text-xs text-slate-400 flex items-center gap-2">
+                  <Soup className="h-4 w-4 animate-pulse text-amber-400" />
+                  <span>Cargando menú del día actualizado desde cocina...</span>
+                </div>
+              ) : !tienePlatosMenuDia ? (
+                <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs sm:text-sm text-amber-100 leading-relaxed">
+                    <strong className="block text-amber-300 mb-0.5">
+                      Menú de {diaMenuActivo} en preparación
+                    </strong>
+                    <span>
+                      Aún no se han publicado los platos de {diaMenuActivo.toLowerCase()} en el panel. Puedes consultarlos en barra o preguntarnos por WhatsApp.
+                    </span>
+                  </div>
+                  <a
+                    href="https://wa.me/34624262059?text=Hola%2C%20%C2%BFme%20pod%C3%A9is%20decir%20el%20men%C3%BA%20del%20d%C3%ADa%20de%20hoy%3F"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 px-3.5 py-2 text-xs font-bold text-emerald-200 transition-colors"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>Consultar hoy</span>
+                  </a>
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                    <h3 className="text-[11px] font-black uppercase tracking-wider text-amber-400 mb-2">
+                      Primeros Platos
+                    </h3>
+                    {menuDiaSeleccionadoObj.primeros.length > 0 ? (
+                      <ul className="space-y-1.5 text-xs sm:text-sm text-slate-200">
+                        {menuDiaSeleccionadoObj.primeros.map((plato, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            <span className="text-amber-400 font-bold">•</span>
+                            <span>{plato}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-slate-500 italic">Por confirmar</p>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                    <h3 className="text-[11px] font-black uppercase tracking-wider text-orange-400 mb-2">
+                      Segundos Platos
+                    </h3>
+                    {menuDiaSeleccionadoObj.segundos.length > 0 ? (
+                      <ul className="space-y-1.5 text-xs sm:text-sm text-slate-200">
+                        {menuDiaSeleccionadoObj.segundos.map((plato, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            <span className="text-orange-400 font-bold">•</span>
+                            <span>{plato}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-slate-500 italic">Por confirmar</p>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                    <h3 className="text-[11px] font-black uppercase tracking-wider text-emerald-400 mb-2">
+                      Postres Caseros
+                    </h3>
+                    {menuDiaSeleccionadoObj.postres.length > 0 ? (
+                      <ul className="space-y-1.5 text-xs sm:text-sm text-slate-200">
+                        {menuDiaSeleccionadoObj.postres.map((plato, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            <span className="text-emerald-400 font-bold">•</span>
+                            <span>{plato}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-slate-500 italic">Postre del día o café</p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* TARJETA DE SELLOS + PIZARRA 12€ */}
+            <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-500/15 via-[#151b28] to-[#0e131d] p-4 flex flex-col justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <img
+                  src="/images/pizarra-menu-12.jpg"
+                  alt="Pizarra Menú del Día 12 € en Café Bar Nexus"
+                  loading="lazy"
+                  className="w-20 h-24 rounded-xl object-cover border border-amber-400/40 shadow-md shrink-0"
+                />
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-950">
+                    <Gift className="h-3 w-3" />
+                    <span>Tarjeta de Sellos</span>
+                  </div>
+                  <h3 className="font-display text-base sm:text-lg font-black text-white leading-tight">
+                    ¡Tu 10.º menú del día es GRATIS!
+                  </h3>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Pide tu tarjeta de fidelidad en barra. Sella cada menú de 12 € y disfruta el décimo por cuenta de la casa.
+                  </p>
+                </div>
+              </div>
+              <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] font-bold text-amber-300">
+                <span>Válido de lunes a viernes</span>
+                <span>10 sellos = 1 menú gratis</span>
+              </div>
+            </div>
+          </div>
+
+          {/* CARRUSEL / GALERÍA DE PLATOS REALES DEL MENÚ DEL DÍA */}
+          <div className="space-y-3 pt-2 border-t border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-300">
+                Así son nuestros platos del menú del día (12 €)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Foto anterior del menú"
+                  onClick={() =>
+                    setFotoCarruselIdx((prev) => (prev - 1 + fotosMenuDelDia.length) % fotosMenuDelDia.length)
+                  }
+                  className="h-8 w-8 rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center text-slate-200 cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Siguiente foto del menú"
+                  onClick={() =>
+                    setFotoCarruselIdx((prev) => (prev + 1) % fotosMenuDelDia.length)
+                  }
+                  className="h-8 w-8 rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center text-slate-200 cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-[1.2fr_1.8fr] items-center">
+              <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[16/10]">
+                <img
+                  src={fotosMenuDelDia[fotoCarruselIdx].src}
+                  alt={fotosMenuDelDia[fotoCarruselIdx].label}
+                  loading="lazy"
+                  className="h-full w-full object-cover object-center transition-all duration-300"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 py-3 flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white">
+                    {fotosMenuDelDia[fotoCarruselIdx].label}
+                  </span>
+                  <span className="text-[11px] font-black text-amber-300 bg-black/50 px-2 py-0.5 rounded-full">
+                    {fotoCarruselIdx + 1} / {fotosMenuDelDia.length}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-5 sm:grid-cols-5 gap-2">
+                {fotosMenuDelDia.map((foto, idx) => (
+                  <button
+                    key={foto.src}
+                    type="button"
+                    onClick={() => setFotoCarruselIdx(idx)}
+                    aria-label={`Ver ${foto.label}`}
+                    className={`relative overflow-hidden rounded-xl border aspect-square cursor-pointer transition-all ${
+                      idx === fotoCarruselIdx
+                        ? 'border-amber-400 ring-2 ring-amber-400/40 scale-[1.03]'
+                        : 'border-white/10 opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={foto.src}
+                      alt={foto.label}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -445,9 +831,18 @@ export default function CartaBarPublicView({
                 {/* Cabecera de familia */}
                 <div className="px-6 py-5 bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent border-b border-white/10 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-3.5">
-                    <div className="h-10 w-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0">
-                      {renderIconoFamilia(fam.id)}
-                    </div>
+                    {fam.id === 'desayunos' ? (
+                      <img
+                        src="/images/cafe.jpg"
+                        alt="Desayunos y cafés en Café Bar Nexus"
+                        loading="lazy"
+                        className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl object-cover border border-amber-400/40 shadow-md shrink-0"
+                      />
+                    ) : (
+                      <div className="h-10 w-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0">
+                        {renderIconoFamilia(fam.id)}
+                      </div>
+                    )}
                     <div>
                       <h2 className="font-display text-lg sm:text-xl font-black uppercase tracking-wide text-white">
                         {fam.nombre}
