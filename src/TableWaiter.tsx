@@ -116,6 +116,10 @@ import {
   type PreciosTostadaMap,
   type SaborMonsterDef
 } from './reservasMenuTypes';
+import {
+  esCategoriaMenuCocina,
+  esDestinoCocinaProducto
+} from './catalogoTpvUnificado';
 
 interface OpcionCombo {
   nombre: string;
@@ -2897,25 +2901,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     if (carritoActual.length === 0 || !camareroActivo || enviando) return;
     setEnviando(true);
 
-    const esDestinoCocina = (item: Producto) => {
-      const dest = String(item.destino || '').trim().toLowerCase();
-      const cat = String(item.categoria || '').trim().toLowerCase();
-      if (dest === 'cocina') return true;
-      if (
-        !dest &&
-        (cat.includes('cocina') ||
-          cat.includes('tapa') ||
-          cat.includes('comida') ||
-          cat.includes('bocadillo') ||
-          cat.includes('hamburguesa') ||
-          cat.includes('racion') ||
-          cat.includes('ración') ||
-          cat.includes('plato'))
-      ) {
-        return true;
-      }
-      return false;
-    };
+    const esDestinoCocina = (item: Producto) => esDestinoCocinaProducto(item);
 
     const itemsCocina = carritoActual.filter((i) => esDestinoCocina(i));
     const itemsBarra = carritoActual.filter((i) => !esDestinoCocina(i));
@@ -2944,7 +2930,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           destino: esDestinoCocina(i) ? 'cocina' : 'barra',
           notas: i.notaExtra || '',
           comentarios: `Anotado por ${camareroActivo.nombre}` + (i.notaExtra ? ` | NOTA: ${i.notaExtra}` : ''),
-          es_menu: (i.categoria || '').toLowerCase().includes('menu')
+          es_menu: esCategoriaMenuCocina(i.categoria, i.nombre)
         }))
       });
     }
@@ -3421,25 +3407,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       }
     });
 
-    const esDestinoCocina = (item: Producto) => {
-      const dest = String(item.destino || '').trim().toLowerCase();
-      const cat = String(item.categoria || '').trim().toLowerCase();
-      if (dest === 'cocina') return true;
-      if (
-        !dest &&
-        (cat.includes('cocina') ||
-          cat.includes('tapa') ||
-          cat.includes('comida') ||
-          cat.includes('bocadillo') ||
-          cat.includes('hamburguesa') ||
-          cat.includes('racion') ||
-          cat.includes('ración') ||
-          cat.includes('plato'))
-      ) {
-        return true;
-      }
-      return false;
-    };
+    const esDestinoCocina = (item: Producto) => esDestinoCocinaProducto(item);
 
     let comandasInsertsPendientes: any[] = [];
     if (carritoActual.length > 0) {
@@ -3469,7 +3437,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             notas: i.notaExtra || '',
             comentarios:
               `Anotado por ${camareroActivo.nombre}` + (i.notaExtra ? ` | NOTA: ${i.notaExtra}` : ''),
-            es_menu: (i.categoria || '').toLowerCase().includes('menu')
+            es_menu: esCategoriaMenuCocina(i.categoria, i.nombre)
           }))
         });
       }

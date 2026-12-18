@@ -22,6 +22,10 @@ import {
   construirOpcionesComboDesdeMenu,
   type SaborMonsterDef
 } from './reservasMenuTypes';
+import {
+  esCategoriaMenuCocina,
+  esDestinoCocinaProducto
+} from './catalogoTpvUnificado';
 
 interface OpcionCombo {
   nombre: string;
@@ -782,28 +786,7 @@ export default function TableOrder() {
   const enviarPedido = async () => {
     if (carritoActual.length === 0 || enviando) return;
     
-    const esDestinoCocina = (item: Producto) => {
-      const dest = String(item.destino || '').trim().toLowerCase();
-      const cat = String(item.categoria || '').trim().toLowerCase();
-      if (dest === 'cocina') return true;
-      if (
-        !dest &&
-        (cat.includes('cocina') ||
-          cat.includes('tapa') ||
-          cat.includes('comida') ||
-          cat.includes('bocadillo') ||
-          cat.includes('hamburguesa') ||
-          cat.includes('racion') ||
-          cat.includes('ración') ||
-          cat.includes('plato') ||
-          cat.includes('pizza') ||
-          cat.includes('menu') ||
-          cat.includes('menú'))
-      ) {
-        return true;
-      }
-      return false;
-    };
+    const esDestinoCocina = (item: Producto) => esDestinoCocinaProducto(item);
     const itemsCocina = carritoActual.filter(i => esDestinoCocina(i));
     if (itemsCocina.length > 0 && !cocinaAbierta) {
       alert("Lo sentimos, la cocina acaba de cerrar. Por favor, retira los platos de comida de tu pedido para poder enviar las bebidas.");
@@ -832,7 +815,7 @@ export default function TableOrder() {
         tipo_iva: ivaProd,
         notas: i.notaExtra || '',
         comentarios: i.notaExtra ? `Pedido desde QR mesa | NOTA: ${i.notaExtra}` : 'Pedido desde QR mesa',
-        es_menu: (i.categoria || '').toLowerCase().includes('menu'),
+        es_menu: esCategoriaMenuCocina(i.categoria, i.nombre),
         stock_descontado: stockDescontado
       };
     };

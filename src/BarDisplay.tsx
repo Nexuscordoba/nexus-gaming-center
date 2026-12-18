@@ -20,6 +20,7 @@ import {
   type ReservaGuiso,
   type MesaLocal
 } from './notificacionesGuisos';
+import { esDestinoCocinaProducto } from './catalogoTpvUnificado';
 
 interface ItemComanda {
   id?: string | number;
@@ -127,24 +128,7 @@ export default function BarDisplay() {
   }, []);
 
   const resolverDestinoItem = useCallback((it: ItemComanda, comandaDestino?: string): 'barra' | 'cocina' => {
-    const destRaw = String(it.destino || comandaDestino || 'barra').trim().toLowerCase();
-    const catRaw = String(it.categoria || '').trim().toLowerCase();
-    if (destRaw === 'cocina') return 'cocina';
-    if (
-      !it.destino &&
-      !comandaDestino &&
-      (catRaw.includes('cocina') ||
-        catRaw.includes('tapa') ||
-        catRaw.includes('comida') ||
-        catRaw.includes('bocadillo') ||
-        catRaw.includes('hamburguesa') ||
-        catRaw.includes('racion') ||
-        catRaw.includes('ración') ||
-        catRaw.includes('plato'))
-    ) {
-      return 'cocina';
-    }
-    return 'barra';
+    return esDestinoCocinaProducto(it, comandaDestino) ? 'cocina' : 'barra';
   }, []);
 
   const cargarComandas = useCallback(async () => {

@@ -45,6 +45,48 @@ export const esProductoMenuCatalogo = (nombre?: string | null): boolean => {
   return n.includes('menu del dia') || n.includes('medio menu') || n === 'menu';
 };
 
+export const esCategoriaMenuCocina = (categoria?: string | null, nombre?: string | null): boolean => {
+  const cat = normalizarTextoCatalogo(categoria);
+  const nom = normalizarTextoCatalogo(nombre);
+  return (
+    cat.includes('menu') ||
+    nom.includes('menu navidad') ||
+    nom.includes('menu del dia') ||
+    nom.includes('medio menu')
+  );
+};
+
+export const esCategoriaCocinaPorNombre = (categoria?: string | null, nombre?: string | null): boolean => {
+  if (esCategoriaMenuCocina(categoria, nombre)) return true;
+  const cat = normalizarTextoCatalogo(categoria);
+  return (
+    cat.includes('cocina') ||
+    cat.includes('tapa') ||
+    cat.includes('comida') ||
+    cat.includes('bocadillo') ||
+    cat.includes('hamburguesa') ||
+    cat.includes('racion') ||
+    cat.includes('plato') ||
+    cat.includes('pizza') ||
+    cat.includes('guiso')
+  );
+};
+
+export const esDestinoCocinaProducto = (
+  item: { destino?: string | null; categoria?: string | null; nombre?: string | null },
+  tipoDestinoComanda?: string | null
+): boolean => {
+  const destItem = normalizarTextoCatalogo(item.destino);
+  const destEfectivo = normalizarTextoCatalogo(item.destino || tipoDestinoComanda);
+  if (destEfectivo === 'cocina') return true;
+  // Los artículos de Menú diario / Menú del Día (incluido Menú Navidad) siempre van a cocina (KDS)
+  if (esCategoriaMenuCocina(item.categoria, item.nombre)) return true;
+  if (!destItem && esCategoriaCocinaPorNombre(item.categoria, item.nombre)) {
+    return true;
+  }
+  return false;
+};
+
 export const CAFES_DESGLOSADOS: DefinicionItemFijo[] = [
   { nombre: 'Café solo', precio: 1.5, destino: 'barra', keywords: ['cafe solo', 'café solo'], categoria: 'Desayunos y Cafés' },
   { nombre: 'Cortado', precio: 1.5, destino: 'barra', keywords: ['cortado'], categoria: 'Desayunos y Cafés' },

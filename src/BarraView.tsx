@@ -45,6 +45,7 @@ import {
   type PreciosTostadaMap,
   type SaborMonsterDef
 } from './reservasMenuTypes';
+import { esDestinoCocinaProducto } from './catalogoTpvUnificado';
 import {
   Beer,
   Plus,
@@ -421,7 +422,8 @@ export default function BarraView({
           nombre: p.nombre,
           precio: Number(p.precio),
           cantidad: 1,
-          destino: p.destino,
+          categoria: p.categoria,
+          destino: esDestinoCocinaProducto(p) ? 'cocina' : 'barra',
           tipo_iva: p.tipo_iva,
           porcentaje_iva: p.porcentaje_iva
         }

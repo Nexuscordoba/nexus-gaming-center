@@ -13,6 +13,10 @@ import {
   formatearErrorSupabase
 } from './concurrencyHelpers';
 import { descontarStockVenta } from './stockService';
+import {
+  esCategoriaMenuCocina,
+  esDestinoCocinaProducto
+} from './catalogoTpvUnificado';
 
 export interface TicketBarraItem {
   idCarritoUnico?: number;
@@ -23,6 +27,7 @@ export interface TicketBarraItem {
   nombre: string;
   precio: number;
   cantidad: number;
+  categoria?: string;
   destino?: 'cocina' | 'barra';
   notaExtra?: string;
   tipo_iva?: number;
@@ -245,7 +250,7 @@ export async function crearTicketBarra(params: {
 
   // Si contiene artículos cuyo destino es cocina (ej. tapas calientes),
   // enviamos comanda a cocina para que la preparen, identificando claramente que es de barra
-  const itemsCocina = itemsFinal.filter((i) => i.destino === 'cocina');
+  const itemsCocina = itemsFinal.filter((i) => esDestinoCocinaProducto(i));
   if (itemsCocina.length > 0) {
     try {
       await supabase.from('comandas_cocina').insert([
@@ -258,7 +263,9 @@ export async function crearTicketBarra(params: {
             nombre: ic.nombre,
             precio: ic.precio,
             cantidad: ic.cantidad,
+            categoria: ic.categoria || 'General',
             destino: 'cocina',
+            es_menu: esCategoriaMenuCocina(ic.categoria, ic.nombre),
             comentarios: ic.notaExtra || '',
             estado_cocina: 'pendiente'
           })),

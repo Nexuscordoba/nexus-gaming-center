@@ -22,6 +22,7 @@ import BackupBackofficePanel from './BackupBackofficePanel';
 import { guardarPinSesionStaff } from './fidelidadService';
 import { SelectorAlergenosChips } from './AlergenosUI';
 import { normalizarListaAlergenos } from './alergenos';
+import { esCategoriaCocinaPorNombre, esCategoriaMenuCocina } from './catalogoTpvUnificado';
 import './backofficeLight.css';
 import {
   CornerDownRight,
@@ -4289,11 +4290,14 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setGuardandoArticulo(true);
     try {
       let articuloIdFinal = editandoArticuloId;
+      const destinoEfectivo: 'barra' | 'cocina' = esCategoriaMenuCocina(artCategoria, artNombre)
+        ? 'cocina'
+        : artDestino;
 
       const payloadMaestro = {
         nombre: artNombre.trim(),
         categoria: artCategoria,
-        destino: artDestino,
+        destino: destinoEfectivo,
         imagen_url: artImagenUrl.trim(),
         codigo_barras: artCodigoBarras.trim(),
         precio_venta: precioNum,
@@ -4361,7 +4365,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           nombre: artNombre.trim(),
           precio: precioNum,
           categoria: artCategoria,
-          destino: artDestino,
+          destino: destinoEfectivo,
           activo: artVendibleTpv,
           imagen_url: artImagenUrl.trim(),
           codigo_barras: artCodigoBarras.trim(),
@@ -5871,7 +5875,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       <label className="text-[10px] font-black uppercase text-slate-400">Categoría</label>
                       <select
                         value={artCategoria}
-                        onChange={(e) => setArtCategoria(e.target.value)}
+                        onChange={(e) => {
+                          const nuevaCat = e.target.value;
+                          setArtCategoria(nuevaCat);
+                          if (esCategoriaCocinaPorNombre(nuevaCat, artNombre)) {
+                            setArtDestino('cocina');
+                          }
+                        }}
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
                       >
                         {categorias.map((c) => (
@@ -5883,11 +5893,17 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Monitor de Destino</label>
+                      <label className="text-[10px] font-black uppercase text-slate-400">
+                        Monitor de Destino
+                        {esCategoriaMenuCocina(artCategoria, artNombre) && (
+                          <span className="ml-1.5 text-[9px] text-amber-400">(KDS obligatorio)</span>
+                        )}
+                      </label>
                       <select
-                        value={artDestino}
+                        value={esCategoriaMenuCocina(artCategoria, artNombre) ? 'cocina' : artDestino}
+                        disabled={esCategoriaMenuCocina(artCategoria, artNombre)}
                         onChange={(e) => setArtDestino(e.target.value as 'barra' | 'cocina')}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-bold text-white mt-1 disabled:opacity-75"
                       >
                         <option value="barra">🍹 Monitor de Barra</option>
                         <option value="cocina">🍳 Monitor de Cocina (KDS)</option>

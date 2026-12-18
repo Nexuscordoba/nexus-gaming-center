@@ -4,6 +4,7 @@ import QuickClockInModal from './QuickClockInModal';
 import FichajeObligatorioModal from './FichajeObligatorioModal';
 import CalculadoraEscandallos from './CalculadoraEscandallos';
 import { consultarUltimoFichajeHoy, determinarFichajeObligatorio } from './personalUtils';
+import { esDestinoCocinaProducto } from './catalogoTpvUnificado';
 import {
   ChefHat,
   CheckCircle2,
@@ -214,27 +215,7 @@ export default function KitchenDisplay() {
   }, []);
 
   const esItemCocina = useCallback((it: ItemComanda, tipoDestinoComanda?: string): boolean => {
-    const destItem = String(it.destino || tipoDestinoComanda || '').trim().toLowerCase();
-    const catItem = String(it.categoria || '').trim().toLowerCase();
-    if (destItem === 'cocina') return true;
-    if (
-      !it.destino &&
-      (catItem.includes('cocina') ||
-        catItem.includes('tapa') ||
-        catItem.includes('comida') ||
-        catItem.includes('bocadillo') ||
-        catItem.includes('hamburguesa') ||
-        catItem.includes('racion') ||
-        catItem.includes('ración') ||
-        catItem.includes('plato') ||
-        catItem.includes('pizza') ||
-        catItem.includes('menu') ||
-        catItem.includes('menú') ||
-        catItem.includes('guiso'))
-    ) {
-      return true;
-    }
-    return false;
+    return esDestinoCocinaProducto(it, tipoDestinoComanda);
   }, []);
 
   const cargarComandas = useCallback(async () => {
