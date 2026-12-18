@@ -1,8 +1,7 @@
 -- ============================================================================
 -- FORZAR DESTINO A COCINA (KDS) PARA ARTÍCULOS DE MENÚ DIARIO Y MENÚ NAVIDAD
--- Garantiza que cualquier artículo dentro de categorías de Menú ("Menú diario",
--- "Menú del Día", "Menús/Combos", etc.) o llamado "Menú Navidad" tenga
--- destino = 'cocina' tanto en articulos_cafeteria como en productos_carta.
+-- Usa únicamente columnas reales de public.productos_carta (sin porcentaje_iva;
+-- en productos_carta la columna de IVA es tipo_iva).
 -- ============================================================================
 
 BEGIN;
@@ -30,7 +29,7 @@ UPDATE public.productos_carta
        )
    AND coalesce(lower(trim(destino)), '') <> 'cocina';
 
--- 3. Asegurar que "Menú Navidad" (29 €, dentro de "Menú diario") exista y esté activo con destino = 'cocina'
+-- 3. Asegurar que "Menú Navidad" (29 €, en "Menú del Día") exista y esté activo con destino = 'cocina'
 DO $$
 DECLARE
   v_art_id uuid;
@@ -61,7 +60,7 @@ BEGIN
     )
     VALUES (
       'Menú Navidad',
-      'Menú diario',
+      'Menú del Día',
       'cocina',
       29.00,
       0,
@@ -79,7 +78,7 @@ BEGIN
     RETURNING id INTO v_art_id;
   ELSE
     UPDATE public.articulos_cafeteria
-       SET categoria = COALESCE(NULLIF(trim(categoria), ''), 'Menú diario'),
+       SET categoria = 'Menú del Día',
            destino = 'cocina',
            precio_venta = 29.00,
            vendible_tpv = true,
@@ -95,9 +94,10 @@ BEGIN
         OR lower(translate(trim(nombre), 'áéíóúÁÉÍÓÚ', 'aeiouAEIOU')) = 'menu navidad'
   ) THEN
     UPDATE public.productos_carta
-       SET categoria = COALESCE(NULLIF(trim(categoria), ''), 'Menú diario'),
+       SET categoria = 'Menú del Día',
            destino = 'cocina',
            precio = 29.00,
+           tipo_iva = 10,
            activo = true,
            articulo_inventario_id = COALESCE(articulo_inventario_id, v_art_id)
      WHERE articulo_inventario_id = v_art_id
@@ -109,26 +109,30 @@ BEGIN
       categoria,
       destino,
       activo,
-      porcentaje_iva,
       tipo_iva,
+      unidad_medida,
       controla_stock,
       stock_actual,
+      stock_minimo,
       es_compuesto,
       es_combo,
+      opciones_combo,
       articulo_inventario_id
     )
     VALUES (
       'Menú Navidad',
       29.00,
-      'Menú diario',
+      'Menú del Día',
       'cocina',
       true,
       10,
-      10,
+      'ud',
       false,
+      0,
       0,
       false,
       false,
+      '[]'::jsonb,
       v_art_id
     );
   END IF;

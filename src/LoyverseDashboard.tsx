@@ -4370,7 +4370,6 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           imagen_url: artImagenUrl.trim(),
           codigo_barras: artCodigoBarras.trim(),
           coste_unitario: costeNum,
-          porcentaje_iva: ivaNum,
           tipo_iva: ivaNum,
           unidad_medida: artUnidadMedida,
           controla_stock: artControlaStock,
@@ -4385,16 +4384,24 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           articulo_inventario_id: articuloIdFinal
         };
 
-        const { data: existeEnCarta } = await supabase
+        const { data: existeEnCarta, error: errBuscarCarta } = await supabase
           .from('productos_carta')
           .select('id')
           .or(`articulo_inventario_id.eq.${articuloIdFinal},nombre.eq.${artNombre.trim()}`)
           .maybeSingle();
+        if (errBuscarCarta) throw errBuscarCarta;
 
         if (existeEnCarta) {
-          await supabase.from('productos_carta').update(payloadCarta).eq('id', existeEnCarta.id);
+          const { error: errUpdCarta } = await supabase
+            .from('productos_carta')
+            .update(payloadCarta)
+            .eq('id', existeEnCarta.id);
+          if (errUpdCarta) throw errUpdCarta;
         } else if (artVendibleTpv) {
-          await supabase.from('productos_carta').insert([payloadCarta]);
+          const { error: errInsCarta } = await supabase
+            .from('productos_carta')
+            .insert([payloadCarta]);
+          if (errInsCarta) throw errInsCarta;
         }
       }
 
@@ -4571,7 +4578,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             }
 
             if (payloadMaestro.vendible_tpv) {
-              await supabase.from('productos_carta').insert([{
+              const { error: errCartaCsv } = await supabase.from('productos_carta').insert([{
                 articulo_inventario_id: nuevoArt.id,
                 nombre: payloadMaestro.nombre,
                 precio: payloadMaestro.precio_venta,
@@ -4579,7 +4586,6 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 destino: payloadMaestro.destino,
                 activo: true,
                 coste_unitario: payloadMaestro.coste_unitario,
-                porcentaje_iva: payloadMaestro.porcentaje_iva,
                 tipo_iva: payloadMaestro.porcentaje_iva,
                 unidad_medida: payloadMaestro.unidad_medida,
                 controla_stock: payloadMaestro.controla_stock,
@@ -4589,6 +4595,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 es_combo: false,
                 opciones_combo: []
               }]);
+              if (errCartaCsv) {
+                console.error('Error sincronizando producto CSV en productos_carta:', errCartaCsv);
+              }
             }
             importados++;
           }

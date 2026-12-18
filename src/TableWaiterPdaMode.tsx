@@ -49,6 +49,8 @@ import {
   AGUAS_DESGLOSADAS,
   CERVEZAS_DESGLOSADAS,
   buscarProductoEnCarta as buscarProductoCartaUnificado,
+  esCategoriaMenuCocina,
+  esProductoMenuCatalogo,
   filtrarBocadillosCarta,
   filtrarPizzasCarta,
   filtrarTapasRacionesCarta
@@ -175,6 +177,7 @@ type ZonaTab = 'interior' | 'terraza_fumadores' | 'terraza_no_fumadores';
 
 type PdaNode =
   | 'root'
+  | 'menu'
   | 'desayuno'
   | 'desayuno_cafe'
   | 'desayuno_resto'
@@ -194,6 +197,7 @@ type PdaNode =
 
 const NODE_TITLES: Record<PdaNode, string> = {
   root: 'Categorías',
+  menu: 'Menú del Día',
   desayuno: 'Desayuno',
   desayuno_cafe: 'Café',
   desayuno_resto: 'Resto Bebidas',
@@ -410,6 +414,14 @@ export default function TableWaiterPdaMode({
   const pizzasCarta = useMemo(() => filtrarPizzasCarta(productosCarta), [productosCarta]);
 
   const tapasRacionesCarta = useMemo(() => filtrarTapasRacionesCarta(productosCarta), [productosCarta]);
+
+  const menusEspecialesCarta = useMemo(
+    () =>
+      productosCarta.filter(
+        (p) => esCategoriaMenuCocina(p.categoria, p.nombre) && !esProductoMenuCatalogo(p.nombre)
+      ),
+    [productosCarta]
+  );
 
   const cantidadEnCarritoPorNombre = (nombre: string): number => {
     const norm = normalizarTexto(nombre);
@@ -745,11 +757,19 @@ export default function TableWaiterPdaMode({
     if (currentNode === 'root') {
       return (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {renderProductButton('Menú Diario', null, onAbrirMenuDia, {
-            colorClass: 'bg-gradient-to-br from-amber-500/25 to-orange-600/20 border-amber-400/60 text-amber-100',
-            subtitle: 'Menú / Medio Menú',
-            icon: <UtensilsCrossed className="h-6 w-6 text-amber-300" />
-          })}
+          {renderProductButton(
+            'Menú Diario',
+            null,
+            menusEspecialesCarta.length > 0 ? () => navegarA('menu') : onAbrirMenuDia,
+            {
+              colorClass: 'bg-gradient-to-br from-amber-500/25 to-orange-600/20 border-amber-400/60 text-amber-100',
+              subtitle:
+                menusEspecialesCarta.length > 0
+                  ? `Menú / +${menusEspecialesCarta.length} especial(es)`
+                  : 'Menú / Medio Menú',
+              icon: <UtensilsCrossed className="h-6 w-6 text-amber-300" />
+            }
+          )}
           {renderProductButton('Desayuno', null, () => navegarA('desayuno'), {
             colorClass: 'bg-gradient-to-br from-yellow-500/20 to-amber-700/20 border-yellow-400/50 text-yellow-100',
             subtitle: 'Cafés, Tostadas, Bollería',
@@ -780,6 +800,25 @@ export default function TableWaiterPdaMode({
             subtitle: 'Importe manual o Promoción (-€)',
             icon: <Pencil className="h-6 w-6 text-purple-300" />
           })}
+        </div>
+      );
+    }
+
+    // MENÚ DEL DÍA + MENÚS ESPECIALES (ej. Menú Navidad)
+    if (currentNode === 'menu') {
+      return (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {renderProductButton('Menú Diario / Medio Menú', null, onAbrirMenuDia, {
+            colorClass: 'bg-gradient-to-br from-amber-500/25 to-orange-600/20 border-amber-400/60 text-amber-100',
+            subtitle: '1º + 2º + bebida/postre',
+            icon: <UtensilsCrossed className="h-6 w-6 text-amber-300" />
+          })}
+          {menusEspecialesCarta.map((prod) =>
+            renderProductButton(prod.nombre, Number(prod.precio || 0), () => onAgregarProductoDirecto(prod), {
+              countInCart: cantidadEnCarritoPorNombre(prod.nombre),
+              subtitle: 'Cocina (KDS)'
+            })
+          )}
         </div>
       );
     }
