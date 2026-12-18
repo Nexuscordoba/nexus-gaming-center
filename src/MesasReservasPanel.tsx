@@ -17,8 +17,11 @@ import {
   UserCheck,
   LogOut,
   XCircle,
-  UtensilsCrossed
+  UtensilsCrossed,
+  ArrowLeftRight
 } from 'lucide-react';
+import CambiarMesaModal from './CambiarMesaModal';
+import { cambiarMesaReservaMesa } from './reservasMesaService';
 import {
   type MesaLocal,
   type ReservaMesa,
@@ -79,6 +82,8 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
 
   // Modal para editar mesa individual
   const [mesaAEditar, setMesaAEditar] = useState<MesaLocal | null>(null);
+  // Modal para cambiar mesa de una reserva
+  const [reservaACambiarMesa, setReservaACambiarMesa] = useState<ReservaMesa | null>(null);
 
   const cargarDatos = async () => {
     try {
@@ -1243,6 +1248,15 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
                       )}
                       {(r.estado === 'confirmada' || r.estado === 'sentada') && (
                         <>
+                          {!esLlevar && (
+                            <button
+                              type="button"
+                              onClick={() => setReservaACambiarMesa(r)}
+                              className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-500/40 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                            >
+                              <ArrowLeftRight className="h-3.5 w-3.5" /> Cambiar mesa
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => cambiarEstadoReserva(r.id, 'finalizada')}
@@ -1355,6 +1369,40 @@ export default function MesasReservasPanel({ notificar, onVolver }: MesasReserva
             </div>
           </form>
         </div>
+      )}
+
+      {reservaACambiarMesa && (
+        <CambiarMesaModal
+          isOpen={true}
+          onClose={() => setReservaACambiarMesa(null)}
+          tituloCliente={reservaACambiarMesa.nombre_cliente}
+          fecha={reservaACambiarMesa.fecha}
+          hora={reservaACambiarMesa.hora || '14:00'}
+          mesaActualId={reservaACambiarMesa.mesa_id}
+          mesaAdicionalActualId={reservaACambiarMesa.mesa_adicional_id}
+          comensales={reservaACambiarMesa.comensales || 2}
+          permitirMesaAdicional={true}
+          mesasPreload={mesas}
+          excluirReservaMesaId={reservaACambiarMesa.id}
+          excluirReservaGuisoId={
+            (reservaACambiarMesa as any).reserva_guiso_id || null
+          }
+          onConfirmar={async (nuevaMesaId, nuevaMesaAdicionalId) => {
+            const res = await cambiarMesaReservaMesa({
+              reservaId: reservaACambiarMesa.id,
+              nuevaMesaId,
+              nuevaMesaAdicionalId,
+              mesas
+            });
+            if (res.ok) {
+              await cargarDatos();
+              notificar(res.mensaje || 'Mesa actualizada.', 'ok');
+            } else if (res.error) {
+              notificar(res.error, 'error');
+            }
+            return res;
+          }}
+        />
       )}
     </div>
   );

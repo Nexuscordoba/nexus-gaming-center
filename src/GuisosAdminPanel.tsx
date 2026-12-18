@@ -3,6 +3,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from './supabase';
 import { SelectorAlergenosChips } from './AlergenosUI';
 import { normalizarListaAlergenos } from './alergenos';
+import CambiarMesaModal from './CambiarMesaModal';
+import { cambiarMesaReservaGuiso } from './reservasMesaService';
+import { type MesaLocal, etiquetaZona } from './reservasMenuTypes';
 import {
   generarEnlaceWhatsAppAdminAClienteConfirmacion,
   calcularImporteReserva,
@@ -211,6 +214,11 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
   const [subVistaAdmin, setSubVistaAdmin] = useState<'programacion' | 'sugerencias'>('programacion');
   const [sugerencias, setSugerencias] = useState<SugerenciaGuiso[]>([]);
   const [cargandoSugerencias, setCargandoSugerencias] = useState<boolean>(false);
+  const [mesasLocal, setMesasLocal] = useState<MesaLocal[]>([]);
+  const [reservaGuisoACambiarMesa, setReservaGuisoACambiarMesa] = useState<{
+    reserva: ReservaGuiso;
+    fechaGuiso: string;
+  } | null>(null);
 
   // Plantillas de guisos editables y persistidas en localStorage (sin URLs falsas de Unsplash)
   const [plantillasGuisos, setPlantillasGuisos] = useState<PlantillaGuiso[]>(() => {
@@ -398,9 +406,14 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
 
   const cargarGuisosYReservas = async () => {
     try {
-      const [resGuisos, resReservas] = await Promise.all([
+      const [resGuisos, resReservas, resMesas] = await Promise.all([
         supabase.from('guisos_programados').select('*').order('fecha', { ascending: true }),
-        supabase.from('reservas_guisos').select('*').order('created_at', { ascending: false })
+        supabase.from('reservas_guisos').select('*').order('created_at', { ascending: false }),
+        supabase
+          .from('mesas_local')
+          .select('id, nombre, numero, capacidad, activa, zona')
+          .order('zona', { ascending: true })
+          .order('id', { ascending: true })
       ]);
 
       if (resGuisos.error) {
@@ -418,6 +431,10 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
         console.error('Error cargando reservas_guisos:', resReservas.error);
       } else if (resReservas.data) {
         setReservas(resReservas.data as ReservaGuiso[]);
+      }
+
+      if (!resMesas.error && resMesas.data) {
+        setMesasLocal(resMesas.data as MesaLocal[]);
       }
     } catch (err) {
       console.error('Excepción en cargarGuisosYReservas:', err);
@@ -2985,6 +3002,22 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                                       {res.raciones} rac. {res.modalidad === 'takeaway' ? '🛍️' : '🪑'}
                                     </span>
 
+                                    {res.modalidad === 'barra' && (() => {
+                                      const mesaObj = res.mesa_id
+                                        ? mesasLocal.find((m) => String(m.id) === String(res.mesa_id))
+                                        : null;
+                                      const nombreMesa = mesaObj
+                                        ? mesaObj.nombre?.trim() || `${etiquetaZona(mesaObj.zona)} ${mesaObj.numero ?? ''}`.trim()
+                                        : res.zona_preferida
+                                        ? `${etiquetaZona(res.zona_preferida)} (sin mesa)`
+                                        : 'Sin mesa';
+                                      return (
+                                        <span className="px-1.5 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-500/30 font-bold text-[10px] whitespace-nowrap">
+                                          🪑 {nombreMesa} · {String(res.hora_servicio || '14:00').slice(0, 5)}
+                                        </span>
+                                      );
+                                    })()}
+
                                     <span className="font-black text-emerald-400 font-mono whitespace-nowrap text-[11px] flex items-center gap-1">
                                       {importeCliente.toFixed(2)}€
                                       {res.raciones >= 4 && (
@@ -3056,6 +3089,25 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                                       {waConfirmadosMap[res.id] ? '✓ WA Confirmado' : 'Marcar WA'}
                                     </button>
 
+                                    {/* BOTÓN CAMBIAR MESA (SOLO EN EL LOCAL) */}
+                                    {res.modalidad === 'barra' &&
+                                      res.estado_pago !== 'cancelado' &&
+                                      res.estado_pago !== 'expirado' && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setReservaGuisoACambiarMesa({
+                                              reserva: res,
+                                              fechaGuiso: guiso.fecha
+                                            })
+                                          }
+                                          className="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-500/40 font-black text-[9px] uppercase cursor-pointer whitespace-nowrap"
+                                          title="Cambiar la mesa asignada a esta reserva"
+                                        >
+                                          🪑 Cambiar mesa
+                                        </button>
+                                      )}
+
                                     {/* BOTÓN CONMUTAR PAGO EN LOCAL */}
                                     <button
                                       type="button"
@@ -3104,6 +3156,42 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
           )}
         </div>
       </div>
+      )}
+
+      {reservaGuisoACambiarMesa && (
+        <CambiarMesaModal
+          isOpen={true}
+          onClose={() => setReservaGuisoACambiarMesa(null)}
+          tituloCliente={reservaGuisoACambiarMesa.reserva.nombre_cliente}
+          fecha={reservaGuisoACambiarMesa.fechaGuiso}
+          hora={reservaGuisoACambiarMesa.reserva.hora_servicio || '14:00'}
+          mesaActualId={reservaGuisoACambiarMesa.reserva.mesa_id}
+          comensales={
+            reservaGuisoACambiarMesa.reserva.comensales ||
+            reservaGuisoACambiarMesa.reserva.raciones ||
+            2
+          }
+          permitirMesaAdicional={false}
+          mesasPreload={mesasLocal}
+          excluirReservaGuisoId={reservaGuisoACambiarMesa.reserva.id}
+          onConfirmar={async (nuevaMesaId) => {
+            const res = await cambiarMesaReservaGuiso({
+              reservaGuisoId: reservaGuisoACambiarMesa.reserva.id,
+              fechaGuiso: reservaGuisoACambiarMesa.fechaGuiso,
+              nuevaMesaId,
+              horaServicioFallback:
+                reservaGuisoACambiarMesa.reserva.hora_servicio || '14:00',
+              mesas: mesasLocal
+            });
+            if (res.ok) {
+              await cargarGuisosYReservas();
+              notificar(res.mensaje || 'Mesa actualizada.', 'ok');
+            } else if (res.error) {
+              notificar(res.error, 'error');
+            }
+            return res;
+          }}
+        />
       )}
     </div>
   );

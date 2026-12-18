@@ -3,6 +3,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { supabase } from './supabase';
 import LoyverseDashboard from './LoyverseDashboard';
 import MesasReservasPanel from './MesasReservasPanel';
+import CambiarMesaModal from './CambiarMesaModal';
+import { cambiarMesaReservaMesa } from './reservasMesaService';
 import BarraView from './BarraView';
 import QuickClockInModal from './QuickClockInModal';
 import FichajeObligatorioModal from './FichajeObligatorioModal';
@@ -343,6 +345,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   }>>([]);
   const [filtroZonaMesas, setFiltroZonaMesas] = useState<'todas' | ZonaLocal>('todas');
   const [reservasHoy, setReservasHoy] = useState<ReservaMesa[]>([]);
+  const [reservaACambiarMesa, setReservaACambiarMesa] = useState<ReservaMesa | null>(null);
   const [mostrarBandejaParaLlevar, setMostrarBandejaParaLlevar] = useState<boolean>(false);
   const [procesandoEntregado, setProcesandoEntregado] = useState<string | null>(null);
   const [procesandoLimpiarEntregados, setProcesandoLimpiarEntregados] = useState<boolean>(false);
@@ -6516,6 +6519,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
                       ) : null}
                       <button
                         type="button"
+                        onClick={() => setReservaACambiarMesa(reservaActiva)}
+                        className="py-2 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 font-black text-[11px] uppercase cursor-pointer"
+                      >
+                        Cambiar mesa
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => marcarReservaEstadoWaiter(reservaActiva.id, 'finalizada')}
                         className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-[11px] uppercase cursor-pointer"
                       >
@@ -7383,6 +7393,52 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         onClose={() => setMostrarEscanerFidelidad(false)}
         staffPin={staffPinFidelidad || undefined}
       />
+
+      {reservaACambiarMesa && (
+        <CambiarMesaModal
+          isOpen={true}
+          onClose={() => setReservaACambiarMesa(null)}
+          tituloCliente={reservaACambiarMesa.nombre_cliente}
+          fecha={reservaACambiarMesa.fecha}
+          hora={reservaACambiarMesa.hora || '14:00'}
+          mesaActualId={reservaACambiarMesa.mesa_id}
+          mesaAdicionalActualId={reservaACambiarMesa.mesa_adicional_id}
+          comensales={reservaACambiarMesa.comensales || 2}
+          permitirMesaAdicional={true}
+          mesasPreload={mesasLocal.map((m) => ({
+            id: String(m.id),
+            nombre: m.nombre,
+            zona: m.zona,
+            activa: m.activa,
+            capacidad: m.capacidad ?? 4
+          }))}
+          excluirReservaMesaId={reservaACambiarMesa.id}
+          excluirReservaGuisoId={
+            (reservaACambiarMesa as any).reserva_guiso_id || null
+          }
+          onConfirmar={async (nuevaMesaId, nuevaMesaAdicionalId) => {
+            const res = await cambiarMesaReservaMesa({
+              reservaId: reservaACambiarMesa.id,
+              nuevaMesaId,
+              nuevaMesaAdicionalId,
+              mesas: mesasLocal.map((m) => ({
+                id: String(m.id),
+                nombre: m.nombre,
+                zona: m.zona,
+                activa: m.activa,
+                capacidad: m.capacidad ?? 4
+              }))
+            });
+            if (res.ok) {
+              await cargarReservasHoy();
+              mostrarAlerta(res.mensaje || 'Mesa actualizada.', 'exito');
+            } else if (res.error) {
+              mostrarAlerta(res.error, 'error');
+            }
+            return res;
+          }}
+        />
+      )}
     </div>
   );
 }
