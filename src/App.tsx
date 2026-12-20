@@ -39,6 +39,7 @@ import TableWaiter from './TableWaiter';
 import GuisosPublicView from './GuisosPublicView';
 import CartaBarPublicView from './CartaBarPublicView';
 import FidelidadPublicView from './FidelidadPublicView';
+import EventosSection from './EventosSection';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<'home' | 'bar' | 'guisos'>('home');
@@ -46,7 +47,7 @@ export default function App() {
   const [irANavidadEnBar, setIrANavidadEnBar] = useState(false);
   const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
   const [fidelidadToken, setFidelidadToken] = useState<string>('');
-  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
+  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
 
   const [adminDesbloqueado, setAdminDesbloqueado] = useState(false);
@@ -410,6 +411,11 @@ export default function App() {
         setSubdomainRoute('ventas');
         setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
+      } else if (hash === '#backoffice-eventos' || hash === '#/backoffice-eventos') {
+        setBackofficeTab('eventos');
+        setSubdomainRoute('ventas');
+        setAdminDesbloqueado(true);
+        setShowCafeteriaMenu(true);
       } else if (hash === '#backoffice-fidelidad' || hash === '#/backoffice-fidelidad' || hash === '#fidelidad') {
         setBackofficeTab('fidelidad');
         setSubdomainRoute('ventas');
@@ -444,6 +450,11 @@ export default function App() {
       } else if (hash === '#camarero' || hash === '#/camarero' || hash === '#waiter') {
         setSubdomainRoute('waiter');
         setAdminDesbloqueado(true); 
+      } else if (hashBase === '#eventos' || hashBase === '#/eventos') {
+        setCurrentView('home');
+        window.setTimeout(() => {
+          document.getElementById('eventos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
       } else {
         setCurrentView('home');
       }
@@ -831,7 +842,7 @@ export default function App() {
                   <span className="hidden sm:inline">Escape Rooms</span>
                   <span className="sm:hidden">Escape</span>
                 </a>
-                <a href="#eventos-tarde" className="hidden md:inline hover:text-cyan-400 transition-colors">
+                <a href="#eventos" className="hidden md:inline hover:text-cyan-400 transition-colors">
                   Eventos
                 </a>
                 <a href="#ubicacion" className="hidden md:inline hover:text-cyan-400 transition-colors">
@@ -1022,6 +1033,8 @@ export default function App() {
               </div>
             </div>
           </section>
+
+          <EventosSection />
         </main>
       )}
 
