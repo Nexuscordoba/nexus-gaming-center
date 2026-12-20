@@ -37,7 +37,7 @@ interface MenuNavidadDefinicion {
 const MENUS_NAVIDAD: MenuNavidadDefinicion[] = [
   {
     id: 'menu_29',
-    titulo: 'Menú Especial · 29 €',
+    titulo: 'Menú Especial · 29,00 €',
     precio: 29,
     subtitulo: 'Precio por persona · Solo para comida (cena bajo consulta)',
     entrantes: [
@@ -53,7 +53,7 @@ const MENUS_NAVIDAD: MenuNavidadDefinicion[] = [
   },
   {
     id: 'menu_32',
-    titulo: 'Menú Especial · 32 €',
+    titulo: 'Menú Especial · 32,00 €',
     precio: 32,
     subtitulo: 'Precio por persona · Solo para comida (cena bajo consulta)',
     destacado: true,
@@ -116,6 +116,7 @@ export default function ComidasNavidadSection() {
   const [telefono, setTelefono] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [observaciones, setObservaciones] = useState<string>('');
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState<boolean>(false);
 
   const [enviando, setEnviando] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
@@ -721,10 +722,34 @@ export default function ComidasNavidadSection() {
                 </div>
               )}
 
+              <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  required
+                  checked={aceptaPrivacidad}
+                  onChange={(e) => setAceptaPrivacidad(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-amber-400 focus:ring-amber-400 cursor-pointer"
+                />
+                <span>
+                  Acepto la{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      window.dispatchEvent(new CustomEvent('abrir-politica-privacidad'));
+                    }}
+                    className="underline text-amber-300 hover:text-amber-200 cursor-pointer bg-transparent border-0 p-0 font-semibold"
+                  >
+                    Política de Privacidad
+                  </button>{' '}
+                  y que mis datos se usen para gestionar mi solicitud de reserva *
+                </span>
+              </label>
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
                 <button
                   type="submit"
-                  disabled={enviando || !cumple48Horas}
+                  disabled={enviando || !cumple48Horas || !aceptaPrivacidad}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-7 py-3.5 text-xs sm:text-sm font-black uppercase tracking-wider text-slate-950 shadow-[0_8px_24px_rgba(245,158,11,0.3)] hover:brightness-105 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
                 >
                   <Send className="h-4 w-4" />

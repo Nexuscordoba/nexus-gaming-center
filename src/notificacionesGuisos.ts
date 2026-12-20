@@ -365,11 +365,11 @@ export const formatearFechaHumana = (fechaISO: string): string => {
   if (!fechaISO) return '';
   try {
     const fecha = new Date(`${fechaISO}T12:00:00`);
-    return fecha.toLocaleDateString('es-ES', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long'
-    });
+    const diaSemana = fecha.toLocaleDateString('es-ES', { weekday: 'long' });
+    const diaNum = fecha.toLocaleDateString('es-ES', { day: 'numeric' });
+    const mes = fecha.toLocaleDateString('es-ES', { month: 'long' }).toLowerCase();
+    const diaCap = diaSemana.charAt(0).toUpperCase() + diaSemana.slice(1).toLowerCase();
+    return `${diaCap}, ${diaNum} de ${mes}`;
   } catch {
     return fechaISO;
   }
@@ -493,7 +493,7 @@ export const generarEnlaceWhatsAppAdminAClienteConfirmacion = (
   const desglose = calcularDesgloseImporteReserva(guiso, reserva.raciones, reserva.modalidad);
   const totalImporte = desglose.total.toFixed(2);
   const textoDescuento = desglose.aplicaDescuento
-    ? ` (10% dto. por 4+ raciones aplicado: -${desglose.descuento.toFixed(2)} €)`
+    ? ` (10% dto. por 4+ raciones aplicado: -${desglose.descuento.toFixed(2).replace('.', ',')} €)`
     : '';
   const linkGestion = generarEnlaceGestionCliente(reserva.id);
   void linkPagoPersonalizado;

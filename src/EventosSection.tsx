@@ -465,7 +465,18 @@ export default function EventosSection() {
                       className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-cyan-400 focus:ring-cyan-400 cursor-pointer"
                     />
                     <span>
-                      Acepto que mis datos se usen para gestionar mi asistencia *
+                      Acepto la{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          window.dispatchEvent(new CustomEvent('abrir-politica-privacidad'));
+                        }}
+                        className="underline text-cyan-300 hover:text-cyan-200 cursor-pointer bg-transparent border-0 p-0 font-semibold"
+                      >
+                        Política de Privacidad
+                      </button>{' '}
+                      y que mis datos se usen para gestionar mi asistencia *
                     </span>
                   </label>
 

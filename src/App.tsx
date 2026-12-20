@@ -39,6 +39,7 @@ import TableWaiter from './TableWaiter';
 import GuisosPublicView from './GuisosPublicView';
 import CartaBarPublicView from './CartaBarPublicView';
 import FidelidadPublicView from './FidelidadPublicView';
+import PrivacidadModal from './PrivacidadModal';
 import EventosSection from './EventosSection';
 
 export default function App() {
@@ -49,6 +50,7 @@ export default function App() {
   const [fidelidadToken, setFidelidadToken] = useState<string>('');
   const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
+  const [privacidadOpen, setPrivacidadOpen] = useState(false);
 
   const [adminDesbloqueado, setAdminDesbloqueado] = useState(false);
   const [modalAdminOpen, setModalAdminOpen] = useState(false);
@@ -71,6 +73,12 @@ export default function App() {
       return 0;
     }
   });
+
+  useEffect(() => {
+    const abrirPrivacidad = () => setPrivacidadOpen(true);
+    window.addEventListener('abrir-politica-privacidad', abrirPrivacidad);
+    return () => window.removeEventListener('abrir-politica-privacidad', abrirPrivacidad);
+  }, []);
 
   useEffect(() => {
     let sincronizando = false;
@@ -392,6 +400,8 @@ export default function App() {
         setIrANavidadEnBar(false);
         setCurrentView('guisos');
         window.scrollTo(0, 0);
+      } else if (hashBase === '#privacidad' || hashBase === '#aviso-legal' || hashBase === '#/privacidad') {
+        setPrivacidadOpen(true);
       } else if (hash === '#staff' || hash === '#equipo') {
         setSubdomainRoute('staff');
       } else if (hash === '#escape' || hash === '#escaperooms') {
@@ -953,34 +963,28 @@ export default function App() {
                   </p>
                   <div className="mt-4 flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <a
-                      href="#bar"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        navigateTo('bar');
-                      }}
+                      href="https://www.facebook.com/cafebarnexus"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="text-[11px] font-bold text-amber-300/90 hover:text-amber-200 bg-amber-500/10 border border-amber-400/25 px-2.5 py-1 rounded-lg transition-colors"
                     >
-                      Facebook · #bar
+                      Facebook
                     </a>
                     <a
-                      href="#bar"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        navigateTo('bar');
-                      }}
+                      href="https://www.instagram.com/cafebarnexus/"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="text-[11px] font-bold text-amber-300/90 hover:text-amber-200 bg-amber-500/10 border border-amber-400/25 px-2.5 py-1 rounded-lg transition-colors"
                     >
-                      Instagram · #bar
+                      Instagram
                     </a>
                     <a
-                      href="#bar"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        navigateTo('bar');
-                      }}
+                      href="https://www.tiktok.com/@cafebar.nexus"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="text-[11px] font-bold text-amber-300/90 hover:text-amber-200 bg-amber-500/10 border border-amber-400/25 px-2.5 py-1 rounded-lg transition-colors"
                     >
-                      TikTok · #bar
+                      TikTok
                     </a>
                   </div>
                 </div>
@@ -1223,8 +1227,18 @@ export default function App() {
             <span className="flex items-center gap-1">
               <Shield className="h-3.5 w-3.5" /> Empresa registrada
             </span>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={() => setPrivacidadOpen(true)}
+              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors cursor-pointer bg-transparent border-0 text-xs"
+            >
+              Política de Privacidad y Aviso Legal
+            </button>
           </div>
         </div>
+
+        <PrivacidadModal abierto={privacidadOpen} onCerrar={() => setPrivacidadOpen(false)} />
 
         {/* Botón flotante discreto y accesible de WhatsApp */}
         <a

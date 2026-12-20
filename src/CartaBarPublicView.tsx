@@ -454,7 +454,7 @@ export default function CartaBarPublicView({
                 Comidas de Empresa y Grupos
               </h2>
               <p className="text-xs sm:text-sm text-slate-300">
-                Menús especiales de 29 € y 32 € por persona · Salón hasta 50 plazas
+                Menús especiales de 29,00 € y 32,00 € por persona · Salón hasta 50 plazas
               </p>
             </div>
 
@@ -482,11 +482,14 @@ export default function CartaBarPublicView({
                 <span>Cocina Casera Lunes a Viernes</span>
               </div>
               <h2 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight">
-                Menú del Día — <span className="text-amber-400">12 €</span>
+                Menú del Día — <span className="text-amber-400">12,00 €</span>
                 {medioMenuInfo && (
-                  <span className="ml-2.5 text-sm sm:text-base font-bold text-slate-300">
-                    (Medio menú {medioMenuInfo.precio !== undefined ? formatearPrecioEuro(medioMenuInfo.precio) : medioMenuInfo.precioTexto || '8,00 €'})
-                  </span>
+                  <>
+                    {' '}
+                    <span className="text-sm sm:text-base font-bold text-slate-300">
+                      (Medio menú {medioMenuInfo.precio !== undefined ? formatearPrecioEuro(medioMenuInfo.precio) : medioMenuInfo.precioTexto || '8,00 €'})
+                    </span>
+                  </>
                 )}
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 mt-1">
@@ -519,7 +522,7 @@ export default function CartaBarPublicView({
               {/* Selector de días L-V */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-                  Platos configurados para:
+                  Menú de esta semana
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {DIAS_SEMANA_LABORABLES.map((d) => (

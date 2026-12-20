@@ -82,6 +82,14 @@ const obtenerImagenRealGuiso = (url?: string | null): string => {
   return limpia;
 };
 
+const formatearEuroES = (valor?: number | string | null): string => {
+  return `${Number(valor || 0).toFixed(2).replace('.', ',')} €`;
+};
+
+const corregirOrtografiaTexto = (texto?: string | null): string => {
+  return String(texto || '').replace(/Pedro\s+Ximenez/gi, 'Pedro Ximénez');
+};
+
 const formatFechaISO = (d: Date): string => {
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -162,6 +170,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
   const [comensalesMesa, setComensalesMesa] = useState<number>(1);
   const [enviandoReserva, setEnviandoReserva] = useState<boolean>(false);
   const [errorReserva, setErrorReserva] = useState<string | null>(null);
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState<boolean>(false);
 
   // Estado para aviso de reserva duplicada ("YA TIENES UNA RESERVA")
   const [reservaDuplicadaAviso, setReservaDuplicadaAviso] = useState<{
@@ -413,6 +422,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
     setHoraServicio('14:00');
     setZonaPreferida('interior');
     setModalidadReserva('barra');
+    setAceptaPrivacidad(false);
   };
 
   const cerrarModalReserva = () => {
@@ -420,6 +430,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
     setReservaCompletada(null);
     setErrorReserva(null);
     setReservaDuplicadaAviso(null);
+    setAceptaPrivacidad(false);
   };
 
   const handleConfirmarReserva = async (e: React.FormEvent) => {
@@ -1813,11 +1824,11 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                                     )}
                                     <div className="min-w-0">
                                       <h4 className="text-xs sm:text-sm font-black text-white break-words">
-                                        {alt.nombre_plato}
+                                        {corregirOrtografiaTexto(alt.nombre_plato)}
                                       </h4>
                                       <p className="text-xs text-emerald-400 font-bold">
-                                        🪑 {Number(alt.precio_barra).toFixed(2)}€ · 🛍️{' '}
-                                        {Number(alt.precio_takeaway).toFixed(2)}€
+                                        🪑 {formatearEuroES(alt.precio_barra)} · 🛍️{' '}
+                                        {formatearEuroES(alt.precio_takeaway)}
                                       </p>
                                     </div>
                                   </div>
@@ -1966,7 +1977,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                           </span>
                           <div className="flex items-baseline justify-between mt-0.5">
                             <span className="text-base sm:text-lg font-black text-white">
-                              {Number(guiso.precio_barra).toFixed(2)}€
+                              {formatearEuroES(guiso.precio_barra)}
                             </span>
                             <span className="text-[10px] sm:text-xs text-slate-400">Sala/Mesa</span>
                           </div>
@@ -1978,7 +1989,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                           </span>
                           <div className="flex items-baseline justify-between mt-0.5">
                             <span className="text-base sm:text-lg font-black text-white">
-                              {Number(guiso.precio_takeaway).toFixed(2)}€
+                              {formatearEuroES(guiso.precio_takeaway)}
                             </span>
                             <span className="text-[10px] sm:text-xs text-slate-400">Takeaway</span>
                           </div>
@@ -2023,7 +2034,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                             ? '🔒 Preventa online finalizada. Consulta en barra.'
                             : esConfirmado
                             ? '⚡ Mínimo alcanzado: tu ración queda asegurada.'
-                            : '💡 Apúntate gratis (0€). Se confirma al llegar al mínimo.'}
+                            : '💡 Apúntate gratis (0,00 €). Se confirma al llegar al mínimo.'}
                         </p>
                       </div>
                     </div>
@@ -2054,7 +2065,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                         ) : (
                           <>
                             <ChefHat className="h-4 w-4" />
-                            <span>🍲 Apuntarme Gratis (0€)</span>
+                            <span>🍲 Apuntarme Gratis (0,00 €)</span>
                           </>
                         )}
                       </button>
@@ -2138,7 +2149,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                     >
                       <span className="text-sm sm:text-base font-black block">🪑 Comer en el local</span>
                       <span className="text-xs sm:text-sm text-amber-400 font-bold mt-1 block">
-                        {Number(guisoActivoModal.precio_barra).toFixed(2)} € / ración
+                        {formatearEuroES(guisoActivoModal.precio_barra)} / ración
                       </span>
                       {!disponibilidadMesasModal.hayAlgunaMesaEnLocal && (
                         <span className="text-xs text-rose-400 font-black block mt-1">
@@ -2161,7 +2172,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                         <span className="text-sm sm:text-base font-black">🛍️ Pasar a recoger</span>
                       </div>
                       <span className="text-xs sm:text-sm text-cyan-400 font-bold mt-1 block">
-                        {Number(guisoActivoModal.precio_takeaway).toFixed(2)} € / ración
+                        {formatearEuroES(guisoActivoModal.precio_takeaway)} / ración
                       </span>
                       <span className="text-xs text-slate-400 block mt-1">
                         Listo a la hora indicada
@@ -2454,9 +2465,33 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                   </div>
                 )}
 
+                <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={aceptaPrivacidad}
+                    onChange={(e) => setAceptaPrivacidad(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-amber-400 focus:ring-amber-400 cursor-pointer"
+                  />
+                  <span>
+                    Acepto la{' '}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        window.dispatchEvent(new CustomEvent('abrir-politica-privacidad'));
+                      }}
+                      className="underline text-amber-300 hover:text-amber-200 cursor-pointer bg-transparent border-0 p-0 font-semibold"
+                    >
+                      Política de Privacidad
+                    </button>{' '}
+                    y que mis datos se usen para gestionar mi reserva *
+                  </span>
+                </label>
+
                 <button
                   type="submit"
-                  disabled={enviandoReserva}
+                  disabled={enviandoReserva || !aceptaPrivacidad}
                   className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-95 disabled:opacity-50 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.35)] cursor-pointer transition-all"
                 >
                   {enviandoReserva
@@ -3029,13 +3064,13 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                                         📅 {formatearFechaHumana(og.fecha)}
                                       </span>
                                       <h5 className="text-xs font-bold text-white truncate">
-                                        {og.nombre_plato}
+                                        {corregirOrtografiaTexto(og.nombre_plato)}
                                       </h5>
                                       <span className="text-[10px] text-slate-400">
                                         {og.estado === 'confirmado' ? '🟢 Confirmado' : '🟡 Preventa'} ·{' '}
                                         {reservaSeleccionada.modalidad === 'takeaway'
-                                          ? `${Number(og.precio_takeaway).toFixed(2)}€ llevar`
-                                          : `${Number(og.precio_barra).toFixed(2)}€ sala`}
+                                          ? `${formatearEuroES(og.precio_takeaway)} llevar`
+                                          : `${formatearEuroES(og.precio_barra)} sala`}
                                       </span>
                                     </div>
 
