@@ -20,6 +20,7 @@ import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
 import CalculadoraEscandallos from './CalculadoraEscandallos';
 import FidelidadBackofficePanel from './FidelidadBackofficePanel';
 import BackupBackofficePanel from './BackupBackofficePanel';
+import { VentasPorHorasModal } from './VentasPorHorasModal';
 import { guardarPinSesionStaff } from './fidelidadService';
 import { SelectorAlergenosChips } from './AlergenosUI';
 import { normalizarListaAlergenos } from './alergenos';
@@ -928,6 +929,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [modalAlertasStock, setModalAlertasStock] = useState(false);
   const [soloAlertasStock, setSoloAlertasStock] = useState(false);
   const [refrescandoResumen, setRefrescandoResumen] = useState(false);
+  const [modalVentasPorHorasAbierto, setModalVentasPorHorasAbierto] = useState(false);
 
   const [modalRectificativa, setModalRectificativa] = useState<{
     factura: any;
@@ -5099,6 +5101,14 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setModalVentasPorHorasAbierto(true)}
+                  className="bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 px-4 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                  Ventas por horas
+                </button>
+                <button
+                  type="button"
                   onClick={refrescarResumenOperativo}
                   disabled={refrescandoResumen}
                   className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 px-4 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
@@ -5116,6 +5126,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             </div>
 
             <FiltroFechaVentasBar {...filtroFechaBarProps} />
+
+            <VentasPorHorasModal
+              abierto={modalVentasPorHorasAbierto}
+              onCerrar={() => setModalVentasPorHorasAbierto(false)}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-[#0f172a] border border-slate-800 p-5 rounded-3xl">
@@ -5285,6 +5300,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         {tabActiva === 'tickets' && (
           <div className="space-y-6">
             <FiltroFechaVentasBar {...filtroFechaBarProps} />
+
+            <VentasPorHorasModal
+              abierto={modalVentasPorHorasAbierto}
+              onCerrar={() => setModalVentasPorHorasAbierto(false)}
+            />
 
             <div className="flex flex-wrap justify-between items-end gap-4 bg-[#0f172a] border border-slate-800 p-5 rounded-3xl">
               <div className="flex flex-wrap items-end gap-3">
