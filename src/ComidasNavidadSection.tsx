@@ -70,6 +70,27 @@ const MENUS_NAVIDAD: MenuNavidadDefinicion[] = [
   }
 ];
 
+const GALERIA_NAVIDAD = [
+  {
+    src: '/images/langostinos.jpg',
+    alt: 'Plato de langostinos cocidos en Café Bar Nexus',
+    titulo: 'Langostinos frescos',
+    pie: 'Entrante clásico para compartir en mesa'
+  },
+  {
+    src: '/images/coctel-langostinos.jpg',
+    alt: 'Vaso individual de cóctel de langostinos',
+    titulo: 'Cóctel de langostinos',
+    pie: 'Presentación individual incluida en menú'
+  },
+  {
+    src: '/images/migas-tapa-cerveza.jpg',
+    alt: 'Tapa de migas caseras con cerveza bien fría',
+    titulo: 'Tapas y cerveza fría',
+    pie: 'Ambiente cercano de barra y salón'
+  }
+];
+
 const WHATSAPP_NUMERO = '34624262059';
 const WHATSAPP_DISPLAY = '624 26 20 59';
 
@@ -227,49 +248,76 @@ export default function ComidasNavidadSection() {
   return (
     <section
       id="comidas-navidad"
-      className="relative scroll-mt-24 mt-4 rounded-3xl border border-amber-400/35 bg-gradient-to-b from-[#1a1316] via-[#121824] to-[#0e1420] px-6 pt-8 pb-6 sm:px-10 sm:pt-12 sm:pb-10 shadow-2xl shadow-black/45 ring-1 ring-inset ring-white/[0.05]"
+      className="relative scroll-mt-24 mt-4 overflow-hidden rounded-3xl border border-amber-400/35 bg-slate-900/65 backdrop-blur-md px-4 pt-4 pb-6 sm:px-8 sm:pt-8 sm:pb-10 shadow-2xl shadow-black/30 ring-1 ring-inset ring-white/10"
     >
-      {/* Decoración sutil de fondo con foto de la barra */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
-        <img
-          src="/images/barra.jpg"
-          alt="Barra de Café Bar Nexus"
-          loading="lazy"
-          className="h-full w-full object-cover object-center opacity-15"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#1a1316]/90 via-[#121824]/88 to-[#0e1420]/95" />
-        <div className="absolute -top-24 -right-24 h-72 w-72 rounded-full bg-red-500/10 blur-3xl" />
-        <div className="absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-amber-500/10 blur-3xl" />
-      </div>
+      <div className="relative z-10 space-y-8 min-w-0">
+        {/* Cabecera principal con foto real de la mesa de Navidad */}
+        <div className="relative overflow-hidden rounded-2xl border border-amber-300/30 min-h-[250px] sm:min-h-[290px] flex items-end">
+          <img
+            src="/images/mesa-navidad.jpg"
+            alt="Mesa preparada para comidas de empresa y Navidad en Café Bar Nexus"
+            className="absolute inset-0 h-full w-full object-cover object-[50%_58%]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-slate-950/35 sm:bg-gradient-to-r sm:from-slate-950/88 sm:via-slate-900/65 sm:to-slate-950/35" />
 
-      <div className="relative z-10 space-y-8">
-        {/* Cabecera de la sección */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 border-b border-white/10 pb-6">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/15 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-amber-200 mb-3">
-              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-              <span>Especial Celebraciones · Café Bar Nexus</span>
+          <div className="relative z-10 w-full p-5 sm:p-8 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/50 bg-slate-950/60 backdrop-blur-sm px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-amber-200 mb-3">
+                <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span>Especial Celebraciones · Café Bar Nexus</span>
+              </div>
+              <h2 className="font-display text-2xl sm:text-4xl font-black text-white tracking-tight leading-[1.15] py-0.5 uppercase drop-shadow-sm">
+                Comidas de Empresa y{' '}
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400">
+                  Navidad
+                </span>
+              </h2>
+              <p className="mt-2 text-sm sm:text-base text-slate-100 max-w-2xl leading-relaxed drop-shadow-sm">
+                Dos menús especiales diseñados para grupos, empresas y celebraciones navideñas en Av. de Chinales 45, 14007 Córdoba.
+              </p>
             </div>
-            <h2 className="font-display text-2xl sm:text-4xl font-black text-white tracking-tight leading-[1.15] py-0.5 uppercase">
-              Comidas de Empresa y{' '}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400">
-                Navidad
-              </span>
-            </h2>
-            <p className="mt-2 text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
-              Dos menús especiales diseñados para grupos, empresas y celebraciones navideñas en Av. de Chinales 45, 14007 Córdoba.
-            </p>
-          </div>
 
-          <a
-            href={whatsappDirectUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-500 px-5 py-3.5 text-xs sm:text-sm font-black uppercase tracking-wider text-slate-950 shadow-[0_8px_24px_rgba(16,185,129,0.3)] hover:brightness-105 hover:-translate-y-0.5 transition-all shrink-0"
-          >
-            <MessageCircle className="h-4 w-4 shrink-0" />
-            <span>WhatsApp directo · {WHATSAPP_DISPLAY}</span>
-          </a>
+            <a
+              href={whatsappDirectUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-500 px-5 py-3.5 text-xs sm:text-sm font-black uppercase tracking-wider text-slate-950 shadow-[0_8px_24px_rgba(16,185,129,0.35)] hover:brightness-105 hover:-translate-y-0.5 transition-all shrink-0 w-full sm:w-auto"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              <span>WhatsApp directo · {WHATSAPP_DISPLAY}</span>
+            </a>
+          </div>
+        </div>
+
+        {/* Galería / carrusel compacto con fotos reales */}
+        <div className="min-w-0">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-300">
+              Nuestros platos y ambiente navideño
+            </h3>
+            <span className="text-[11px] text-slate-300 sm:hidden">Desliza para ver más →</span>
+          </div>
+          <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:pb-0">
+            {GALERIA_NAVIDAD.map((foto) => (
+              <figure
+                key={foto.src}
+                className="w-[74%] max-w-[280px] shrink-0 snap-center sm:w-auto sm:max-w-none sm:shrink rounded-2xl overflow-hidden border border-white/15 bg-slate-800/60 shadow-lg"
+              >
+                <div className="aspect-[4/5] w-full overflow-hidden bg-slate-800">
+                  <img
+                    src={foto.src}
+                    alt={foto.alt}
+                    loading="lazy"
+                    className="h-full w-full object-cover object-center transition-transform duration-300 hover:scale-[1.03]"
+                  />
+                </div>
+                <figcaption className="p-3 bg-slate-900/75 border-t border-white/10">
+                  <div className="text-xs sm:text-sm font-bold text-white leading-snug">{foto.titulo}</div>
+                  <div className="text-[11px] sm:text-xs text-slate-300 mt-0.5 leading-snug">{foto.pie}</div>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
         </div>
 
         {/* Tarjetas de los dos menús */}
