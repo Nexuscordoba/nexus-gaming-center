@@ -211,7 +211,7 @@ export default function EventosSection() {
                 <Gamepad2 className="h-4 w-4 text-purple-400 shrink-0 mt-0.5" />
                 <div>
                   <p>
-                    <strong className="text-white">Trae tu juego o elige de los nuestros:</strong> cartas, juegos de mesa, consolas... ¡y estrena tus regalos de Reyes!
+                    <strong className="text-white">Trae tu juego o elige de los nuestros:</strong> cartas, juegos de mesa y mucho más...
                   </p>
                   <p className="text-xs text-slate-400 mt-1">
                     Zonas de juego en el bar, la terraza y los salones.
@@ -443,7 +443,7 @@ export default function EventosSection() {
                       rows={2}
                       value={juegosInteres}
                       onChange={(e) => setJuegosInteres(e.target.value)}
-                      placeholder="Ej. Magic, Pokémon, Catan, Mario Kart, traigo mi juego nuevo..."
+                      placeholder="Ej. Magic, Pokémon, Catan, traigo mi juego nuevo..."
                       className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none resize-none"
                     />
                   </div>

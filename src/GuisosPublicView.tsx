@@ -2034,7 +2034,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                             ? '🔒 Preventa online finalizada. Consulta en barra.'
                             : esConfirmado
                             ? '⚡ Mínimo alcanzado: tu ración queda asegurada.'
-                            : '💡 Apúntate gratis (0,00 €). Se confirma al llegar al mínimo.'}
+                            : '💡 Apúntate gratis. Se confirma al llegar al mínimo.'}
                         </p>
                       </div>
                     </div>
@@ -2065,7 +2065,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                         ) : (
                           <>
                             <ChefHat className="h-4 w-4" />
-                            <span>🍲 Apuntarme Gratis (0,00 €)</span>
+                            <span>🍲 Apuntarme Gratis</span>
                           </>
                         )}
                       </button>
