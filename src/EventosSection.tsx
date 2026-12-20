@@ -30,7 +30,7 @@ export default function EventosSection() {
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [email, setEmail] = useState('');
-  const [personas, setPersonas] = useState<number>(1);
+  const [personas, setPersonas] = useState<string>('1');
   const [seQuedaPerol, setSeQuedaPerol] = useState<boolean | null>(true);
   const [juegosInteres, setJuegosInteres] = useState('');
   const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
@@ -76,7 +76,12 @@ export default function EventosSection() {
     const nombreTrim = nombre.trim();
     const telefonoTrim = telefono.trim();
     const emailTrim = email.trim().toLowerCase();
-    const personasNum = Math.max(1, Math.floor(Number(personas) || 1));
+    const personasParsed = parseInt(personas, 10);
+    if (Number.isNaN(personasParsed) || personasParsed < 1) {
+      setErrorForm('El número de personas debe ser al menos 1.');
+      return;
+    }
+    const personasNum = Math.min(50, personasParsed);
 
     if (!nombreTrim) {
       setErrorForm('Por favor, indica tu nombre.');
@@ -158,7 +163,7 @@ export default function EventosSection() {
       setNombre('');
       setTelefono('');
       setEmail('');
-      setPersonas(1);
+      setPersonas('1');
       setSeQuedaPerol(true);
       setJuegosInteres('');
       setAceptaPrivacidad(false);
@@ -360,15 +365,51 @@ export default function EventosSection() {
                       <label className="block text-xs font-bold text-slate-300 mb-1.5">
                         Personas (incluyéndote) *
                       </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={50}
-                        required
-                        value={personas}
-                        onChange={(e) => setPersonas(Math.max(1, Number(e.target.value) || 1))}
-                        className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-label="Restar una persona"
+                          onClick={() => {
+                            const actual = parseInt(personas, 10) || 1;
+                            setPersonas(String(Math.max(1, actual - 1)));
+                          }}
+                          disabled={(parseInt(personas, 10) || 1) <= 1}
+                          className="h-10 w-10 shrink-0 rounded-xl border border-white/15 bg-slate-900/90 text-base font-black text-white hover:bg-slate-800 hover:border-cyan-400/50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          required
+                          value={personas}
+                          onChange={(e) => {
+                            const soloDigitos = e.target.value.replace(/\D+/g, '');
+                            setPersonas(soloDigitos);
+                          }}
+                          onBlur={() => {
+                            const n = parseInt(personas, 10);
+                            if (Number.isNaN(n) || n < 1) {
+                              setPersonas('1');
+                            } else {
+                              setPersonas(String(Math.min(50, n)));
+                            }
+                          }}
+                          className="w-full min-w-0 text-center rounded-xl border border-white/15 bg-slate-900/90 px-2.5 py-2.5 text-sm font-bold text-white focus:border-cyan-400 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Sumar una persona"
+                          onClick={() => {
+                            const actual = parseInt(personas, 10) || 0;
+                            setPersonas(String(Math.min(50, Math.max(1, actual + 1))));
+                          }}
+                          className="h-10 w-10 shrink-0 rounded-xl border border-white/15 bg-slate-900/90 text-base font-black text-white hover:bg-slate-800 hover:border-cyan-400/50 transition-colors cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
                   </div>
 
