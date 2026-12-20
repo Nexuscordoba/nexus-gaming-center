@@ -1,9 +1,44 @@
 import { Resend } from 'resend';
+import { createClient } from '@supabase/supabase-js';
 
 declare const process: { env: { [key: string]: string | undefined } };
 
 const apiKey = process.env.RESEND_API_KEY || '';
 const resend = new Resend(apiKey);
+
+const supabaseUrl =
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  'https://buwzeodmfhagcrvqjuim.supabase.co';
+const supabaseKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_d9gJ_BRrji-jxVy_BcyrhA_1uLTsyfg';
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+const registrarLogEmail = async (params: {
+  destinatario: string;
+  asunto_o_tipo: string;
+  estado: 'enviado' | 'error';
+  proveedor_id?: string | null;
+  error_detalle?: string | null;
+}) => {
+  try {
+    const { error: logError } = await supabase.from('log_envios_email').insert({
+      destinatario: params.destinatario,
+      asunto_o_tipo: params.asunto_o_tipo,
+      estado: params.estado,
+      proveedor_id: params.proveedor_id || null,
+      error_detalle: params.error_detalle || null
+    });
+    if (logError) {
+      console.warn('No se pudo registrar log en log_envios_email:', logError.message);
+    }
+  } catch (logEx) {
+    console.warn('Excepción registrando log en log_envios_email:', logEx);
+  }
+};
 
 const escapeHtml = (value: unknown): string =>
   String(value ?? '')
@@ -62,13 +97,16 @@ export default async function handler(req: any, res: any) {
     ? `https://wa.me/${waTelefonoCliente}`
     : `https://wa.me/34${waTelefonoCliente}`;
 
+  const asuntoEmpresa = `🎄 Nueva Solicitud Comida Empresa/Navidad: ${fechaEvento} · ${numPersonas} pers. (${nombreContacto})`;
+  const asuntoCliente = 'Solicitud recibida (Pendiente de confirmación) · Comidas de Empresa y Navidad · Café Bar Nexus';
+
   try {
     // 1. Notificación a cafeterianexus26@gmail.com
     const empresaRes = await resend.emails.send({
       from: remitente,
       to: [emailEmpresa],
       replyTo: String(email),
-      subject: `🎄 Nueva Solicitud Comida Empresa/Navidad: ${fechaEvento} · ${numPersonas} pers. (${nombreContacto})`,
+      subject: asuntoEmpresa,
       html: `
         <div style="font-family: Arial, sans-serif; padding: 24px; color: #1e293b; max-width: 640px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px;">
           <div style="border-bottom: 2px solid #b91c1c; padding-bottom: 12px; margin-bottom: 18px;">
@@ -108,12 +146,36 @@ export default async function handler(req: any, res: any) {
       `
     });
 
+    if (empresaRes?.error) {
+      const detalleError =
+        typeof empresaRes.error === 'object' && 'message' in empresaRes.error
+          ? String((empresaRes.error as { message?: string }).message || 'Error devuelto por Resend')
+          : String(empresaRes.error);
+      await registrarLogEmail({
+        destinatario: emailEmpresa,
+        asunto_o_tipo: asuntoEmpresa,
+        estado: 'error',
+        error_detalle: detalleError
+      });
+      return res.status(500).json({
+        error: 'Error al enviar el correo electrónico con Resend',
+        detalle: detalleError
+      });
+    }
+
+    await registrarLogEmail({
+      destinatario: emailEmpresa,
+      asunto_o_tipo: asuntoEmpresa,
+      estado: 'enviado',
+      proveedor_id: empresaRes?.data?.id || null
+    });
+
     // 2. Copia informativa al cliente dejando claro que queda PENDIENTE
-    await resend.emails.send({
+    const clienteRes = await resend.emails.send({
       from: remitente,
       to: [String(email)],
       replyTo: emailEmpresa,
-      subject: 'Solicitud recibida (Pendiente de confirmación) · Comidas de Empresa y Navidad · Café Bar Nexus',
+      subject: asuntoCliente,
       html: `
         <div style="font-family: Arial, sans-serif; background-color: #0b0f17; color: #f1f5f9; padding: 28px; border-radius: 16px; max-width: 600px; margin: 0 auto; border: 1px solid #334155;">
           <div style="text-align: center; border-bottom: 1px solid #1e293b; padding-bottom: 18px;">
@@ -155,9 +217,35 @@ export default async function handler(req: any, res: any) {
       `
     });
 
+    if (clienteRes?.error) {
+      const detalleCliente =
+        typeof clienteRes.error === 'object' && 'message' in clienteRes.error
+          ? String((clienteRes.error as { message?: string }).message || 'Error devuelto por Resend')
+          : String(clienteRes.error);
+      await registrarLogEmail({
+        destinatario: String(email),
+        asunto_o_tipo: asuntoCliente,
+        estado: 'error',
+        error_detalle: detalleCliente
+      });
+    } else {
+      await registrarLogEmail({
+        destinatario: String(email),
+        asunto_o_tipo: asuntoCliente,
+        estado: 'enviado',
+        proveedor_id: clienteRes?.data?.id || null
+      });
+    }
+
     return res.status(200).json({ ok: true, id: (empresaRes as any)?.data?.id || (empresaRes as any)?.id || null });
   } catch (error: any) {
     console.error('Error enviando email de Comidas de Navidad con Resend:', error);
+    await registrarLogEmail({
+      destinatario: emailEmpresa,
+      asunto_o_tipo: asuntoEmpresa,
+      estado: 'error',
+      error_detalle: error?.message || String(error)
+    });
     return res.status(500).json({
       error: 'Error al enviar el correo electrónico con Resend',
       detalle: error?.message || String(error)

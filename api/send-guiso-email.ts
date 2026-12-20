@@ -1,9 +1,44 @@
 import { Resend } from 'resend';
+import { createClient } from '@supabase/supabase-js';
 
 declare const process: { env: { [key: string]: string | undefined } };
 
 const apiKey = process.env.RESEND_API_KEY || '';
 const resend = new Resend(apiKey);
+
+const supabaseUrl =
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  'https://buwzeodmfhagcrvqjuim.supabase.co';
+const supabaseKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_d9gJ_BRrji-jxVy_BcyrhA_1uLTsyfg';
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+const registrarLogEmail = async (params: {
+  destinatario: string;
+  asunto_o_tipo: string;
+  estado: 'enviado' | 'error';
+  proveedor_id?: string | null;
+  error_detalle?: string | null;
+}) => {
+  try {
+    const { error: logError } = await supabase.from('log_envios_email').insert({
+      destinatario: params.destinatario,
+      asunto_o_tipo: params.asunto_o_tipo,
+      estado: params.estado,
+      proveedor_id: params.proveedor_id || null,
+      error_detalle: params.error_detalle || null
+    });
+    if (logError) {
+      console.warn('No se pudo registrar log en log_envios_email:', logError.message);
+    }
+  } catch (logEx) {
+    console.warn('Excepción registrando log en log_envios_email:', logEx);
+  }
+};
 
 // Cache de idempotencia en memoria para evitar envíos duplicados de cancelaciones
 const enviosCancelacionProcesados = new Set<string>();
@@ -550,9 +585,44 @@ export default async function handler(req: any, res: any) {
       text: textContent
     });
 
-    return res.status(200).json({ ok: true, id: (data as any)?.id, tipo, email: emailDestino });
+    if (data?.error) {
+      const detalleError =
+        typeof data.error === 'object' && 'message' in data.error
+          ? String((data.error as { message?: string }).message || 'Error devuelto por Resend')
+          : String(data.error);
+      await registrarLogEmail({
+        destinatario: emailDestino,
+        asunto_o_tipo: asunto,
+        estado: 'error',
+        error_detalle: detalleError
+      });
+      return res.status(500).json({
+        error: 'Error al enviar el correo electrónico con Resend',
+        detalle: detalleError
+      });
+    }
+
+    const proveedorId =
+      data && typeof data === 'object' && 'data' in data && data.data && typeof data.data === 'object' && 'id' in data.data
+        ? String((data.data as { id?: string }).id || '')
+        : (data as any)?.id || null;
+
+    await registrarLogEmail({
+      destinatario: emailDestino,
+      asunto_o_tipo: asunto,
+      estado: 'enviado',
+      proveedor_id: proveedorId || null
+    });
+
+    return res.status(200).json({ ok: true, id: proveedorId, tipo, email: emailDestino });
   } catch (error: any) {
     console.error('Error enviando email de guiso con Resend:', error);
+    await registrarLogEmail({
+      destinatario: emailDestino,
+      asunto_o_tipo: asunto,
+      estado: 'error',
+      error_detalle: error?.message || String(error)
+    });
     return res.status(500).json({
       error: 'Error al enviar el correo electrónico con Resend',
       detalle: error?.message || String(error)

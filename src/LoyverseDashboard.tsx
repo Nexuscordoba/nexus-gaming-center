@@ -142,6 +142,9 @@ interface MetricasResendCuota {
   enviadosHoy: number;
   enviadosMes: number;
   erroresMes: number;
+  limiteMensual?: number;
+  fuente?: 'resend_live' | 'log_local';
+  avisoLive?: string | null;
   medido_en?: string;
 }
 
@@ -3365,8 +3368,39 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate()).toISOString();
       const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1).toISOString();
 
-      const [bdRes, hoyRes, mesRes, erroresRes] = await Promise.all([
+      const consultarResendLive = async (): Promise<{
+        ok: boolean;
+        enviadosHoy?: number;
+        enviadosMes?: number;
+        limiteMensual?: number | null;
+        medido_en?: string;
+        error?: string;
+      }> => {
+        try {
+          const resp = await fetch('/api/resend-quota', { method: 'GET' });
+          const contentType = resp.headers.get('content-type') || '';
+          if (!contentType.includes('application/json')) {
+            return {
+              ok: false,
+              error: `El endpoint /api/resend-quota devolvió HTTP ${resp.status} (sin JSON).`
+            };
+          }
+          const json = await resp.json();
+          if (!resp.ok && !json?.error) {
+            return { ok: false, error: `HTTP ${resp.status} consultando /api/resend-quota.` };
+          }
+          return json;
+        } catch (fetchErr: any) {
+          return {
+            ok: false,
+            error: fetchErr?.message || 'No se pudo conectar con /api/resend-quota.'
+          };
+        }
+      };
+
+      const [bdRes, liveRes, hoyRes, mesRes, erroresRes] = await Promise.all([
         supabase.rpc('obtener_metricas_bd_cuota'),
+        consultarResendLive(),
         supabase
           .from('log_envios_email')
           .select('id', { count: 'exact', head: true })
@@ -3395,13 +3429,29 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       }
 
       const primerErrorEmail = hoyRes.error || mesRes.error || erroresRes.error;
-      if (primerErrorEmail) {
-        setErrorCuotaResend(primerErrorEmail.message || 'No se pudo consultar el registro de envíos de email.');
+      if (liveRes?.ok) {
+        setMetricasResendCuota({
+          enviadosHoy: Number(liveRes.enviadosHoy ?? 0),
+          enviadosMes: Number(liveRes.enviadosMes ?? 0),
+          erroresMes: erroresRes.error ? 0 : (erroresRes.count ?? 0),
+          limiteMensual: Number(liveRes.limiteMensual || LIMITE_RESEND_MENSUAL),
+          fuente: 'resend_live',
+          avisoLive: null,
+          medido_en: liveRes.medido_en || ahora.toISOString()
+        });
+      } else if (primerErrorEmail) {
+        const motivoLive = liveRes?.error ? `${liveRes.error} · ` : '';
+        setErrorCuotaResend(
+          `${motivoLive}${primerErrorEmail.message || 'No se pudo consultar el registro de envíos de email.'}`
+        );
       } else {
         setMetricasResendCuota({
           enviadosHoy: hoyRes.count ?? 0,
           enviadosMes: mesRes.count ?? 0,
           erroresMes: erroresRes.count ?? 0,
+          limiteMensual: LIMITE_RESEND_MENSUAL,
+          fuente: 'log_local',
+          avisoLive: liveRes?.error || 'No se pudo leer la cuota en vivo desde Resend.',
           medido_en: ahora.toISOString()
         });
       }
@@ -9498,7 +9548,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 {(() => {
                   const enviadosMes = metricasResendCuota.enviadosMes;
                   const enviadosHoy = metricasResendCuota.enviadosHoy;
-                  const porcentajeResend = LIMITE_RESEND_MENSUAL > 0 ? (enviadosMes / LIMITE_RESEND_MENSUAL) * 100 : 0;
+                  const limiteResend = metricasResendCuota.limiteMensual || LIMITE_RESEND_MENSUAL;
+                  const porcentajeResend = limiteResend > 0 ? (enviadosMes / limiteResend) * 100 : 0;
                   const estiloResend = obtenerEstiloCuota(porcentajeResend);
 
                   return (
@@ -9511,7 +9562,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           <div>
                             <h4 className="text-sm font-black text-white">Envíos de Correo Resend</h4>
                             <p className="text-[11px] text-slate-400">
-                              Cuota mensual · Límite {LIMITE_RESEND_MENSUAL.toLocaleString('es-ES')} correos/mes
+                              Cuota mensual · Límite {limiteResend.toLocaleString('es-ES')} correos/mes
+                              {metricasResendCuota.fuente === 'resend_live' && (
+                                <span className="text-cyan-400 font-bold"> · En vivo (API Resend)</span>
+                              )}
+                              {metricasResendCuota.fuente === 'log_local' && (
+                                <span className="text-amber-400 font-bold"> · Solo registro local</span>
+                              )}
                             </p>
                           </div>
                         </div>
@@ -9522,11 +9579,24 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
                       {errorCuotaResend ? (
                         <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-200">
-                          <p className="font-bold">Pendiente de crear tabla log_envios_email en Supabase</p>
+                          <p className="font-bold">No se pudo consultar la cuota de Resend</p>
                           <p className="text-[11px] text-amber-300/90 mt-1">{errorCuotaResend}</p>
                         </div>
                       ) : (
                         <>
+                          {metricasResendCuota.avisoLive && (
+                            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-200 flex items-start gap-2.5">
+                              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                              <div>
+                                <p className="font-bold">No se pudo leer la cuota en vivo desde Resend</p>
+                                <p className="text-[11px] text-amber-300/90 mt-0.5">
+                                  {metricasResendCuota.avisoLive} Mostrando únicamente los registros guardados en{' '}
+                                  <code className="text-amber-200">log_envios_email</code>.
+                                </p>
+                              </div>
+                            </div>
+                          )}
+
                           <div className="grid grid-cols-2 gap-3">
                             <div className="bg-slate-950/80 border border-slate-800/80 rounded-2xl p-3">
                               <p className="text-[10px] font-black uppercase text-slate-400">Enviados hoy</p>
@@ -9539,7 +9609,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                               <p className={`text-xl font-black mt-0.5 ${estiloResend.textoClass}`}>
                                 {enviadosMes.toLocaleString('es-ES')}{' '}
                                 <span className="text-xs font-bold text-slate-400">
-                                  / {LIMITE_RESEND_MENSUAL.toLocaleString('es-ES')}
+                                  / {limiteResend.toLocaleString('es-ES')}
                                 </span>
                               </p>
                             </div>

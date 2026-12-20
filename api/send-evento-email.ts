@@ -1,9 +1,44 @@
 import { Resend } from 'resend';
+import { createClient } from '@supabase/supabase-js';
 
 declare const process: { env: { [key: string]: string | undefined } };
 
 const apiKey = process.env.RESEND_API_KEY || '';
 const resend = new Resend(apiKey);
+
+const supabaseUrl =
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  'https://buwzeodmfhagcrvqjuim.supabase.co';
+const supabaseKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_d9gJ_BRrji-jxVy_BcyrhA_1uLTsyfg';
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+const registrarLogEmail = async (params: {
+  destinatario: string;
+  asunto_o_tipo: string;
+  estado: 'enviado' | 'error';
+  proveedor_id?: string | null;
+  error_detalle?: string | null;
+}) => {
+  try {
+    const { error: logError } = await supabase.from('log_envios_email').insert({
+      destinatario: params.destinatario,
+      asunto_o_tipo: params.asunto_o_tipo,
+      estado: params.estado,
+      proveedor_id: params.proveedor_id || null,
+      error_detalle: params.error_detalle || null
+    });
+    if (logError) {
+      console.warn('No se pudo registrar log en log_envios_email:', logError.message);
+    }
+  } catch (logEx) {
+    console.warn('Excepción registrando log en log_envios_email:', logEx);
+  }
+};
 
 const escapeHtml = (value: unknown): string =>
   String(value ?? '')
@@ -67,13 +102,16 @@ export default async function handler(req: any, res: any) {
     ? `https://wa.me/${waTelefonoCliente}`
     : `https://wa.me/34${waTelefonoCliente}`;
 
+  const asuntoCliente = `Confirmación de inscripción: ${eventoNombre} · Domingo 10 de enero · Café Bar Nexus`;
+  const asuntoAlerta = `🎲 Nueva inscripción ${eventoNombre}: ${nombreLimpio} (${numPersonas} pers.${seQuedaPerol ? ' · Perol SÍ' : ' · Perol NO'})`;
+
   try {
     // 1. Correo de confirmación al asistente
     const clienteRes = await resend.emails.send({
       from: remitente,
       to: [emailDestino],
       replyTo: emailEmpresa,
-      subject: `Confirmación de inscripción: ${eventoNombre} · Domingo 10 de enero · Café Bar Nexus`,
+      subject: asuntoCliente,
       text: [
         `¡Hola ${nombreLimpio}!`,
         ``,
@@ -142,13 +180,34 @@ export default async function handler(req: any, res: any) {
       `
     });
 
+    if (clienteRes?.error) {
+      const detalleError =
+        typeof clienteRes.error === 'object' && 'message' in clienteRes.error
+          ? String((clienteRes.error as { message?: string }).message || 'Error devuelto por Resend')
+          : String(clienteRes.error);
+      await registrarLogEmail({
+        destinatario: emailDestino,
+        asunto_o_tipo: asuntoCliente,
+        estado: 'error',
+        error_detalle: detalleError
+      });
+      return res.status(500).json({ error: detalleError });
+    }
+
+    await registrarLogEmail({
+      destinatario: emailDestino,
+      asunto_o_tipo: asuntoCliente,
+      estado: 'enviado',
+      proveedor_id: clienteRes?.data?.id || null
+    });
+
     // 2. Aviso interno al equipo de Nexus (best-effort)
     try {
-      await resend.emails.send({
+      const alertRes = await resend.emails.send({
         from: remitente,
         to: [emailEmpresa],
         replyTo: emailDestino,
-        subject: `🎲 Nueva inscripción ${eventoNombre}: ${nombreLimpio} (${numPersonas} pers.${seQuedaPerol ? ' · Perol SÍ' : ' · Perol NO'})`,
+        subject: asuntoAlerta,
         html: `
           <div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px;">
             <h2 style="color: #0f172a; margin: 0 0 12px 0;">Nueva inscripción · ${escapeHtml(eventoNombre)}</h2>
@@ -169,13 +228,45 @@ export default async function handler(req: any, res: any) {
           </div>
         `
       });
-    } catch (alertErr) {
+      if (alertRes?.error) {
+        const detalleAlerta =
+          typeof alertRes.error === 'object' && 'message' in alertRes.error
+            ? String((alertRes.error as { message?: string }).message || 'Error en alerta interna')
+            : String(alertRes.error);
+        console.warn('No se pudo enviar la alerta interna del evento:', detalleAlerta);
+        await registrarLogEmail({
+          destinatario: emailEmpresa,
+          asunto_o_tipo: asuntoAlerta,
+          estado: 'error',
+          error_detalle: detalleAlerta
+        });
+      } else {
+        await registrarLogEmail({
+          destinatario: emailEmpresa,
+          asunto_o_tipo: asuntoAlerta,
+          estado: 'enviado',
+          proveedor_id: alertRes?.data?.id || null
+        });
+      }
+    } catch (alertErr: any) {
       console.warn('No se pudo enviar la alerta interna del evento:', alertErr);
+      await registrarLogEmail({
+        destinatario: emailEmpresa,
+        asunto_o_tipo: asuntoAlerta,
+        estado: 'error',
+        error_detalle: alertErr?.message || String(alertErr)
+      });
     }
 
     return res.status(200).json({ ok: true, data: clienteRes });
   } catch (err: any) {
     console.error('Error enviando correo de confirmación de evento:', err);
+    await registrarLogEmail({
+      destinatario: emailDestino,
+      asunto_o_tipo: asuntoCliente,
+      estado: 'error',
+      error_detalle: err?.message || String(err)
+    });
     return res.status(500).json({ error: err?.message || 'Error al enviar el correo de confirmación' });
   }
 }
