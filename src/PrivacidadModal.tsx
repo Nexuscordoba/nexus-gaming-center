@@ -106,7 +106,20 @@ export default function PrivacidadModal({ abierto, onCerrar }: PrivacidadModalPr
 
           <section className="space-y-1.5">
             <h3 className="text-xs font-black uppercase tracking-wider text-cyan-300">
-              3. Base jurídica y conservación
+              3. Imágenes y vídeos en eventos
+            </h3>
+            <p>
+              Durante los eventos se pueden tomar imágenes para difundirlas en nuestras redes. Si no deseas aparecer, avísanos al llegar o pide su retirada en{' '}
+              <a href="mailto:cafeterianexus26@gmail.com" className="text-cyan-300 hover:underline font-semibold">
+                cafeterianexus26@gmail.com
+              </a>
+              .
+            </p>
+          </section>
+
+          <section className="space-y-1.5">
+            <h3 className="text-xs font-black uppercase tracking-wider text-cyan-300">
+              4. Base jurídica y conservación
             </h3>
             <p>
               La base legal es el consentimiento expreso del interesado al marcar la casilla de aceptación y enviar el formulario, así como la ejecución de la reserva o solicitud realizada. Los datos se conservarán durante el tiempo necesario para atender la solicitud o evento y durante los plazos exigidos por la normativa fiscal y administrativa aplicable.
@@ -115,7 +128,7 @@ export default function PrivacidadModal({ abierto, onCerrar }: PrivacidadModalPr
 
           <section className="space-y-1.5">
             <h3 className="text-xs font-black uppercase tracking-wider text-cyan-300">
-              4. Destinatarios y encargados del tratamiento
+              5. Destinatarios y encargados del tratamiento
             </h3>
             <p>
               No se cederán datos personales a terceros salvo obligación legal. Para la prestación técnica del servicio se utilizan proveedores que actúan como encargados del tratamiento bajo sus correspondientes garantías de seguridad y confidencialidad (alojamiento y base de datos en <strong className="text-white">Supabase</strong> y servicio de envío de correos transaccionales de confirmación).
@@ -124,7 +137,7 @@ export default function PrivacidadModal({ abierto, onCerrar }: PrivacidadModalPr
 
           <section className="space-y-1.5">
             <h3 className="text-xs font-black uppercase tracking-wider text-cyan-300">
-              5. Derechos de las personas interesadas
+              6. Derechos de las personas interesadas
             </h3>
             <p>
               Puedes ejercer en cualquier momento tus derechos de <strong className="text-white">acceso, rectificación, supresión (borrado), oposición, limitación del tratamiento y portabilidad</strong> enviando una solicitud a{' '}

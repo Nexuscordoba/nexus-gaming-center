@@ -1004,7 +1004,7 @@ export default function App() {
                   </span>
                   <h2 className="font-display text-xl font-bold text-white mb-2.5">Eventos & Competición</h2>
                   <p className="text-sm text-slate-200/90 leading-relaxed">
-                    ¡Plan de Juego! este domingo 10 de enero desde las 12:00 con perol gratis, además de torneos de cartas y tardes de juegos de mesa.
+                    ¡Plan de Juego! el domingo 10 de enero desde las 12:00 con perol gratis, además de torneos de cartas y tardes de juegos de mesa.
                   </p>
                 </div>
                 <div className="mt-7 pt-4 border-t border-cyan-400/20">

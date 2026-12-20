@@ -2052,7 +2052,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                   .filter((op) => op.origen === 'plantilla')
                   .map((op) => (
                     <option key={`pl-${op.nombre}`} value={op.nombre}>
-                      {op.nombre} ({op.precio_barra.toFixed(2)}€ / {op.precio_takeaway.toFixed(2)}€)
+                      {op.nombre} ({op.precio_barra.toFixed(2).replace('.', ',')} € / {op.precio_takeaway.toFixed(2).replace('.', ',')} €)
                     </option>
                   ))}
               </optgroup>
@@ -2062,7 +2062,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                     .filter((op) => op.origen === 'catalogo')
                     .map((op) => (
                       <option key={`cat-${op.nombre}`} value={op.nombre}>
-                        {op.nombre} ({op.precio_barra.toFixed(2)}€)
+                        {op.nombre} ({op.precio_barra.toFixed(2).replace('.', ',')} €)
                       </option>
                     ))}
                 </optgroup>
@@ -2957,9 +2957,9 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
 
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300 mt-0.5">
                             <span className="whitespace-nowrap">
-                              Barra: <strong className="text-emerald-400">{Number(guiso.precio_barra).toFixed(2)}€</strong>
+                              Barra: <strong className="text-emerald-400">{Number(guiso.precio_barra).toFixed(2).replace('.', ',')} €</strong>
                               {' · '}
-                              Takeaway: <strong className="text-cyan-300">{Number(guiso.precio_takeaway).toFixed(2)}€</strong>
+                              Takeaway: <strong className="text-cyan-300">{Number(guiso.precio_takeaway).toFixed(2).replace('.', ',')} €</strong>
                             </span>
                             {guiso.descripcion && (
                               <span className="text-[10px] text-slate-500 truncate max-w-[180px]">
@@ -3139,7 +3139,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
                                     })()}
 
                                     <span className="font-black text-emerald-400 font-mono whitespace-nowrap text-[11px] flex items-center gap-1">
-                                      {importeCliente.toFixed(2)}€
+                                      {importeCliente.toFixed(2).replace('.', ',')} €
                                       {res.raciones >= 4 && (
                                         <span
                                           className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[9px] font-black"

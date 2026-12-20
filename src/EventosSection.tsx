@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
   CalendarDays,
-  Clock,
   Gamepad2,
   MapPin,
   Utensils,
@@ -208,13 +207,6 @@ export default function EventosSection() {
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-[#0b1019]/80 p-5 space-y-3.5 text-sm text-slate-200">
-              <div className="flex items-start gap-3">
-                <Clock className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-white">Domingo 10 de enero · Apertura especial desde las 12:00</p>
-                </div>
-              </div>
-
               <div className="flex items-start gap-3">
                 <Gamepad2 className="h-4 w-4 text-purple-400 shrink-0 mt-0.5" />
                 <div>

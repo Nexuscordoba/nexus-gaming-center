@@ -1786,7 +1786,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
 
                       <div>
                         <h3 className="text-base sm:text-lg font-black text-slate-300 line-through decoration-rose-500/70">
-                          {guiso.nombre_plato}
+                          {corregirOrtografiaTexto(guiso.nombre_plato)}
                         </h3>
                         <p className="text-xs sm:text-sm text-slate-300 mt-1">
                           No alcanzó el mínimo antes del cierre ({formatearFechaCorteHumana(guiso)}).
@@ -1891,7 +1891,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                       <div className="relative h-36 overflow-hidden bg-slate-900">
                         <img
                           src={imagenReal}
-                          alt={guiso.nombre_plato}
+                          alt={corregirOrtografiaTexto(guiso.nombre_plato)}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d14] via-[#0c0d14]/25 to-transparent" />
@@ -1959,11 +1959,11 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                     <div className="p-4 space-y-3">
                       <div>
                         <h3 className="text-base sm:text-lg font-black text-white leading-snug break-words">
-                          {guiso.nombre_plato}
+                          {corregirOrtografiaTexto(guiso.nombre_plato)}
                         </h3>
                         {guiso.descripcion && (
                           <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed break-words">
-                            {guiso.descripcion}
+                            {corregirOrtografiaTexto(guiso.descripcion)}
                           </p>
                         )}
                         <AlergenosBadges alergenos={guiso.alergenos} trazas={guiso.trazas} compact />
@@ -2629,7 +2629,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                   Ya tienes una reserva para este plato hoy
                 </h3>
                 <p className="text-xs text-amber-300/90 font-medium">
-                  {reservaDuplicadaAviso.guiso.nombre_plato} ({formatearFechaHumana(reservaDuplicadaAviso.guiso.fecha)})
+                  {corregirOrtografiaTexto(reservaDuplicadaAviso.guiso.nombre_plato)} ({formatearFechaHumana(reservaDuplicadaAviso.guiso.fecha)})
                 </p>
               </div>
             </div>
