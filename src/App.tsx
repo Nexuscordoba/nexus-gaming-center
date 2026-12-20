@@ -996,21 +996,24 @@ export default function App() {
                     <CalendarDays className="h-6 w-6" />
                   </div>
                   <span className="text-[10px] font-bold tracking-wider uppercase text-cyan-300 bg-cyan-950/90 border border-cyan-400/35 px-2.5 py-0.5 rounded-full mb-3 inline-block">
-                    Próximos Torneos
+                    Próximo Evento · 10 Ene
                   </span>
                   <h2 className="font-display text-xl font-bold text-white mb-2.5">Eventos & Competición</h2>
                   <p className="text-sm text-slate-200/90 leading-relaxed">
-                    Torneos oficiales de Pokémon TCG, Magic: The Gathering, tardes de juegos de mesa y grandes eventos presenciales.
+                    ¡Plan de Juego! este domingo 10 de enero desde las 12:00 con perol gratis, además de torneos de cartas y tardes de juegos de mesa.
                   </p>
                 </div>
                 <div className="mt-7 pt-4 border-t border-cyan-400/20">
                   <a
-                    href="https://entradas.cordobacardshow.com"
-                    target="_blank"
-                    rel="noreferrer"
+                    href="#eventos"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      window.location.hash = 'eventos';
+                      document.getElementById('eventos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
                     className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 py-3 text-xs font-black text-slate-950 uppercase tracking-wider hover:brightness-105 transition-all shadow-[0_6px_22px_rgba(6,182,212,0.28)]"
                   >
-                    Venta de Entradas
+                    Apuntarme al evento
                     <ArrowRight className="h-3.5 w-3.5" />
                   </a>
                 </div>
