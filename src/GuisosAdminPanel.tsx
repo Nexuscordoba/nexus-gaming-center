@@ -288,6 +288,15 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
   const [loteNuevaFecha, setLoteNuevaFecha] = useState<string>('');
   const [ejecutandoLote, setEjecutandoLote] = useState<boolean>(false);
 
+  // Modal de alerta al intentar confirmar manualmente sin alcanzar el mínimo de raciones
+  const [modalConfirmacionManual, setModalConfirmacionManual] = useState<{
+    titulo: string;
+    mensaje: string;
+    detalle?: string[];
+    onConfirmar: () => Promise<void>;
+  } | null>(null);
+  const [confirmandoManual, setConfirmandoManual] = useState<boolean>(false);
+
   // Estado del panel desplegable "🗑️ Borrar por días..."
   const [mostrarPanelBorrarPorDias, setMostrarPanelBorrarPorDias] = useState<boolean>(false);
   const [diasMarcadosParaBorrar, setDiasMarcadosParaBorrar] = useState<string[]>([]);
@@ -524,6 +533,13 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     }
     return map;
   }, [reservas]);
+
+  const obtenerRacionesReservadasGuiso = (guisoId: string): number => {
+    const listaReservasGuiso = reservasPorGuiso.get(guisoId) || [];
+    return listaReservasGuiso
+      .filter((r) => r.estado_pago !== 'expirado' && r.estado_pago !== 'cancelado')
+      .reduce((acc, r) => acc + Number(r.raciones || 0), 0);
+  };
 
   const metricasGlobales = useMemo(() => {
     const totalGuisos = guisos.length;
@@ -778,8 +794,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
   };
 
   // Guardar guiso (Soporta edición individual o inserción masiva en varios días seleccionados)
-  const guardarGuiso = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const ejecutarGuardarGuiso = async () => {
     const fechaDestinoUnica = normalizarFechaISO(fechaPlato);
     const diasDestino =
       editandoGuisoId || fechasSeleccionadas.length === 0
@@ -906,6 +921,39 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     }
   };
 
+  const guardarGuiso = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const fechaDestinoUnica = normalizarFechaISO(fechaPlato);
+    const diasDestino =
+      editandoGuisoId || fechasSeleccionadas.length === 0
+        ? [fechaDestinoUnica]
+        : [...fechasSeleccionadas].map(normalizarFechaISO).filter(Boolean).sort();
+
+    if (!nombrePlato.trim() || diasDestino.length === 0 || !diasDestino[0] || guardandoGuiso) return;
+
+    const minNum = Math.max(1, parseInt(minRaciones, 10) || 8);
+    if (estadoPlato === 'confirmado') {
+      const guisoPrevio = editandoGuisoId
+        ? guisos.find((g) => g.id === editandoGuisoId)
+        : undefined;
+      if (!editandoGuisoId || guisoPrevio?.estado !== 'confirmado') {
+        const racionesReservadas = editandoGuisoId
+          ? obtenerRacionesReservadasGuiso(editandoGuisoId)
+          : 0;
+        if (racionesReservadas < minNum) {
+          setModalConfirmacionManual({
+            titulo: `Confirmar "${nombrePlato.trim()}"`,
+            mensaje: `Este guiso solo lleva ${racionesReservadas}/${minNum} raciones reservadas. Todavía no ha llegado al mínimo. ¿Seguro que quieres confirmarlo manualmente?`,
+            onConfirmar: ejecutarGuardarGuiso
+          });
+          return;
+        }
+      }
+    }
+
+    await ejecutarGuardarGuiso();
+  };
+
   // Botón "📋 Copiar sem.": Clona un guiso existente en el resto de días de esa misma semana (Lun-Dom)
   const copiarGuisoRestoSemana = async (guiso: GuisoProgramado) => {
     const diasDeSuSemana = obtenerDiasDeLaSemanaDeFecha(guiso.fecha);
@@ -993,7 +1041,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const forzarConfirmacionGuiso = async (guiso: GuisoProgramado) => {
+  const ejecutarForzarConfirmacionGuiso = async (guiso: GuisoProgramado) => {
     try {
       const { error } = await supabase
         .from('guisos_programados')
@@ -1043,6 +1091,22 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     } catch (err: any) {
       notificar('Error al confirmar el guiso: ' + err.message, 'error');
     }
+  };
+
+  const forzarConfirmacionGuiso = async (guiso: GuisoProgramado) => {
+    const racionesReservadas = obtenerRacionesReservadasGuiso(guiso.id);
+    const minReq = Math.max(1, Number(guiso.min_raciones || 1));
+    if (racionesReservadas < minReq) {
+      setModalConfirmacionManual({
+        titulo: `Confirmar "${guiso.nombre_plato}"`,
+        mensaje: `Este guiso solo lleva ${racionesReservadas}/${minReq} raciones reservadas. Todavía no ha llegado al mínimo. ¿Seguro que quieres confirmarlo manualmente?`,
+        onConfirmar: async () => {
+          await ejecutarForzarConfirmacionGuiso(guiso);
+        }
+      });
+      return;
+    }
+    await ejecutarForzarConfirmacionGuiso(guiso);
   };
 
   const reactivarReservaMasDosHoras = async (res: ReservaGuiso) => {
@@ -1188,7 +1252,7 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
   };
 
   // EDICIÓN MASIVA EN BLOQUE (.update().in('id', idsSeleccionados))
-  const aplicarEdicionMasivaEnBloque = async () => {
+  const ejecutarEdicionMasivaEnBloque = async () => {
     if (idsSeleccionados.length === 0 || ejecutandoLote) return;
 
     const camposActualizar: Record<string, any> = {};
@@ -1312,6 +1376,62 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
     } finally {
       setEjecutandoLote(false);
     }
+  };
+
+  const aplicarEdicionMasivaEnBloque = async () => {
+    if (idsSeleccionados.length === 0 || ejecutandoLote) return;
+
+    const tieneAlgunCampo =
+      loteMinRaciones.trim() !== '' ||
+      lotePrecioBarra.trim() !== '' ||
+      lotePrecioTakeaway.trim() !== '' ||
+      loteEstado !== '' ||
+      loteHoraCorte.trim() !== '' ||
+      loteMargenCorte !== '' ||
+      /^\d{4}-\d{2}-\d{2}$/.test(normalizarFechaISO(loteNuevaFecha));
+
+    if (!tieneAlgunCampo) {
+      notificar('Rellena al menos un campo en la barra de edición en bloque para aplicarlo.', 'info');
+      return;
+    }
+
+    if (loteEstado === 'confirmado') {
+      const minOverride =
+        loteMinRaciones.trim() !== '' ? Math.max(1, parseInt(loteMinRaciones, 10) || 8) : undefined;
+      const guisosSinMinimo = guisos.filter((g) => {
+        if (!idsSeleccionados.includes(g.id) || g.estado === 'confirmado') return false;
+        const raciones = obtenerRacionesReservadasGuiso(g.id);
+        const minReq = minOverride ?? Math.max(1, Number(g.min_raciones || 1));
+        return raciones < minReq;
+      });
+
+      if (guisosSinMinimo.length > 0) {
+        if (guisosSinMinimo.length === 1) {
+          const g = guisosSinMinimo[0];
+          const raciones = obtenerRacionesReservadasGuiso(g.id);
+          const minReq = minOverride ?? Math.max(1, Number(g.min_raciones || 1));
+          setModalConfirmacionManual({
+            titulo: `Confirmar "${g.nombre_plato}"`,
+            mensaje: `Este guiso solo lleva ${raciones}/${minReq} raciones reservadas. Todavía no ha llegado al mínimo. ¿Seguro que quieres confirmarlo manualmente?`,
+            onConfirmar: ejecutarEdicionMasivaEnBloque
+          });
+        } else {
+          setModalConfirmacionManual({
+            titulo: `Confirmar ${guisosSinMinimo.length} guisos sin llegar al mínimo`,
+            mensaje: `Hay ${guisosSinMinimo.length} guisos seleccionados que todavía no han llegado al mínimo de raciones. ¿Seguro que quieres confirmarlos manualmente?`,
+            detalle: guisosSinMinimo.map((g) => {
+              const r = obtenerRacionesReservadasGuiso(g.id);
+              const m = minOverride ?? Math.max(1, Number(g.min_raciones || 1));
+              return `${g.nombre_plato} (${formatearFechaHumana(g.fecha)}): ${r}/${m} raciones`;
+            }),
+            onConfirmar: ejecutarEdicionMasivaEnBloque
+          });
+        }
+        return;
+      }
+    }
+
+    await ejecutarEdicionMasivaEnBloque();
   };
 
   // DESPLAZAMIENTO RÁPIDO EN BLOQUE (-1 día / +1 día) MANTENIENDO EL MARGEN DE CORTE Y RESERVAS
@@ -3156,6 +3276,69 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
           )}
         </div>
       </div>
+      )}
+
+      {modalConfirmacionManual && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-confirmacion-manual-titulo"
+        >
+          <div className="w-full max-w-md bg-slate-900 border-2 border-amber-500/60 rounded-2xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="text-2xl leading-none select-none">⚠️</span>
+              <div className="space-y-1">
+                <h4
+                  id="modal-confirmacion-manual-titulo"
+                  className="text-base font-black text-white"
+                >
+                  {modalConfirmacionManual.titulo}
+                </h4>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  {modalConfirmacionManual.mensaje}
+                </p>
+              </div>
+            </div>
+
+            {modalConfirmacionManual.detalle && modalConfirmacionManual.detalle.length > 0 && (
+              <ul className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1 max-h-44 overflow-y-auto text-xs text-amber-300">
+                {modalConfirmacionManual.detalle.map((linea, idx) => (
+                  <li key={idx}>• {linea}</li>
+                ))}
+              </ul>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                disabled={confirmandoManual}
+                onClick={() => setModalConfirmacionManual(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={confirmandoManual}
+                onClick={async () => {
+                  if (confirmandoManual) return;
+                  setConfirmandoManual(true);
+                  try {
+                    const accion = modalConfirmacionManual.onConfirmar;
+                    setModalConfirmacionManual(null);
+                    await accion();
+                  } finally {
+                    setConfirmandoManual(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black shadow-lg cursor-pointer disabled:opacity-50"
+              >
+                {confirmandoManual ? 'Confirmando...' : 'Confirmar igualmente'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {reservaGuisoACambiarMesa && (
