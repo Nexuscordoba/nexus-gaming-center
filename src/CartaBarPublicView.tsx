@@ -109,7 +109,24 @@ export default function CartaBarPublicView({
           .eq('activo', true)
           .order('id', { ascending: true });
 
-        if (!error && mounted && data) {
+        if (error) {
+          console.warn('Aviso cargando productos_carta en #bar, intentando articulos_cafeteria:', error.message);
+          const { data: fallbackData, error: fallbackError } = await supabase
+            .from('articulos_cafeteria')
+            .select('id, nombre, categoria, precio_venta, activo, alergenos, trazas')
+            .eq('activo', true)
+            .eq('vendible_tpv', true)
+            .order('id', { ascending: true });
+
+          if (!fallbackError && mounted && fallbackData) {
+            setProductosDB(
+              fallbackData.map((a: any) => ({
+                ...a,
+                precio: a.precio_venta
+              }))
+            );
+          }
+        } else if (mounted && data) {
           setProductosDB(data);
         }
       } catch (err) {
@@ -395,7 +412,7 @@ export default function CartaBarPublicView({
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#181410]/85 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-amber-200 mb-5 shadow-[0_0_20px_rgba(245,158,11,0.18)]">
               <Clock className="w-3.5 h-3.5 text-amber-400" />
-              <span>Lunes a Viernes de 7:00 a 17:00 · Av. de Chinales 45, 14007 Córdoba</span>
+              <span>Lunes a Viernes de 8:00 a 17:00 · Av. de Chinales 45, 14007 Córdoba</span>
             </div>
 
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight uppercase drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">

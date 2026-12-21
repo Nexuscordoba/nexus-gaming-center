@@ -120,6 +120,66 @@ const construirDiasSemana = (
   });
 };
 
+const SUPABASE_TIMEOUT_MS = 15000;
+
+async function ejecutarConTimeout<T>(
+  promesa: PromiseLike<T>,
+  timeoutMs = SUPABASE_TIMEOUT_MS,
+  mensajeTimeout = 'Tiempo de espera agotado al conectar con el servidor (504).'
+): Promise<T> {
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timerId = setTimeout(() => {
+      const err = new Error(mensajeTimeout) as Error & { status?: number; code?: string };
+      err.status = 504;
+      err.code = 'TIMEOUT';
+      reject(err);
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([Promise.resolve(promesa), timeoutPromise]);
+  } finally {
+    if (timerId !== undefined) clearTimeout(timerId);
+  }
+}
+
+function esErrorTimeoutORed(err: any): boolean {
+  if (!err) return false;
+  const status = Number(err?.status || err?.statusCode || 0);
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || err?.details || err || '').toLowerCase();
+  return (
+    status === 504 ||
+    status === 502 ||
+    status === 503 ||
+    status === 408 ||
+    code === 'TIMEOUT' ||
+    msg.includes('504') ||
+    msg.includes('gateway timeout') ||
+    msg.includes('tiempo de espera') ||
+    msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('connection pool') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('network request failed') ||
+    msg.includes('aborterror')
+  );
+}
+
+function esErrorColumnaInexistente(err: any): boolean {
+  if (!err) return false;
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    msg.includes('column') ||
+    msg.includes('schema cache')
+  );
+}
+
 export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProps) {
   const [guisos, setGuisos] = useState<GuisoProgramado[]>([]);
   const [reservas, setReservas] = useState<ReservaGuiso[]>([]);
@@ -462,11 +522,19 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
       const ultimos9 = telNumeros.length >= 9 ? telNumeros.slice(-9) : telNumeros;
 
       // Consultar en Supabase reservas activas ('pendiente' o 'pagado') para este guiso
-      const { data: reservasExistentes } = await supabase
-        .from('reservas_guisos')
-        .select('*')
-        .eq('guiso_id', guisoActivoModal.id)
-        .in('estado_pago', ['pendiente', 'pagado']);
+      const { data: reservasExistentes, error: errDuplicadas } = await ejecutarConTimeout(
+        supabase
+          .from('reservas_guisos')
+          .select('id, guiso_id, nombre_cliente, telefono, email, raciones, modalidad, estado_pago, comensales, mesa_id, hora_servicio, zona_preferida')
+          .eq('guiso_id', guisoActivoModal.id)
+          .in('estado_pago', ['pendiente', 'pagado']),
+        SUPABASE_TIMEOUT_MS,
+        'El servidor tardó demasiado al comprobar reservas previas (504). Inténtalo de nuevo.'
+      );
+
+      if (errDuplicadas) {
+        throw errDuplicadas;
+      }
 
       const duplicada = (reservasExistentes || []).find((r) => {
         const telR = (r.telefono || '').replace(/\D/g, '');
@@ -547,53 +615,72 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         mesa_id: mesaAsignadaId
       };
 
-      const { data: reservaInsertada, error: insertError } = await supabase
-        .from('reservas_guisos')
-        .insert([nuevaReservaPayload])
-        .select()
-        .single();
+      let reservaInsertadaFinal: any = null;
+      const { data: reservaInsertada, error: insertError } = await ejecutarConTimeout(
+        supabase
+          .from('reservas_guisos')
+          .insert([nuevaReservaPayload])
+          .select()
+          .single(),
+        SUPABASE_TIMEOUT_MS,
+        'El servidor tardó demasiado en registrar la reserva (504). Antes de reintentar, comprueba si ya aparece registrada o vuelve a pulsar el botón.'
+      );
 
       if (insertError) {
-        // Fallback si la tabla no tuviera las nuevas columnas aún
-        const payloadMinimo = {
-          guiso_id: guisoActivoModal.id,
-          nombre_cliente: nombreCliente.trim(),
-          telefono: telefonoCliente.trim(),
-          email: emailCliente.trim() ? emailCliente.trim() : null,
-          raciones: racionesNuevas,
-          modalidad: modalidadReserva,
-          estado_pago: 'pendiente' as const,
-          expira_pago_at: expiraISO
-        };
-        const { error: errFallback } = await supabase
-          .from('reservas_guisos')
-          .insert([payloadMinimo])
-          .select()
-          .single();
-        if (errFallback) throw errFallback;
+        // Solo hacer fallback si faltan columnas nuevas en la tabla; nunca reintentar un 504/timeout automáticamente
+        if (esErrorColumnaInexistente(insertError)) {
+          const payloadMinimo = {
+            guiso_id: guisoActivoModal.id,
+            nombre_cliente: nombreCliente.trim(),
+            telefono: telefonoCliente.trim(),
+            email: emailCliente.trim() ? emailCliente.trim() : null,
+            raciones: racionesNuevas,
+            modalidad: modalidadReserva,
+            estado_pago: 'pendiente' as const,
+            expira_pago_at: expiraISO
+          };
+          const { data: reservaFallback, error: errFallback } = await ejecutarConTimeout(
+            supabase
+              .from('reservas_guisos')
+              .insert([payloadMinimo])
+              .select()
+              .single(),
+            SUPABASE_TIMEOUT_MS,
+            'El servidor tardó demasiado en registrar la reserva (504).'
+          );
+          if (errFallback) throw errFallback;
+          reservaInsertadaFinal = reservaFallback;
+        } else {
+          throw insertError;
+        }
+      } else {
+        reservaInsertadaFinal = reservaInsertada;
       }
 
       const idReservaGuisoFinal =
-        (reservaInsertada as any)?.id || crypto.randomUUID();
+        (reservaInsertadaFinal as any)?.id || crypto.randomUUID();
 
       // Si es comer en el local, registrar también en reservas_mesas (usando las columnas reales de la tabla)
       if (modalidadReserva === 'barra') {
         try {
-          const { error: errMesa } = await supabase.from('reservas_mesas').insert([
-            {
-              mesa_id: mesaAsignadaId,
-              reserva_guiso_id: idReservaGuisoFinal,
-              fecha: guisoActivoModal.fecha,
-              hora: horaServicio,
-              zona: zonaPreferida,
-              comensales: comensalesMesa,
-              nombre_cliente: nombreCliente.trim(),
-              telefono: telefonoCliente.trim(),
-              origen: 'guisos_web',
-              estado: 'confirmada',
-              notas: `Reserva con ${racionesNuevas} raciones de "${guisoActivoModal.nombre_plato}"`
-            }
-          ]);
+          const { error: errMesa } = await ejecutarConTimeout(
+            supabase.from('reservas_mesas').insert([
+              {
+                mesa_id: mesaAsignadaId,
+                reserva_guiso_id: idReservaGuisoFinal,
+                fecha: guisoActivoModal.fecha,
+                hora: horaServicio,
+                zona: zonaPreferida,
+                comensales: comensalesMesa,
+                nombre_cliente: nombreCliente.trim(),
+                telefono: telefonoCliente.trim(),
+                origen: 'guisos_web',
+                estado: 'confirmada',
+                notas: `Reserva con ${racionesNuevas} raciones de "${guisoActivoModal.nombre_plato}"`
+              }
+            ]),
+            10000
+          );
           if (errMesa) console.warn('Aviso guardando en reservas_mesas:', errMesa);
         } catch (errMesa) {
           console.warn('Aviso guardando en reservas_mesas:', errMesa);
@@ -602,48 +689,59 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
 
       let guisoActualizado: GuisoProgramado = { ...guisoActivoModal };
 
-      // LÓGICA HÍBRIDA: Si estaba en 'buscando_minimo' y al sumar las raciones alcanza o supera min_raciones,
-      // cambia automáticamente su estado a 'confirmado' en Supabase y asigna plazo de pago a los clientes anteriores.
+      // LÓGICA HÍBRIDA: El trigger trg_auto_confirmar_guiso ya actualiza a 'confirmado' en BD;
+      // sincronizamos en cliente solo si hace falta y sin bloquear la confirmación si hubiera contención.
       if (alcanzaMinimoAhora) {
-        const { error: updateErr } = await supabase
-          .from('guisos_programados')
-          .update({ estado: 'confirmado' })
-          .eq('id', guisoActivoModal.id);
-
-        if (!updateErr) {
-          guisoActualizado = { ...guisoActivoModal, estado: 'confirmado' };
-
-          // Actualizar expira_pago_at a las reservas que ya estaban inscritas
-          if (expiraISO) {
-            await supabase
-              .from('reservas_guisos')
-              .update({ expira_pago_at: expiraISO })
-              .eq('guiso_id', guisoActivoModal.id)
-              .eq('estado_pago', 'pendiente');
-          }
-
-          // Disparar aviso 'plato_confirmado_pago' a todos los clientes que ya estaban en lista de espera
-          const inscritosPrevios = reservas.filter(
-            (r) =>
-              r.guiso_id === guisoActivoModal.id &&
-              r.email &&
-              r.email.includes('@') &&
-              r.estado_pago !== 'cancelado' &&
-              r.estado_pago !== 'expirado'
+        try {
+          const { error: updateErr } = await ejecutarConTimeout(
+            supabase
+              .from('guisos_programados')
+              .update({ estado: 'confirmado' })
+              .eq('id', guisoActivoModal.id),
+            8000
           );
-          for (const prevRes of inscritosPrevios) {
-            dispararEmailGuiso({
-              tipo: 'plato_confirmado_pago',
-              reserva: { ...prevRes, expira_pago_at: expiraISO },
-              guiso: guisoActualizado,
-              horaLimiteHumana: formatearHoraLimiteHumana(expiraISO),
-              enlaceGestion: generarEnlaceGestionCliente(prevRes.id)
-            }).catch((e) => console.warn('Error enviando email confirmacion guiso en cola:', e));
+
+          if (!updateErr) {
+            guisoActualizado = { ...guisoActivoModal, estado: 'confirmado' };
+
+            // Actualizar expira_pago_at a las reservas que ya estaban inscritas
+            if (expiraISO) {
+              await ejecutarConTimeout(
+                supabase
+                  .from('reservas_guisos')
+                  .update({ expira_pago_at: expiraISO })
+                  .eq('guiso_id', guisoActivoModal.id)
+                  .eq('estado_pago', 'pendiente'),
+                8000
+              ).catch(() => {});
+            }
+
+            // Disparar aviso 'plato_confirmado_pago' a todos los clientes que ya estaban en lista de espera
+            const inscritosPrevios = reservas.filter(
+              (r) =>
+                r.guiso_id === guisoActivoModal.id &&
+                r.email &&
+                r.email.includes('@') &&
+                r.estado_pago !== 'cancelado' &&
+                r.estado_pago !== 'expirado'
+            );
+            for (const prevRes of inscritosPrevios) {
+              dispararEmailGuiso({
+                tipo: 'plato_confirmado_pago',
+                reserva: { ...prevRes, expira_pago_at: expiraISO },
+                guiso: guisoActualizado,
+                horaLimiteHumana: formatearHoraLimiteHumana(expiraISO),
+                enlaceGestion: generarEnlaceGestionCliente(prevRes.id)
+              }).catch((e) => console.warn('Error enviando email confirmacion guiso en cola:', e));
+            }
           }
+        } catch (errConfirm) {
+          console.warn('Aviso confirmando guiso tras reserva:', errConfirm);
+          guisoActualizado = { ...guisoActivoModal, estado: 'confirmado' };
         }
       }
 
-      const reservaFinalObj: ReservaGuiso = (reservaInsertada as ReservaGuiso) || {
+      const reservaFinalObj: ReservaGuiso = (reservaInsertadaFinal as ReservaGuiso) || {
         id: idReservaGuisoFinal,
         ...nuevaReservaPayload
       };
@@ -677,7 +775,9 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
             : `🛍️ Para llevar (Recogida ${horaServicio})`
       }).catch((err) => console.warn('Aviso notificación email:', err));
 
-      await cargarDatos();
+      await ejecutarConTimeout(cargarDatos(), 10000).catch((errLoad) =>
+        console.warn('Aviso recargando datos tras confirmar reserva:', errLoad)
+      );
 
       setReservaCompletada({
         reserva: reservaFinalObj,
@@ -690,9 +790,16 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         enlaceGestion: enlaceGestionFinal
       });
     } catch (err: any) {
-      setErrorReserva(
-        'No se pudo registrar la reserva en este momento: ' + (err?.message || 'Inténtalo de nuevo')
-      );
+      console.error('Error registrando reserva en reservas_guisos:', err);
+      if (esErrorTimeoutORed(err)) {
+        setErrorReserva(
+          'El servidor tardó demasiado en responder (error 504 / tiempo de espera agotado). Por seguridad, puedes volver a pulsar el botón para comprobar si ya se registró tu reserva sin duplicarla.'
+        );
+      } else {
+        setErrorReserva(
+          'No se pudo registrar la reserva en este momento: ' + (err?.message || 'Inténtalo de nuevo')
+        );
+      }
     } finally {
       setEnviandoReserva(false);
     }
@@ -717,25 +824,37 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         reservaExistente.modalidad
       );
 
-      // Actualizar raciones, comensales e importe_total en reservas_guisos (con fallback si no existe columna importe_total)
-      const { error: updErr } = await supabase
-        .from('reservas_guisos')
-        .update({
-          raciones: racionesTotales,
-          comensales: comensalesNuevos,
-          importe_total: nuevoImporteTotal
-        })
-        .eq('id', reservaExistente.id);
-
-      if (updErr) {
-        const { error: updFallbackErr } = await supabase
+      // Actualizar raciones, comensales e importe_total en reservas_guisos (fallback solo si falta columna)
+      const { error: updErr } = await ejecutarConTimeout(
+        supabase
           .from('reservas_guisos')
           .update({
             raciones: racionesTotales,
-            comensales: comensalesNuevos
+            comensales: comensalesNuevos,
+            importe_total: nuevoImporteTotal
           })
-          .eq('id', reservaExistente.id);
-        if (updFallbackErr) throw updFallbackErr;
+          .eq('id', reservaExistente.id),
+        SUPABASE_TIMEOUT_MS,
+        'El servidor tardó demasiado en actualizar tu reserva (504). Inténtalo de nuevo.'
+      );
+
+      if (updErr) {
+        if (esErrorColumnaInexistente(updErr)) {
+          const { error: updFallbackErr } = await ejecutarConTimeout(
+            supabase
+              .from('reservas_guisos')
+              .update({
+                raciones: racionesTotales,
+                comensales: comensalesNuevos
+              })
+              .eq('id', reservaExistente.id),
+            SUPABASE_TIMEOUT_MS,
+            'El servidor tardó demasiado en actualizar tu reserva (504).'
+          );
+          if (updFallbackErr) throw updFallbackErr;
+        } else {
+          throw updErr;
+        }
       }
 
       // Si tiene mesa asignada en reservas_mesas, actualizar comensales y nota
@@ -838,7 +957,9 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
         }).catch((err) => console.warn('Aviso email ampliación reserva:', err));
       }
 
-      await cargarDatos();
+      await ejecutarConTimeout(cargarDatos(), 10000).catch((errLoad) =>
+        console.warn('Aviso recargando datos tras ampliar reserva:', errLoad)
+      );
 
       setReservaDuplicadaAviso(null);
       setReservaCompletada({
@@ -967,7 +1088,9 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
       setMensajeGestionOk(
         `✅ Has cambiado tu reserva con éxito al plato "${nuevoGuiso.nombre_plato}" (${formatearFechaHumana(nuevoGuiso.fecha)}).`
       );
-      await cargarDatos();
+      await ejecutarConTimeout(cargarDatos(), 10000).catch((errLoad) =>
+        console.warn('Aviso recargando datos tras ampliar reserva:', errLoad)
+      );
     } catch (err: any) {
       setMensajeGestionError('Error al cambiar de guiso: ' + (err.message || String(err)));
     } finally {
@@ -1026,7 +1149,9 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
       setMensajeGestionOk(
         'Tu reserva ha sido cancelada correctamente. Se han liberado tus raciones y tu mesa.'
       );
-      await cargarDatos();
+      await ejecutarConTimeout(cargarDatos(), 10000).catch((errLoad) =>
+        console.warn('Aviso recargando datos tras ampliar reserva:', errLoad)
+      );
     } catch (err: any) {
       setMensajeGestionError('Error al cancelar tu reserva: ' + (err.message || String(err)));
     } finally {

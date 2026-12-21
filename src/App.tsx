@@ -911,7 +911,7 @@ export default function App() {
                   className="inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-[#1a140d]/90 backdrop-blur-md px-4 py-1.5 text-xs font-black text-amber-200 shadow-[0_0_24px_rgba(245,158,11,0.22)] hover:border-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer"
                 >
                   <Coffee className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                  <span>Desayunos y menú del día 12 € · L–V 7:00–17:00</span>
+                  <span>Desayunos y menú del día 12 € · L–V 8:00–17:00</span>
                 </button>
               </div>
 
@@ -971,7 +971,7 @@ export default function App() {
                   </div>
                   <h2 className="font-display text-xl font-bold text-white mb-2.5">Café Bar Nexus</h2>
                   <p className="text-sm text-slate-300/90 leading-relaxed">
-                    Lunes a viernes de 7:00 a 17:00 h. Desayunos, menú casero del día (12 €) con tarjeta de sellos (10.º gratis) y guisos bajo demanda.
+                    Lunes a viernes de 8:00 a 17:00 h. Desayunos, menú casero del día (12 €) con tarjeta de sellos (10.º gratis) y guisos bajo demanda.
                   </p>
                   <div className="mt-4 flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <a
@@ -1077,7 +1077,7 @@ export default function App() {
               Cercanía, cocina casera y trato diario en Chinales
             </h3>
             <p className="text-sm text-slate-300 leading-relaxed">
-              En <strong className="text-white">Café Bar Nexus</strong> te recibimos cada mañana desde las 7:00 con desayunos recién hechos, menú del día casero a 12 € y el trato cercano de siempre en Chinales.
+              En <strong className="text-white">Café Bar Nexus</strong> te recibimos cada mañana desde las 8:00 con desayunos recién hechos, menú del día casero a 12 € y el trato cercano de siempre en Chinales.
             </p>
             <div className="pt-1 flex flex-wrap gap-2.5">
               <button
@@ -1121,7 +1121,7 @@ export default function App() {
                   <Clock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-white block">Horario Cafetería:</span>
-                    <span className="text-slate-400 block">Lunes a Viernes: 7:00 a 17:00 h</span>
+                    <span className="text-slate-400 block">Lunes a Viernes: 8:00 a 17:00 h</span>
                   </div>
                 </div>
 
