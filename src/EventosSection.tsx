@@ -9,7 +9,10 @@ import {
   MessageCircle,
   Camera,
   Sparkles,
-  Send
+  Send,
+  KeyRound,
+  Clock,
+  AlertCircle
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -17,22 +20,61 @@ export const EVENTO_ACTUAL_SLUG = 'plan-de-juego-2027-01-10';
 const WHATSAPP_EVENTO_URL =
   'https://wa.me/34624262059?text=Hola,%20quiero%20apuntarme%20al%20Plan%20de%20Juego%20del%20domingo%2010%20de%20enero';
 
+export const SESIONES_ESCAPE_MANANA = [
+  '12:00–12:30',
+  '12:30–13:00',
+  '13:00–13:30',
+  '13:30–14:00'
+] as const;
+
+export const SESIONES_ESCAPE_TARDE = [
+  '16:00–16:30',
+  '16:30–17:00',
+  '17:00–17:30',
+  '17:30–18:00',
+  '18:00–18:30',
+  '18:30–19:00'
+] as const;
+
+export const SESIONES_ESCAPE_EVENTO = [
+  ...SESIONES_ESCAPE_MANANA,
+  ...SESIONES_ESCAPE_TARDE
+] as const;
+
+interface SesionEscapeResumen {
+  reservas: number;
+  participantes: number;
+}
+
 interface ResumenEvento {
   total_personas: number;
   total_perol: number;
+  sesiones_escape: Record<string, SesionEscapeResumen>;
 }
 
 export default function EventosSection() {
   const [resumen, setResumen] = useState<ResumenEvento | null>(null);
   const [cargandoContador, setCargandoContador] = useState(true);
 
+  // Bloque común inicial
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [email, setEmail] = useState('');
   const [personas, setPersonas] = useState<string>('1');
   const [seQuedaPerol, setSeQuedaPerol] = useState<boolean | null>(true);
+
+  // Selector condicional de actividad (acumulables)
+  const [quiereJuegosMesa, setQuiereJuegosMesa] = useState(false);
   const [juegosInteres, setJuegosInteres] = useState('');
+
+  const [quiereEscapeRoom, setQuiereEscapeRoom] = useState(false);
+  const [escapeParticipantes, setEscapeParticipantes] = useState<string>('3');
+  const [escapeEdad, setEscapeEdad] = useState('');
+  const [escapeSesion, setEscapeSesion] = useState('');
+
+  // Consentimientos obligatorios
   const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
+  const [aceptaGrabacion, setAceptaGrabacion] = useState(false);
 
   const [enviando, setEnviando] = useState(false);
   const [errorForm, setErrorForm] = useState('');
@@ -48,9 +90,22 @@ export default function EventosSection() {
       if (!error && data) {
         const row = Array.isArray(data) ? data[0] : data;
         if (row) {
+          const sesionesRaw =
+            row.sesiones_escape && typeof row.sesiones_escape === 'object'
+              ? (row.sesiones_escape as Record<string, { reservas?: unknown; participantes?: unknown }>)
+              : {};
+          const sesionesNormalizadas: Record<string, SesionEscapeResumen> = {};
+          for (const [k, v] of Object.entries(sesionesRaw)) {
+            sesionesNormalizadas[k] = {
+              reservas: Number(v?.reservas || 0),
+              participantes: Number(v?.participantes || 0)
+            };
+          }
+
           setResumen({
             total_personas: Number(row.total_personas || 0),
-            total_perol: Number(row.total_perol || 0)
+            total_perol: Number(row.total_perol || 0),
+            sesiones_escape: sesionesNormalizadas
           });
         }
       }
@@ -66,6 +121,21 @@ export default function EventosSection() {
     const interval = window.setInterval(cargarResumen, 30000);
     return () => window.clearInterval(interval);
   }, [cargarResumen]);
+
+  // Si la sesión seleccionada se ocupa en segundo plano, la desmarcamos
+  useEffect(() => {
+    if (escapeSesion && (resumen?.sesiones_escape?.[escapeSesion]?.reservas ?? 0) >= 1) {
+      setEscapeSesion('');
+    }
+  }, [resumen, escapeSesion]);
+
+  const escapeParticipantesNum = parseInt(escapeParticipantes, 10);
+  const escapeParticipantesFueraRango =
+    quiereEscapeRoom &&
+    (escapeParticipantes.trim() === '' ||
+      Number.isNaN(escapeParticipantesNum) ||
+      escapeParticipantesNum < 3 ||
+      escapeParticipantesNum > 8);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,8 +168,45 @@ export default function EventosSection() {
       setErrorForm('Indícanos si te quedas a comer el perol.');
       return;
     }
+
+    if (!quiereJuegosMesa && !quiereEscapeRoom) {
+      setErrorForm('Selecciona al menos una actividad: Juegos de mesa o Escape Room.');
+      return;
+    }
+
+    const escapeEdadTrim = escapeEdad.trim();
+    if (quiereEscapeRoom) {
+      if (
+        Number.isNaN(escapeParticipantesNum) ||
+        escapeParticipantesNum < 3 ||
+        escapeParticipantesNum > 8
+      ) {
+        setErrorForm('El Escape Room requiere entre 3 y 8 jugadores por sesión.');
+        return;
+      }
+      if (!escapeEdadTrim) {
+        setErrorForm('Indica la edad o rango de edad de los participantes del Escape Room.');
+        return;
+      }
+      if (!escapeSesion) {
+        setErrorForm('Elige una sesión disponible para el Escape Room.');
+        return;
+      }
+      if ((resumen?.sesiones_escape?.[escapeSesion]?.reservas ?? 0) >= 1) {
+        setErrorForm('Esa sesión de Escape Room ya está completa. Por favor, elige otra franja.');
+        setEscapeSesion('');
+        return;
+      }
+    }
+
     if (!aceptaPrivacidad) {
-      setErrorForm('Debes aceptar la casilla de privacidad para poder apuntarte.');
+      setErrorForm('Debes aceptar la Política de Privacidad para poder apuntarte.');
+      return;
+    }
+    if (!aceptaGrabacion) {
+      setErrorForm(
+        'Debes autorizar la grabación en vídeo para redes sociales para completar la inscripción.'
+      );
       return;
     }
 
@@ -113,20 +220,48 @@ export default function EventosSection() {
           email: emailTrim,
           personas: personasNum,
           se_queda_perol: seQuedaPerol,
-          juegos_interes: juegosInteres.trim() || null,
-          acepta_privacidad: true
+          quiere_juegos_mesa: quiereJuegosMesa,
+          juegos_interes: quiereJuegosMesa ? juegosInteres.trim() || null : null,
+          quiere_escape_room: quiereEscapeRoom,
+          escape_participantes: quiereEscapeRoom ? escapeParticipantesNum : null,
+          escape_edad: quiereEscapeRoom ? escapeEdadTrim : null,
+          escape_sesion: quiereEscapeRoom ? escapeSesion : null,
+          acepta_privacidad: true,
+          acepta_grabacion: true
         }
       ]);
 
       if (insertError) {
-        throw new Error(insertError.message || 'No se pudo registrar tu inscripción.');
+        const msg = String(insertError.message || '');
+        if (insertError.code === '23505' || msg.includes('escape_sesion')) {
+          cargarResumen();
+          setEscapeSesion('');
+          throw new Error(
+            'Esa sesión de Escape Room se acaba de ocupar. Por favor, selecciona otra franja disponible.'
+          );
+        }
+        throw new Error(msg || 'No se pudo registrar tu inscripción.');
       }
 
       // Actualización inmediata del contador en pantalla + refresco desde RPC
-      setResumen((prev) => ({
-        total_personas: (prev?.total_personas ?? 0) + personasNum,
-        total_perol: (prev?.total_perol ?? 0) + (seQuedaPerol ? personasNum : 0)
-      }));
+      setResumen((prev) => {
+        const sesionesPrev = prev?.sesiones_escape ?? {};
+        const sesionesNext = quiereEscapeRoom
+          ? {
+              ...sesionesPrev,
+              [escapeSesion]: {
+                reservas: (sesionesPrev[escapeSesion]?.reservas ?? 0) + 1,
+                participantes:
+                  (sesionesPrev[escapeSesion]?.participantes ?? 0) + escapeParticipantesNum
+              }
+            }
+          : sesionesPrev;
+        return {
+          total_personas: (prev?.total_personas ?? 0) + personasNum,
+          total_perol: (prev?.total_perol ?? 0) + (seQuedaPerol ? personasNum : 0),
+          sesiones_escape: sesionesNext
+        };
+      });
       cargarResumen();
 
       // Envío de correo de confirmación
@@ -140,7 +275,13 @@ export default function EventosSection() {
             email: emailTrim,
             personas: personasNum,
             seQuedaPerol,
-            juegosInteres: juegosInteres.trim(),
+            quiereJuegosMesa,
+            juegosInteres: quiereJuegosMesa ? juegosInteres.trim() : '',
+            quiereEscapeRoom,
+            escapeParticipantes: quiereEscapeRoom ? escapeParticipantesNum : null,
+            escapeEdad: quiereEscapeRoom ? escapeEdadTrim : null,
+            escapeSesion: quiereEscapeRoom ? escapeSesion : null,
+            aceptaGrabacion: true,
             eventoNombre: '¡PLAN DE JUEGO!',
             fechaEvento: 'Domingo 10 de enero de 2027',
             horaEvento: 'Apertura especial desde las 12:00',
@@ -164,8 +305,14 @@ export default function EventosSection() {
       setEmail('');
       setPersonas('1');
       setSeQuedaPerol(true);
+      setQuiereJuegosMesa(false);
       setJuegosInteres('');
+      setQuiereEscapeRoom(false);
+      setEscapeParticipantes('3');
+      setEscapeEdad('');
+      setEscapeSesion('');
       setAceptaPrivacidad(false);
+      setAceptaGrabacion(false);
     } catch (err: any) {
       setErrorForm(err?.message || 'Error al enviar la inscripción. Inténtalo de nuevo.');
     } finally {
@@ -174,6 +321,51 @@ export default function EventosSection() {
   };
 
   const totalApuntados = resumen?.total_personas ?? 0;
+
+  const renderBotonSesion = (franja: string) => {
+    const info = resumen?.sesiones_escape?.[franja];
+    const reservas = info?.reservas ?? 0;
+    const participantes = info?.participantes ?? 0;
+    const ocupada = reservas >= 1;
+    const seleccionada = escapeSesion === franja;
+
+    return (
+      <button
+        key={franja}
+        type="button"
+        disabled={ocupada}
+        onClick={() => setEscapeSesion(franja)}
+        className={`rounded-xl border px-3 py-2.5 text-left transition-all ${
+          ocupada
+            ? 'border-red-500/25 bg-red-950/25 text-slate-500 cursor-not-allowed opacity-70'
+            : seleccionada
+              ? 'border-cyan-400 bg-cyan-500/20 text-white shadow-[0_0_15px_rgba(6,182,212,0.22)] cursor-pointer'
+              : 'border-white/15 bg-slate-900/90 text-slate-200 hover:border-cyan-400/50 hover:bg-slate-800 cursor-pointer'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs sm:text-sm font-black tracking-tight flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+            {franja}
+          </span>
+          {ocupada ? (
+            <span className="rounded-md bg-red-500/20 border border-red-400/30 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
+              Completa
+            </span>
+          ) : (
+            <span className="rounded-md bg-emerald-500/15 border border-emerald-400/30 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+              Libre
+            </span>
+          )}
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400">
+          {ocupada
+            ? `1/1 reserva · ${participantes} jugadores`
+            : '0/1 reservas · 3–8 plazas'}
+        </p>
+      </button>
+    );
+  };
 
   return (
     <section id="eventos" className="max-w-6xl mx-auto px-5 pb-16 sm:pb-20 w-full scroll-mt-24">
@@ -200,9 +392,9 @@ export default function EventosSection() {
             <div className="overflow-hidden rounded-2xl border border-white/15 bg-slate-950/90 p-2 shadow-xl">
               <img
                 src="/images/Plan-de-juego-10-enero-historia.jpg"
-                alt="Cartel del evento ¡PLAN DE JUEGO! — Domingo 10 de enero en Café Bar Nexus"
+                alt="Cartel del evento ¡PLAN DE JUEGO! — Domingo 10 de enero con Escape Room gratis en Café Bar Nexus"
                 loading="lazy"
-                className="w-full max-h-[540px] object-contain rounded-xl mx-auto"
+                className="w-full max-h-[560px] object-contain rounded-xl mx-auto"
               />
             </div>
 
@@ -215,6 +407,18 @@ export default function EventosSection() {
                   </p>
                   <p className="text-xs text-slate-400 mt-1">
                     Zonas de juego en el bar, la terraza y los salones.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-xl border border-cyan-400/30 bg-cyan-500/10 p-3">
+                <KeyRound className="h-4 w-4 text-cyan-300 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-cyan-100">
+                    <strong className="text-cyan-300">+ Escape Room Gratis:</strong> sesiones de 30 min para grupos de 3 a 8 personas.
+                  </p>
+                  <p className="text-xs text-cyan-200/80 mt-0.5">
+                    Horarios: 12:00–14:00 y 16:00–19:00 · ¡plazas limitadas!
                   </p>
                 </div>
               </div>
@@ -308,6 +512,7 @@ export default function EventosSection() {
                     </div>
                   )}
 
+                  {/* 1. Bloque común inicial */}
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-bold text-slate-300 mb-1.5">
@@ -435,47 +640,220 @@ export default function EventosSection() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                      ¿Qué te gustaría jugar o qué traes? <span className="font-normal text-slate-400">(opcional)</span>
+                  {/* 2. Selector condicional de actividad (acumulables) */}
+                  <div className="space-y-3 pt-1">
+                    <label className="block text-xs font-bold text-slate-300">
+                      ¿En qué actividades quieres participar? *{' '}
+                      <span className="font-normal text-slate-400">(puedes marcar una o ambas)</span>
                     </label>
-                    <textarea
-                      rows={2}
-                      value={juegosInteres}
-                      onChange={(e) => setJuegosInteres(e.target.value)}
-                      placeholder="Ej. Magic, Pokémon, Catan, traigo mi juego nuevo..."
-                      className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none resize-none"
-                    />
+
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <label
+                        className={`flex items-start gap-3 rounded-xl border p-3.5 transition-all cursor-pointer select-none ${
+                          quiereJuegosMesa
+                            ? 'border-purple-400 bg-purple-500/15 text-white shadow-[0_0_15px_rgba(168,85,247,0.18)]'
+                            : 'border-white/15 bg-slate-900/80 text-slate-300 hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={quiereJuegosMesa}
+                          onChange={(e) => setQuiereJuegosMesa(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-purple-400 focus:ring-purple-400 cursor-pointer"
+                        />
+                        <div className="min-w-0">
+                          <span className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white">
+                            <Gamepad2 className="h-4 w-4 text-purple-300 shrink-0" />
+                            Juegos de mesa
+                          </span>
+                          <span className="block text-[11px] text-slate-400 mt-0.5">
+                            Cartas, tableros y zonas de juego
+                          </span>
+                        </div>
+                      </label>
+
+                      <label
+                        className={`flex items-start gap-3 rounded-xl border p-3.5 transition-all cursor-pointer select-none ${
+                          quiereEscapeRoom
+                            ? 'border-cyan-400 bg-cyan-500/15 text-white shadow-[0_0_15px_rgba(6,182,212,0.18)]'
+                            : 'border-white/15 bg-slate-900/80 text-slate-300 hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={quiereEscapeRoom}
+                          onChange={(e) => setQuiereEscapeRoom(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-cyan-400 focus:ring-cyan-400 cursor-pointer"
+                        />
+                        <div className="min-w-0">
+                          <span className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white">
+                            <KeyRound className="h-4 w-4 text-cyan-300 shrink-0" />
+                            Escape Room Gratis
+                          </span>
+                          <span className="block text-[11px] text-slate-400 mt-0.5">
+                            30 min · 3 a 8 jugadores
+                          </span>
+                        </div>
+                      </label>
+                    </div>
+
+                    {/* Camino Juegos de mesa */}
+                    {quiereJuegosMesa && (
+                      <div className="rounded-xl border border-purple-400/30 bg-purple-500/10 p-3.5">
+                        <label className="block text-xs font-bold text-purple-200 mb-1.5">
+                          ¿Qué te gustaría jugar o qué traes?{' '}
+                          <span className="font-normal text-slate-400">(opcional)</span>
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={juegosInteres}
+                          onChange={(e) => setJuegosInteres(e.target.value)}
+                          placeholder="Ej. Magic, Pokémon, Catan, traigo mi juego nuevo..."
+                          className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-purple-400 focus:outline-none resize-none"
+                        />
+                      </div>
+                    )}
+
+                    {/* Camino Escape Room */}
+                    {quiereEscapeRoom && (
+                      <div className="rounded-xl border border-cyan-400/35 bg-cyan-950/25 p-4 space-y-4">
+                        <div className="flex items-center justify-between gap-2 border-b border-cyan-400/20 pb-2.5">
+                          <span className="text-xs font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                            <KeyRound className="h-3.5 w-3.5" />
+                            Reserva Escape Room (30 min)
+                          </span>
+                          <span className="text-[11px] font-semibold text-cyan-200/80">
+                            3 a 8 jugadores
+                          </span>
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                              Participantes del escape *
+                            </label>
+                            <input
+                              type="number"
+                              min={3}
+                              max={8}
+                              required
+                              value={escapeParticipantes}
+                              onChange={(e) => setEscapeParticipantes(e.target.value)}
+                              className={`w-full rounded-xl border bg-slate-900/90 px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none ${
+                                escapeParticipantesFueraRango
+                                  ? 'border-amber-400 focus:border-amber-400'
+                                  : 'border-white/15 focus:border-cyan-400'
+                              }`}
+                            />
+                            {escapeParticipantesFueraRango ? (
+                              <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-300">
+                                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                Debe ser entre 3 y 8 jugadores.
+                              </p>
+                            ) : (
+                              <p className="mt-1 text-[11px] text-slate-400">
+                                Mínimo 3, máximo 8 jugadores.
+                              </p>
+                            )}
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                              Edad (participantes / responsable) *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={escapeEdad}
+                              onChange={(e) => setEscapeEdad(e.target.value)}
+                              placeholder="Ej. 24 años o 14-18 años"
+                              className="w-full rounded-xl border border-white/15 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-3">
+                          <label className="block text-xs font-bold text-slate-200">
+                            Sesión disponible *
+                          </label>
+
+                          <div>
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1.5">
+                              Mañana (12:00–14:00)
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              {SESIONES_ESCAPE_MANANA.map(renderBotonSesion)}
+                            </div>
+                          </div>
+
+                          <div>
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 mb-1.5">
+                              Tarde (16:00–19:00)
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              {SESIONES_ESCAPE_TARDE.map(renderBotonSesion)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      required
-                      checked={aceptaPrivacidad}
-                      onChange={(e) => setAceptaPrivacidad(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-cyan-400 focus:ring-cyan-400 cursor-pointer"
-                    />
-                    <span>
-                      Acepto la{' '}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          window.dispatchEvent(new CustomEvent('abrir-politica-privacidad'));
-                        }}
-                        className="underline text-cyan-300 hover:text-cyan-200 cursor-pointer bg-transparent border-0 p-0 font-semibold"
-                      >
-                        Política de Privacidad
-                      </button>{' '}
-                      y que mis datos se usen para gestionar mi asistencia *
-                    </span>
-                  </label>
+                  {/* 3. Casillas obligatorias: Privacidad + Grabación para redes */}
+                  <div className="space-y-2.5 pt-1">
+                    <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={aceptaPrivacidad}
+                        onChange={(e) => setAceptaPrivacidad(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-cyan-400 focus:ring-cyan-400 cursor-pointer"
+                      />
+                      <span>
+                        Acepto la{' '}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            window.dispatchEvent(new CustomEvent('abrir-politica-privacidad'));
+                          }}
+                          className="underline text-cyan-300 hover:text-cyan-200 cursor-pointer bg-transparent border-0 p-0 font-semibold"
+                        >
+                          Política de Privacidad
+                        </button>{' '}
+                        y que mis datos se usen para gestionar mi asistencia *
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={aceptaGrabacion}
+                        onChange={(e) => setAceptaGrabacion(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-cyan-400 focus:ring-cyan-400 cursor-pointer"
+                      />
+                      <span>
+                        Autorizo que se me grabe en vídeo durante el evento y se publique en las redes sociales de Café Bar Nexus.{' '}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            window.dispatchEvent(new CustomEvent('abrir-politica-privacidad'));
+                          }}
+                          className="underline text-cyan-300 hover:text-cyan-200 cursor-pointer bg-transparent border-0 p-0 font-semibold"
+                        >
+                          Ver Política de Privacidad
+                        </button>{' '}
+                        *
+                      </span>
+                    </label>
+                  </div>
 
                   <div className="space-y-2.5 pt-1">
                     <button
                       type="submit"
-                      disabled={enviando || !aceptaPrivacidad}
+                      disabled={enviando || !aceptaPrivacidad || !aceptaGrabacion}
                       className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 py-3.5 px-5 text-sm font-black text-slate-950 uppercase tracking-wider shadow-[0_8px_25px_rgba(6,182,212,0.3)] hover:brightness-105 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
                       <Send className="h-4 w-4" />

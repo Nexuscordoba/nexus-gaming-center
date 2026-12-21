@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
+  Gamepad2,
+  KeyRound,
   Mail,
   MessageCircle,
   Phone,
@@ -21,8 +23,14 @@ export interface InscripcionEvento {
   email: string;
   personas: number;
   se_queda_perol: boolean;
+  quiere_juegos_mesa?: boolean;
   juegos_interes: string | null;
+  quiere_escape_room?: boolean;
+  escape_participantes?: number | null;
+  escape_edad?: string | null;
+  escape_sesion?: string | null;
   acepta_privacidad: boolean;
+  acepta_grabacion?: boolean;
   created_at: string;
 }
 
@@ -92,7 +100,16 @@ export default function EventosBackofficePanel({ notificar }: EventosBackofficeP
     const q = busqueda.trim().toLowerCase();
     if (!q) return inscripciones;
     return inscripciones.filter((row) =>
-      [row.nombre, row.telefono, row.email, row.juegos_interes || '']
+      [
+        row.nombre,
+        row.telefono,
+        row.email,
+        row.juegos_interes || '',
+        row.escape_sesion || '',
+        row.escape_edad || '',
+        row.quiere_escape_room ? 'escape room' : '',
+        row.quiere_juegos_mesa ? 'juegos de mesa' : ''
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q)
@@ -107,9 +124,13 @@ export default function EventosBackofficePanel({ notificar }: EventosBackofficeP
         if (row.se_queda_perol) {
           acc.totalPerol += personas;
         }
+        if (row.quiere_escape_room) {
+          acc.totalEscapeGrupos += 1;
+          acc.totalEscapeJugadores += Number(row.escape_participantes || 0);
+        }
         return acc;
       },
-      { totalPersonas: 0, totalPerol: 0 }
+      { totalPersonas: 0, totalPerol: 0, totalEscapeGrupos: 0, totalEscapeJugadores: 0 }
     );
   }, [inscripciones]);
 
@@ -138,7 +159,7 @@ export default function EventosBackofficePanel({ notificar }: EventosBackofficeP
       </div>
 
       {/* Tarjetas de resumen */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/10 p-4">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-300">
             <Users className="h-4 w-4" />
@@ -153,6 +174,20 @@ export default function EventosBackofficePanel({ notificar }: EventosBackofficeP
             <span>Se quedan al perol</span>
           </div>
           <p className="mt-2 text-3xl font-black text-white">{resumen.totalPerol}</p>
+        </div>
+
+        <div className="rounded-2xl border border-purple-500/30 bg-purple-500/10 p-4">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-300">
+            <KeyRound className="h-4 w-4" />
+            <span>Escape Room</span>
+          </div>
+          <p className="mt-2 text-2xl font-black text-white">
+            {resumen.totalEscapeGrupos}{' '}
+            <span className="text-sm font-bold text-slate-300">/ 10 sesiones</span>
+          </p>
+          <p className="text-xs text-purple-200/80 mt-0.5">
+            {resumen.totalEscapeJugadores} jugadores totales
+          </p>
         </div>
 
         <div className="rounded-2xl border border-slate-700 bg-slate-800/50 p-4">
@@ -195,6 +230,7 @@ export default function EventosBackofficePanel({ notificar }: EventosBackofficeP
                 <th className="px-4 py-3">Asistente</th>
                 <th className="px-4 py-3">Personas</th>
                 <th className="px-4 py-3">Perol</th>
+                <th className="px-4 py-3">Actividades / Escape Room</th>
                 <th className="px-4 py-3">Contacto</th>
                 <th className="px-4 py-3">Juegos / qué trae</th>
                 <th className="px-4 py-3">Fecha</th>
@@ -225,6 +261,28 @@ export default function EventosBackofficePanel({ notificar }: EventosBackofficeP
                         <span className="inline-flex items-center rounded-lg bg-slate-700/60 border border-slate-600 px-2.5 py-0.5 text-xs font-semibold text-slate-300">
                           No
                         </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 space-y-1.5">
+                      {item.quiere_juegos_mesa && (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-purple-500/15 border border-purple-500/30 px-2 py-0.5 text-[11px] font-bold text-purple-200 mr-1.5">
+                          <Gamepad2 className="h-3 w-3" />
+                          Juegos de mesa
+                        </span>
+                      )}
+                      {item.quiere_escape_room && (
+                        <div className="inline-flex flex-col rounded-lg bg-cyan-500/15 border border-cyan-500/30 px-2.5 py-1 text-[11px] text-cyan-200">
+                          <span className="font-bold flex items-center gap-1">
+                            <KeyRound className="h-3 w-3 text-cyan-300" />
+                            Escape · {item.escape_sesion || 'Sin sesión'}
+                          </span>
+                          <span className="text-[10px] text-cyan-300/80">
+                            {item.escape_participantes ?? '?'} jug. · Edad: {item.escape_edad || '—'}
+                          </span>
+                        </div>
+                      )}
+                      {!item.quiere_juegos_mesa && !item.quiere_escape_room && (
+                        <span className="text-slate-500 italic text-xs">—</span>
                       )}
                     </td>
                     <td className="px-4 py-3 space-y-1">

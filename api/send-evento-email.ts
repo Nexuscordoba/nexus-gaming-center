@@ -77,7 +77,13 @@ export default async function handler(req: any, res: any) {
     email,
     personas = 1,
     seQuedaPerol = true,
+    quiereJuegosMesa = false,
     juegosInteres = '',
+    quiereEscapeRoom = false,
+    escapeParticipantes = null,
+    escapeEdad = null,
+    escapeSesion = null,
+    aceptaGrabacion = true,
     eventoNombre = '¡PLAN DE JUEGO!',
     fechaEvento = 'Domingo 10 de enero de 2027',
     horaEvento = 'Apertura especial desde las 12:00',
@@ -97,13 +103,23 @@ export default async function handler(req: any, res: any) {
   const remitente =
     process.env.RESEND_FROM_EMAIL || 'Café Bar Nexus <reservas@nexusgamingcenter.es>';
   const perolTexto = seQuedaPerol ? 'Sí, me quedo al perol gratis (bebida aparte)' : 'No';
+  const actividadesLista = [
+    quiereJuegosMesa ? 'Juegos de mesa' : '',
+    quiereEscapeRoom ? 'Escape Room Gratis' : ''
+  ].filter(Boolean);
+  const actividadesTexto =
+    actividadesLista.length > 0 ? actividadesLista.join(' + ') : 'Evento general';
+  const escapeSesionLimpia = escapeSesion ? String(escapeSesion).trim() : '';
+  const escapeEdadLimpia = escapeEdad ? String(escapeEdad).trim() : '';
+  const escapeParticipantesNum = Number(escapeParticipantes) || 0;
+  const tieneEscape = Boolean(quiereEscapeRoom && escapeSesionLimpia);
   const waTelefonoCliente = telefonoLimpio.replace(/\D+/g, '');
   const waLinkCliente = waTelefonoCliente.startsWith('34')
     ? `https://wa.me/${waTelefonoCliente}`
     : `https://wa.me/34${waTelefonoCliente}`;
 
   const asuntoCliente = `Confirmación de inscripción: ${eventoNombre} · Domingo 10 de enero · Café Bar Nexus`;
-  const asuntoAlerta = `🎲 Nueva inscripción ${eventoNombre}: ${nombreLimpio} (${numPersonas} pers.${seQuedaPerol ? ' · Perol SÍ' : ' · Perol NO'})`;
+  const asuntoAlerta = `🎲 Nueva inscripción ${eventoNombre}: ${nombreLimpio} (${numPersonas} pers.${seQuedaPerol ? ' · Perol SÍ' : ' · Perol NO'}${tieneEscape ? ` · Escape ${escapeSesionLimpia}` : ''})`;
 
   try {
     // 1. Correo de confirmación al asistente
@@ -124,6 +140,10 @@ export default async function handler(req: any, res: any) {
         `- Dirección: ${direccion}`,
         `- Personas apuntadas: ${numPersonas}`,
         `- ¿Se queda al perol?: ${perolTexto}`,
+        `- Actividades: ${actividadesTexto}`,
+        tieneEscape
+          ? `- Sesión Escape Room (30 min): ${escapeSesionLimpia} (${escapeParticipantesNum} jugadores · Edad: ${escapeEdadLimpia || 'no indicada'})`
+          : '',
         juegosInteres ? `- Qué quieres jugar / qué traes: ${juegosInteres}` : '',
         ``,
         `Trae tu juego o elige de los nuestros: cartas, juegos de mesa, consolas... ¡y estrena tus regalos de Reyes!`,
@@ -157,9 +177,23 @@ export default async function handler(req: any, res: any) {
                 <tr><td style="color: #94a3b8; padding: 3px 0;">Dirección:</td><td><strong>${escapeHtml(direccion)}</strong></td></tr>
                 <tr><td style="color: #94a3b8; padding: 3px 0;">Nº de personas:</td><td><strong>${escapeHtml(numPersonas)}</strong></td></tr>
                 <tr><td style="color: #94a3b8; padding: 3px 0;">¿Se queda al perol?:</td><td><strong>${escapeHtml(perolTexto)}</strong></td></tr>
+                <tr><td style="color: #94a3b8; padding: 3px 0;">Actividades:</td><td><strong>${escapeHtml(actividadesTexto)}</strong></td></tr>
+                ${
+                  tieneEscape
+                    ? `<tr><td style="color: #94a3b8; padding: 3px 0; vertical-align: top;">Escape Room (30 min):</td><td><strong style="color: #22d3ee;">Sesión ${escapeHtml(escapeSesionLimpia)}</strong><br /><span style="color: #cbd5e1; font-size: 12px;">${escapeHtml(escapeParticipantesNum)} jugadores · Edad: ${escapeHtml(escapeEdadLimpia || '—')}</span></td></tr>`
+                    : ''
+                }
                 ${juegosInteres ? `<tr><td style="color: #94a3b8; padding: 3px 0; vertical-align: top;">Juegos / notas:</td><td>${escapeHtml(juegosInteres)}</td></tr>` : ''}
               </table>
             </div>
+
+            ${
+              tieneEscape
+                ? `<div style="background-color: #083344; border: 1px solid #06b6d4; border-radius: 12px; padding: 14px 16px; margin: 16px 0; color: #cffafe; font-size: 13px; line-height: 1.5;">
+                    <strong>🔐 Tu sesión de Escape Room:</strong> te esperamos puntual a las <strong>${escapeHtml(escapeSesionLimpia)}</strong> (intenta llegar 5–10 minutos antes para el briefing inicial).
+                  </div>`
+                : ''
+            }
 
             <div style="background-color: #172554; border: 1px solid #3b82f6; border-radius: 12px; padding: 14px 16px; margin: 16px 0; color: #dbeafe; font-size: 13px; line-height: 1.5;">
               <strong>¡Solo por venir, comes gratis!</strong> Invitamos a un perol para todos (bebida aparte). Tendremos zonas de juego en el bar, la terraza y los salones.
@@ -217,6 +251,13 @@ export default async function handler(req: any, res: any) {
               <tr><td style="color: #64748b;">Email:</td><td><a href="mailto:${escapeHtml(emailDestino)}">${escapeHtml(emailDestino)}</a></td></tr>
               <tr><td style="color: #64748b;">Personas:</td><td><strong>${escapeHtml(numPersonas)}</strong></td></tr>
               <tr><td style="color: #64748b;">Se queda al perol:</td><td><strong>${seQuedaPerol ? 'Sí' : 'No'}</strong></td></tr>
+              <tr><td style="color: #64748b;">Actividades:</td><td><strong>${escapeHtml(actividadesTexto)}</strong></td></tr>
+              ${
+                tieneEscape
+                  ? `<tr><td style="color: #64748b;">Escape Room:</td><td><strong>${escapeHtml(escapeSesionLimpia)}</strong> (${escapeHtml(escapeParticipantesNum)} jug. · Edad: ${escapeHtml(escapeEdadLimpia || '—')})</td></tr>`
+                  : ''
+              }
+              <tr><td style="color: #64748b;">Grabación redes:</td><td><strong>${aceptaGrabacion ? 'Autorizada' : 'No'}</strong></td></tr>
               ${juegosInteres ? `<tr><td style="color: #64748b; vertical-align: top;">Juegos / qué trae:</td><td>${escapeHtml(juegosInteres)}</td></tr>` : ''}
               ${id ? `<tr><td style="color: #64748b;">ID:</td><td style="font-family: monospace; font-size: 12px;">${escapeHtml(id)}</td></tr>` : ''}
             </table>
