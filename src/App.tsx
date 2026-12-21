@@ -48,7 +48,7 @@ export default function App() {
   const [irANavidadEnBar, setIrANavidadEnBar] = useState(false);
   const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
   const [fidelidadToken, setFidelidadToken] = useState<string>('');
-  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
+  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [privacidadOpen, setPrivacidadOpen] = useState(false);
 
@@ -426,6 +426,11 @@ export default function App() {
         setSubdomainRoute('ventas');
         setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
+      } else if (hash === '#backoffice-escape' || hash === '#/backoffice-escape' || hash === '#escape-lab') {
+        setBackofficeTab('escape');
+        setSubdomainRoute('ventas');
+        setAdminDesbloqueado(true);
+        setShowCafeteriaMenu(true);
       } else if (hash === '#backoffice-fidelidad' || hash === '#/backoffice-fidelidad' || hash === '#fidelidad') {
         setBackofficeTab('fidelidad');
         setSubdomainRoute('ventas');
@@ -519,20 +524,20 @@ export default function App() {
 
   if (subdomainRoute === 'escape') {
     return (
-      <div className="min-h-screen bg-[#08090d] text-slate-200 font-sans flex flex-col justify-between">
-        <header className="border-b border-white/[0.06] bg-[#06070a]/90 backdrop-blur px-6 py-4 flex items-center justify-between sticky top-0 z-40">
+      <div className="min-h-screen bg-[#141214] text-slate-200 font-sans flex flex-col justify-between">
+        <header className="border-b border-white/10 bg-[#110f11]/95 backdrop-blur px-6 py-4 flex items-center justify-between sticky top-0 z-40">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-950/40 text-cyan-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-500/40 bg-red-600/20 text-yellow-400">
               <KeyRound className="h-5 w-5" />
             </div>
-            <span className="font-bold text-white tracking-wider text-base">
-              NEXUS <span className="text-cyan-400">ESCAPE LAB</span>
+            <span className="font-black text-white tracking-wider text-base uppercase">
+              ESCAPE <span className="text-[#e11d2b]">LAB</span>
             </span>
           </div>
 
           <a
             href="https://nexusgamingcenter.es"
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs text-slate-300 hover:text-white transition-all cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-yellow-400 hover:text-[#141214] hover:border-yellow-400 font-bold text-xs text-slate-200 transition-all cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Volver a la web principal</span>
@@ -543,8 +548,8 @@ export default function App() {
           <EscapeRooms />
         </main>
 
-        <footer className="border-t border-white/[0.06] bg-[#050608] text-slate-500 text-xs py-6 text-center">
-          NEXUS CORDOBA SL · NIF: B93887990 · Av. de Chinales 45, 14007 Córdoba
+        <footer className="border-t border-white/10 bg-[#0e0c0e] text-slate-500 text-xs py-6 text-center">
+          ESCAPE LAB · NEXUS CORDOBA SL · NIF: B93887990 · Av. de Chinales 45, 14007 Córdoba
         </footer>
       </div>
     );

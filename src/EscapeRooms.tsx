@@ -1,25 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabase';
-import { 
-  KeyRound, 
-  Sparkles, 
-  PartyPopper, 
-  Coffee, 
-  School, 
-  Skull, 
-  Hourglass, 
-  Compass, 
-  CheckCircle2, 
-  AlertCircle, 
-  MapPin, 
-  Calendar as CalendarIcon, 
-  Image as ImageIcon, 
-  Check, 
-  Search, 
-  ArrowDown, 
-  ChevronLeft, 
-  ChevronRight, 
-  Send 
+import {
+  Sparkles,
+  PartyPopper,
+  Coffee,
+  School,
+  Skull,
+  Hourglass,
+  Compass,
+  CheckCircle2,
+  AlertCircle,
+  MapPin,
+  Calendar as CalendarIcon,
+  Image as ImageIcon,
+  Check,
+  Search,
+  ArrowDown,
+  ChevronLeft,
+  ChevronRight,
+  Send,
+  Phone
 } from 'lucide-react';
 
 interface SesionCafeteria {
@@ -34,6 +34,39 @@ interface SesionCafeteria {
   precio_por_persona: number;
   activa: boolean;
 }
+
+const TEMATICAS_ESCAPE_LAB = [
+  {
+    titulo: 'CÓDIGO HACKER',
+    descripcion: 'Retos de matemáticas o de lengua',
+    destacada: false
+  },
+  {
+    titulo: 'MISIÓN PLANETA AZUL',
+    descripcion: 'Cuidado del agua y de los animales',
+    destacada: false
+  },
+  {
+    titulo: 'LA RECETA SECRETA',
+    descripcion: 'Nutrición y alimentación saludable',
+    destacada: false
+  },
+  {
+    titulo: 'LA NOCHE DEL SUSTO',
+    descripcion: 'Especial Halloween y Terror & Misterio',
+    destacada: false
+  },
+  {
+    titulo: 'EL LIBRO PERDIDO',
+    descripcion: 'Especial Día del Libro y lógica',
+    destacada: false
+  },
+  {
+    titulo: '¿TU IDEA?',
+    descripcion: 'Contadnos qué necesitáis y lo adaptamos',
+    destacada: true
+  }
+];
 
 export default function EscapeRooms() {
   const [modalidad, setModalidad] = useState<'cafeteria' | 'evento_privado' | 'colegio'>('cafeteria');
@@ -220,19 +253,19 @@ export default function EscapeRooms() {
   };
 
   // Validación estricta de formulario
-  const datosContactoCompletos = 
-    nombre.trim().length >= 3 && 
-    telefono.trim().length >= 9 && 
-    email.trim().includes('@') && 
+  const datosContactoCompletos =
+    nombre.trim().length >= 3 &&
+    telefono.trim().length >= 9 &&
+    email.trim().includes('@') &&
     email.trim().includes('.');
 
-  const direccionCompleta = 
-    calleNombre.trim().length >= 3 && 
-    numeroPortal.trim().length >= 1 && 
+  const direccionCompleta =
+    calleNombre.trim().length >= 3 &&
+    numeroPortal.trim().length >= 1 &&
     codigoPostal.trim().length === 5;
 
-  const datosColegioCompletos = 
-    nombreColegio.trim().length >= 3 && 
+  const datosColegioCompletos =
+    nombreColegio.trim().length >= 3 &&
     cursoAlumnos.trim().length >= 2;
 
   const esFormularioValido = (): boolean => {
@@ -268,9 +301,10 @@ export default function EscapeRooms() {
     setMensaje(null);
 
     const precioFinal = calcularPrecioEstimado();
-    const fechaFinal = modalidad === 'cafeteria'
-      ? sesionesCafeteria.find(s => s.id === sesionSeleccionada)?.fecha || fechaEvento
-      : fechaEvento;
+    const fechaFinal =
+      modalidad === 'cafeteria'
+        ? sesionesCafeteria.find((s) => s.id === sesionSeleccionada)?.fecha || fechaEvento
+        : fechaEvento;
 
     let lugarFinal = 'Nexus Cafetería (Chinales 45, Córdoba)';
     if (modalidad !== 'cafeteria') {
@@ -302,8 +336,10 @@ export default function EscapeRooms() {
         payload.total_alumnos_estimado = totalAlumnos;
         payload.num_sesiones = 7;
       } else if (modalidad === 'cafeteria') {
-        const sesion = sesionesCafeteria.find(s => s.id === sesionSeleccionada);
-        payload.observaciones = `Noche de Escape en Cafetería: ${sesion?.titulo || ''} (${incluyeConsumicion ? 'Con consumición/tapa' : 'Solo juego'}). ${observaciones}`;
+        const sesion = sesionesCafeteria.find((s) => s.id === sesionSeleccionada);
+        payload.observaciones = `Noche de Escape en Cafetería: ${sesion?.titulo || ''} (${
+          incluyeConsumicion ? 'Con consumición/tapa' : 'Solo juego'
+        }). ${observaciones}`;
         payload.personas_por_sesion = personasPorSesion;
       }
 
@@ -403,131 +439,268 @@ export default function EscapeRooms() {
     }
   ];
 
-  const fotosFiltradas = filtroFoto === 'todas' 
-    ? imagenesGaleria 
-    : imagenesGaleria.filter(f => f.categoria === filtroFoto);
+  const fotosFiltradas =
+    filtroFoto === 'todas' ? imagenesGaleria : imagenesGaleria.filter((f) => f.categoria === filtroFoto);
 
   const hoyISO = formatFechaLocal(new Date());
   const diasCalendario = diasEnMes(mesActual);
-  const nombresMeses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const nombresMeses = [
+    'Enero',
+    'Febrero',
+    'Marzo',
+    'Abril',
+    'Mayo',
+    'Junio',
+    'Julio',
+    'Agosto',
+    'Septiembre',
+    'Octubre',
+    'Noviembre',
+    'Diciembre'
+  ];
 
   return (
-    <section id="escaperooms" className="py-20 bg-[#08090e] border-t border-white/5 relative overflow-hidden">
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-cyan-500/10 blur-[140px] pointer-events-none rounded-full" />
+    <section id="escaperooms" className="bg-[#141214] text-white relative overflow-hidden">
+      {/* HERO ESCAPE LAB (Identidad visual cartel) */}
+      <div className="relative overflow-hidden border-b border-white/10">
+        {/* Borde superior amarillo vibrante */}
+        <div className="h-2.5 w-full bg-[#facc15]" />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
-        <div className="text-center max-w-3xl mx-auto mb-14">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-cyan-500/30 bg-cyan-950/40 text-cyan-400 text-xs font-semibold uppercase tracking-wider mb-4">
-            <KeyRound className="h-4 w-4" />
-            Nexus Escape Lab · Córdoba
+        {/* Imagen de fondo con tinte rojo intenso y degradado a carbón */}
+        <div className="relative">
+          <div
+            className="absolute inset-0 bg-cover bg-center opacity-35"
+            style={{
+              backgroundImage:
+                "url('https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1400&q=80')"
+            }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#b91c1c]/80 via-[#7f1d1d]/55 to-[#141214]" />
+
+          {/* Cinta diagonal amarilla estilo ¡NOVEDAD! */}
+          <div className="relative z-10 overflow-hidden py-3">
+            <div className="bg-[#facc15] text-[#141214] py-1.5 px-4 -rotate-1 scale-105 shadow-lg border-y border-black/15">
+              <p className="text-center text-[11px] sm:text-xs font-black uppercase tracking-[0.22em] whitespace-nowrap overflow-hidden">
+                ESCAPE ROOM · ¡NOVEDAD! · ESCAPE ROOM · ¡NOVEDAD! · ESCAPE ROOM · ¡NOVEDAD! · ESCAPE ROOM
+              </p>
+            </div>
           </div>
-          <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
-            VIVE LA EXPERIENCIA <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">ESCAPE ROOM</span>
+
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-12 relative z-10 text-center">
+            <div className="inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-[#e11d2b] text-white text-xs sm:text-sm font-black uppercase tracking-widest shadow-lg shadow-red-600/30 mb-5">
+              Nueva actividad para vuestro centro y eventos
+            </div>
+
+            <h1 className="text-5xl sm:text-7xl lg:text-8xl font-black tracking-tight uppercase leading-none">
+              <span className="text-white">ESCAPE</span>{' '}
+              <span className="text-[#e11d2b]">LAB</span>
+            </h1>
+
+            <p className="mt-3 text-xl sm:text-3xl font-black uppercase tracking-wide text-[#facc15]">
+              ESCAPE ROOMS EN LOS COLES, EVENTOS Y CAFETERÍA
+            </p>
+
+            {/* Etiquetas tipo píldora */}
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <span className="px-5 py-2 rounded-full border-2 border-white/80 bg-[#141214]/75 text-white text-xs sm:text-sm font-black uppercase tracking-wider">
+                Para todas las edades
+              </span>
+              <span className="px-5 py-2 rounded-full bg-[#facc15] text-[#141214] text-xs sm:text-sm font-black uppercase tracking-wider shadow-md">
+                En español e inglés
+              </span>
+            </div>
+
+            <p className="mt-6 max-w-2xl mx-auto text-sm sm:text-base text-slate-200 leading-relaxed">
+              Llevamos el escape room a vuestro centro, celebración privada o en nuestra cafetería: una actividad{' '}
+              <strong className="text-white font-black">innovadora y motivadora</strong> para aprender y disfrutar
+              jugando.
+            </p>
+
+            {/* Tarjetas temáticas oscuras limpias + tarjeta amarilla destacada */}
+            <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-left max-w-5xl mx-auto">
+              {TEMATICAS_ESCAPE_LAB.map((item) =>
+                item.destacada ? (
+                  <button
+                    key={item.titulo}
+                    type="button"
+                    onClick={() => seleccionarModalidadConScroll('colegio')}
+                    className="rounded-2xl bg-[#facc15] hover:bg-yellow-300 text-[#141214] p-5 border-2 border-[#facc15] shadow-xl shadow-yellow-400/15 transition-all hover:-translate-y-0.5 text-left cursor-pointer"
+                  >
+                    <h3 className="text-base sm:text-lg font-black uppercase tracking-tight">
+                      {item.titulo}
+                    </h3>
+                    <p className="mt-1 text-xs sm:text-sm font-semibold text-[#141214]/85">
+                      {item.descripcion}
+                    </p>
+                  </button>
+                ) : (
+                  <div
+                    key={item.titulo}
+                    className="rounded-2xl bg-[#1c191b]/95 border border-white/15 hover:border-red-500/50 p-5 transition-colors"
+                  >
+                    <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-white">
+                      {item.titulo}
+                    </h3>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-300">{item.descripcion}</p>
+                  </div>
+                )
+              )}
+            </div>
+
+            {/* Franja informativa */}
+            <p className="mt-7 text-xs sm:text-sm font-semibold text-slate-200">
+              <span className="text-[#facc15] font-black">8–10 alumnos</span> por grupo ·{' '}
+              <span className="text-[#facc15] font-black">30–60 min</span> por partida · solo un{' '}
+              <span className="text-[#facc15] font-black">espacio amplio</span>
+            </p>
+
+            {/* Banner rojo intenso CTA */}
+            <div className="mt-8 max-w-4xl mx-auto rounded-2xl bg-[#e11d2b] px-6 py-5 sm:px-8 sm:py-6 shadow-2xl shadow-red-600/25 flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
+              <div>
+                <p className="text-xl sm:text-2xl font-black uppercase tracking-tight text-white leading-tight">
+                  ¡RESERVAD VUESTRA PARTIDA!
+                </p>
+                <p className="text-xs sm:text-sm text-white/90 font-medium mt-0.5">
+                  Avisadnos con antelación y lo cuadramos todo
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href="tel:665588645"
+                  className="inline-flex items-center gap-2 text-2xl sm:text-3xl font-black tracking-tight text-white hover:text-[#facc15] transition-colors"
+                >
+                  <Phone className="h-6 w-6 shrink-0" />
+                  <span>665 588 645</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const form = document.getElementById('formulario-escape');
+                    if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[#facc15] hover:bg-yellow-300 text-[#141214] font-black text-xs uppercase tracking-wider shadow cursor-pointer transition-colors"
+                >
+                  Reservar online
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* CONTENIDO PRINCIPAL: MODALIDADES, GALERÍA Y FORMULARIO */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 relative z-10">
+        {/* 1. TARIFAS */}
+        <div className="text-center max-w-2xl mx-auto mb-10">
+          <span className="inline-block px-3.5 py-1 rounded-full bg-red-600/20 border border-red-500/40 text-red-400 text-xs font-black uppercase tracking-wider mb-3">
+            Modalidades y Tarifas
+          </span>
+          <h2 className="text-2xl sm:text-4xl font-black uppercase tracking-tight text-white">
+            ELIGE TU EXPERIENCIA <span className="text-[#facc15]">ESCAPE LAB</span>
           </h2>
-          <p className="mt-4 text-sm sm:text-base text-slate-300">
+          <p className="mt-2 text-xs sm:text-sm text-slate-300">
             Reserva directa sin esperas. Consulta el calendario en tiempo real y asegura tu fecha en Córdoba capital.
           </p>
         </div>
 
-        {/* 1. TARIFAS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
-          <div 
+          <div
             onClick={() => seleccionarModalidadConScroll('cafeteria')}
             className={`p-6 rounded-3xl border flex flex-col justify-between transition-all cursor-pointer group hover:scale-[1.02] ${
               modalidad === 'cafeteria'
-                ? 'bg-cyan-950/40 border-cyan-400 shadow-[0_0_25px_rgba(0,242,254,0.2)]'
-                : 'bg-[#0d0f17] border-white/10 hover:border-white/30'
+                ? 'bg-[#211b1e] border-[#facc15] shadow-[0_0_25px_rgba(250,204,21,0.2)]'
+                : 'bg-[#1c191b] border-white/10 hover:border-white/30'
             }`}
           >
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs uppercase font-bold text-cyan-400 tracking-wider">En Nuestro Local</span>
-                <Coffee className="h-5 w-5 text-cyan-400" />
+                <span className="text-xs uppercase font-black text-[#facc15] tracking-wider">En Nuestro Local</span>
+                <Coffee className="h-5 w-5 text-[#facc15]" />
               </div>
-              <h3 className="text-xl font-bold text-white mt-1">Noches en Cafetería</h3>
-              <p className="text-xs text-slate-400 mt-2">Fechas programadas en Chinales 45. Grupos de 3 a 6 jugadores.</p>
+              <h3 className="text-xl font-black uppercase text-white mt-1">Noches en Cafetería</h3>
+              <p className="text-xs text-slate-300 mt-2">Fechas programadas en Chinales 45. Grupos de 3 a 6 jugadores.</p>
               <div className="mt-4 mb-6">
                 <span className="text-3xl font-black text-white">12 €</span>
                 <span className="text-xs text-slate-400"> / persona (15 € con consumición y tapa)</span>
               </div>
             </div>
             <div>
-              <ul className="text-xs text-slate-300 space-y-2 border-t border-white/5 pt-4 mb-4">
+              <ul className="text-xs text-slate-300 space-y-2 border-t border-white/10 pt-4 mb-4">
                 <li className="flex items-center gap-2">✓ 60 minutos de pura tensión</li>
                 <li className="flex items-center gap-2">✓ Game Master en directo</li>
                 <li className="flex items-center gap-2">✓ Ambiente tematizado en cafetería</li>
               </ul>
-              <div className="flex items-center justify-between text-xs font-bold text-cyan-400 group-hover:translate-y-0.5 transition-transform">
+              <div className="flex items-center justify-between text-xs font-black uppercase text-[#facc15] group-hover:translate-y-0.5 transition-transform">
                 <span>Configurar en Cafetería</span>
                 <ArrowDown className="h-4 w-4" />
               </div>
             </div>
           </div>
 
-          <div 
+          <div
             onClick={() => seleccionarModalidadConScroll('evento_privado')}
             className={`p-6 rounded-3xl border flex flex-col justify-between transition-all cursor-pointer group hover:scale-[1.02] relative ${
               modalidad === 'evento_privado'
-                ? 'bg-cyan-950/40 border-cyan-400 shadow-[0_0_30px_rgba(0,242,254,0.25)]'
-                : 'bg-gradient-to-b from-cyan-950/20 to-[#0d0f17] border-cyan-500/30 hover:border-cyan-400'
+                ? 'bg-[#25181b] border-[#e11d2b] shadow-[0_0_30px_rgba(225,29,43,0.28)]'
+                : 'bg-gradient-to-b from-red-950/30 to-[#1c191b] border-red-500/40 hover:border-red-400'
             }`}
           >
-            <div className="absolute -top-3 right-6 bg-cyan-500 text-slate-950 text-[10px] uppercase font-black px-3 py-1 rounded-full shadow-md">
+            <div className="absolute -top-3 right-6 bg-[#facc15] text-[#141214] text-[10px] uppercase font-black px-3 py-1 rounded-full shadow-md">
               1 al día
             </div>
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs uppercase font-bold text-cyan-400 tracking-wider">A Domicilio / Local</span>
-                <PartyPopper className="h-5 w-5 text-cyan-400" />
+                <span className="text-xs uppercase font-black text-red-400 tracking-wider">A Domicilio / Local</span>
+                <PartyPopper className="h-5 w-5 text-red-400" />
               </div>
-              <h3 className="text-xl font-bold text-white mt-1">Eventos Privados</h3>
-              <p className="text-xs text-slate-400 mt-2">Cumpleaños, bodas y fiestas. Servicio exclusivo en Córdoba capital.</p>
+              <h3 className="text-xl font-black uppercase text-white mt-1">Eventos Privados</h3>
+              <p className="text-xs text-slate-300 mt-2">Cumpleaños, bodas y fiestas. Servicio exclusivo en Córdoba capital.</p>
               <div className="mt-4 mb-6">
-                <span className="text-3xl font-black text-cyan-400">Desde 75 €</span>
+                <span className="text-3xl font-black text-[#facc15]">Desde 75 €</span>
                 <span className="text-xs text-slate-400"> / sesión de 1 hora (3 a 6 pers.)</span>
-                <span className="block text-[11px] text-emerald-400 font-semibold mt-1">2 horas: 130 € · 3 horas: 180 €</span>
+                <span className="block text-[11px] text-red-300 font-bold mt-1">2 horas: 130 € · 3 horas: 180 €</span>
               </div>
             </div>
             <div>
-              <ul className="text-xs text-slate-300 space-y-2 border-t border-white/5 pt-4 mb-4">
+              <ul className="text-xs text-slate-300 space-y-2 border-t border-white/10 pt-4 mb-4">
                 <li className="flex items-center gap-2">✓ Monitor exclusivo + Desplazamiento</li>
                 <li className="flex items-center gap-2">✓ Material completo y atrezzo</li>
                 <li className="flex items-center gap-2">✓ Reserva directa confirmada</li>
               </ul>
-              <div className="flex items-center justify-between text-xs font-bold text-cyan-400 group-hover:translate-y-0.5 transition-transform">
+              <div className="flex items-center justify-between text-xs font-black uppercase text-red-400 group-hover:translate-y-0.5 transition-transform">
                 <span>Configurar Evento Privado</span>
                 <ArrowDown className="h-4 w-4" />
               </div>
             </div>
           </div>
 
-          <div 
+          <div
             onClick={() => seleccionarModalidadConScroll('colegio')}
             className={`p-6 rounded-3xl border flex flex-col justify-between transition-all cursor-pointer group hover:scale-[1.02] ${
               modalidad === 'colegio'
-                ? 'bg-cyan-950/40 border-cyan-400 shadow-[0_0_25px_rgba(0,242,254,0.2)]'
-                : 'bg-[#0d0f17] border-white/10 hover:border-white/30'
+                ? 'bg-[#211b1e] border-[#facc15] shadow-[0_0_25px_rgba(250,204,21,0.2)]'
+                : 'bg-[#1c191b] border-white/10 hover:border-white/30'
             }`}
           >
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs uppercase font-bold text-cyan-400 tracking-wider">Centros Escolares</span>
-                <School className="h-5 w-5 text-cyan-400" />
+                <span className="text-xs uppercase font-black text-[#facc15] tracking-wider">Centros Escolares</span>
+                <School className="h-5 w-5 text-[#facc15]" />
               </div>
-              <h3 className="text-xl font-bold text-white mt-1">Escape en tu Colegio</h3>
-              <p className="text-xs text-slate-400 mt-2">Propuesta didáctica para semanas culturales, fin de curso o extraescolares.</p>
+              <h3 className="text-xl font-black uppercase text-white mt-1">Escape en tu Colegio</h3>
+              <p className="text-xs text-slate-300 mt-2">Propuesta didáctica para semanas culturales, fin de curso o extraescolares.</p>
               <div className="mt-4 mb-6">
                 <span className="text-3xl font-black text-white">390 €</span>
                 <span className="text-xs text-slate-400"> / Jornada completa (7 horas)</span>
               </div>
             </div>
             <div>
-              <ul className="text-xs text-slate-300 space-y-2 border-t border-white/5 pt-4 mb-4">
+              <ul className="text-xs text-slate-300 space-y-2 border-t border-white/10 pt-4 mb-4">
                 <li className="flex items-center gap-2">✓ 7 horas de monitoraje in situ</li>
                 <li className="flex items-center gap-2">✓ Rotación de múltiples clases y cursos</li>
-                <li className="flex items-center gap-2">✓ Enigmas curriculares y de lógica</li>
+                <li className="flex items-center gap-2">✓ Enigmas curriculares en español o inglés</li>
               </ul>
-              <div className="flex items-center justify-between text-xs font-bold text-cyan-400 group-hover:translate-y-0.5 transition-transform">
+              <div className="flex items-center justify-between text-xs font-black uppercase text-[#facc15] group-hover:translate-y-0.5 transition-transform">
                 <span>Configurar Escape Escolar</span>
                 <ArrowDown className="h-4 w-4" />
               </div>
@@ -539,19 +712,19 @@ export default function EscapeRooms() {
         <div className="mb-16">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
             <div>
-              <div className="inline-flex items-center gap-2 text-cyan-400 text-xs font-bold uppercase tracking-wider mb-1">
+              <div className="inline-flex items-center gap-2 text-[#facc15] text-xs font-black uppercase tracking-wider mb-1">
                 <ImageIcon className="h-4 w-4" />
                 Galería Visual
               </div>
-              <h3 className="text-2xl font-bold text-white">Así se viven nuestras experiencias</h3>
+              <h3 className="text-2xl font-black uppercase text-white">Así se viven nuestras experiencias</h3>
             </div>
 
-            <div className="flex bg-white/5 p-1 rounded-2xl border border-white/10 text-xs">
+            <div className="flex flex-wrap bg-[#1c191b] p-1 rounded-2xl border border-white/10 text-xs">
               <button
                 type="button"
                 onClick={() => setFiltroFoto('todas')}
                 className={`px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                  filtroFoto === 'todas' ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+                  filtroFoto === 'todas' ? 'bg-[#facc15] text-[#141214] font-black' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Todas
@@ -560,7 +733,7 @@ export default function EscapeRooms() {
                 type="button"
                 onClick={() => setFiltroFoto('terror')}
                 className={`px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                  filtroFoto === 'terror' ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+                  filtroFoto === 'terror' ? 'bg-[#facc15] text-[#141214] font-black' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Terror & Clásico
@@ -569,7 +742,7 @@ export default function EscapeRooms() {
                 type="button"
                 onClick={() => setFiltroFoto('eventos')}
                 className={`px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                  filtroFoto === 'eventos' ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+                  filtroFoto === 'eventos' ? 'bg-[#facc15] text-[#141214] font-black' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Eventos
@@ -578,7 +751,7 @@ export default function EscapeRooms() {
                 type="button"
                 onClick={() => setFiltroFoto('colegios')}
                 className={`px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                  filtroFoto === 'colegios' ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+                  filtroFoto === 'colegios' ? 'bg-[#facc15] text-[#141214] font-black' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Colegios
@@ -598,8 +771,8 @@ export default function EscapeRooms() {
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent flex flex-col justify-end p-4">
-                  <span className="text-white font-bold text-sm">{img.titulo}</span>
-                  <span className="text-slate-400 text-xs">{img.desc}</span>
+                  <span className="text-white font-black uppercase text-sm">{img.titulo}</span>
+                  <span className="text-slate-300 text-xs">{img.desc}</span>
                 </div>
               </div>
             ))}
@@ -613,13 +786,13 @@ export default function EscapeRooms() {
             onClick={() => setModalidad('cafeteria')}
             className={`p-5 rounded-2xl border text-left transition-all cursor-pointer ${
               modalidad === 'cafeteria'
-                ? 'bg-cyan-950/50 border-cyan-400 shadow-[0_0_20px_rgba(0,242,254,0.2)]'
-                : 'bg-white/[0.02] border-white/10 hover:border-white/20 hover:bg-white/[0.04]'
+                ? 'bg-[#211b1e] border-[#facc15] shadow-[0_0_20px_rgba(250,204,21,0.18)]'
+                : 'bg-[#1c191b] border-white/10 hover:border-white/25'
             }`}
           >
-            <Coffee className={`h-6 w-6 mb-2 ${modalidad === 'cafeteria' ? 'text-cyan-400' : 'text-slate-400'}`} />
-            <h4 className="font-bold text-white text-base">Noches en Cafetería</h4>
-            <span className="text-xs text-cyan-400 font-semibold block mt-1">Chinales 45</span>
+            <Coffee className={`h-6 w-6 mb-2 ${modalidad === 'cafeteria' ? 'text-[#facc15]' : 'text-slate-400'}`} />
+            <h4 className="font-black uppercase text-white text-base">Noches en Cafetería</h4>
+            <span className="text-xs text-[#facc15] font-bold block mt-1">Chinales 45</span>
             <p className="text-xs text-slate-400 mt-1">12 € / pers (15 € con consumición y tapa).</p>
           </button>
 
@@ -628,13 +801,13 @@ export default function EscapeRooms() {
             onClick={() => setModalidad('evento_privado')}
             className={`p-5 rounded-2xl border text-left transition-all cursor-pointer ${
               modalidad === 'evento_privado'
-                ? 'bg-cyan-950/50 border-cyan-400 shadow-[0_0_20px_rgba(0,242,254,0.2)]'
-                : 'bg-white/[0.02] border-white/10 hover:border-white/20 hover:bg-white/[0.04]'
+                ? 'bg-[#25181b] border-[#e11d2b] shadow-[0_0_20px_rgba(225,29,43,0.22)]'
+                : 'bg-[#1c191b] border-white/10 hover:border-white/25'
             }`}
           >
-            <PartyPopper className={`h-6 w-6 mb-2 ${modalidad === 'evento_privado' ? 'text-cyan-400' : 'text-slate-400'}`} />
-            <h4 className="font-bold text-white text-base">Eventos Privados</h4>
-            <span className="text-xs text-cyan-400 font-semibold block mt-1">Exclusivo Córdoba Capital</span>
+            <PartyPopper className={`h-6 w-6 mb-2 ${modalidad === 'evento_privado' ? 'text-red-400' : 'text-slate-400'}`} />
+            <h4 className="font-black uppercase text-white text-base">Eventos Privados</h4>
+            <span className="text-xs text-red-400 font-bold block mt-1">Exclusivo Córdoba Capital</span>
             <p className="text-xs text-slate-400 mt-1">Cumpleaños, bodas o celebraciones particulares.</p>
           </button>
 
@@ -643,24 +816,24 @@ export default function EscapeRooms() {
             onClick={() => setModalidad('colegio')}
             className={`p-5 rounded-2xl border text-left transition-all cursor-pointer ${
               modalidad === 'colegio'
-                ? 'bg-cyan-950/50 border-cyan-400 shadow-[0_0_20px_rgba(0,242,254,0.2)]'
-                : 'bg-white/[0.02] border-white/10 hover:border-white/20 hover:bg-white/[0.04]'
+                ? 'bg-[#211b1e] border-[#facc15] shadow-[0_0_20px_rgba(250,204,21,0.18)]'
+                : 'bg-[#1c191b] border-white/10 hover:border-white/25'
             }`}
           >
-            <School className={`h-6 w-6 mb-2 ${modalidad === 'colegio' ? 'text-cyan-400' : 'text-slate-400'}`} />
-            <h4 className="font-bold text-white text-base">Escape en tu Colegio</h4>
-            <span className="text-xs text-cyan-400 font-semibold block mt-1">Jornada 7h · 390 €</span>
+            <School className={`h-6 w-6 mb-2 ${modalidad === 'colegio' ? 'text-[#facc15]' : 'text-slate-400'}`} />
+            <h4 className="font-black uppercase text-white text-base">Escape en tu Colegio</h4>
+            <span className="text-xs text-[#facc15] font-bold block mt-1">Jornada 7h · 390 €</span>
             <p className="text-xs text-slate-400 mt-1">Córdoba capital y centros educativos.</p>
           </button>
         </div>
 
         {/* Formulario de Reserva */}
-        <div id="formulario-escape" className="max-w-3xl mx-auto bg-[#0d0f17] border border-white/10 rounded-3xl p-6 sm:p-10 shadow-2xl">
+        <div id="formulario-escape" className="max-w-3xl mx-auto bg-[#1c191b] border border-white/15 rounded-3xl p-6 sm:p-10 shadow-2xl">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-4 border-b border-white/10 gap-2">
               <div>
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 text-cyan-400" />
+                <h3 className="text-xl font-black uppercase text-white flex items-center gap-2">
+                  <Sparkles className="h-5 w-5 text-[#facc15]" />
                   {modalidad === 'cafeteria' && 'Reserva tu Pase en Cafetería Nexus'}
                   {modalidad === 'evento_privado' && 'Configura y Confirma tu Escape Room Privado'}
                   {modalidad === 'colegio' && 'Reserva Directa de Jornada Escolar (7h)'}
@@ -672,9 +845,9 @@ export default function EscapeRooms() {
                 </p>
               </div>
 
-              <div className="bg-cyan-950/60 border border-cyan-500/40 px-3.5 py-1.5 rounded-2xl text-right">
+              <div className="bg-[#141214] border border-[#facc15]/50 px-3.5 py-1.5 rounded-2xl text-right">
                 <span className="text-[10px] text-slate-400 block uppercase font-bold">Precio Confirmado</span>
-                <span className="text-xl font-black text-cyan-300 font-mono">
+                <span className="text-xl font-black text-[#facc15] font-mono">
                   {calcularPrecioEstimado()} €
                 </span>
               </div>
@@ -685,8 +858,8 @@ export default function EscapeRooms() {
               <div className="space-y-4">
                 <label className="text-xs font-semibold text-slate-300 block">Fechas programadas en Cafetería:</label>
                 {sesionesCafeteria.length === 0 ? (
-                  <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/30 text-amber-300 text-xs text-center">
-                    No hay fechas abiertas actualmente. ¡Déjanos tus datos abajo y te avisamos del próximo pase!
+                  <div className="p-4 rounded-xl bg-yellow-400/10 border border-yellow-400/30 text-yellow-300 text-xs text-center">
+                    No hay fechas abiertas actualmente. ¡Déjanos tus datos abajo o llámanos al 665 588 645!
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -694,7 +867,9 @@ export default function EscapeRooms() {
                       <label
                         key={s.id}
                         className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer ${
-                          sesionSeleccionada === s.id ? 'bg-cyan-950/50 border-cyan-400' : 'bg-white/[0.02] border-white/10'
+                          sesionSeleccionada === s.id
+                            ? 'bg-red-950/35 border-[#facc15]'
+                            : 'bg-[#141214] border-white/10'
                         }`}
                       >
                         <div className="flex items-center gap-3">
@@ -703,11 +878,13 @@ export default function EscapeRooms() {
                             name="sesion"
                             checked={sesionSeleccionada === s.id}
                             onChange={() => setSesionSeleccionada(s.id)}
-                            className="accent-cyan-400"
+                            className="accent-[#facc15]"
                           />
-                          <span className="font-bold text-white text-xs">{s.titulo} ({new Date(s.fecha + 'T00:00:00').toLocaleDateString('es-ES')})</span>
+                          <span className="font-bold text-white text-xs">
+                            {s.titulo} ({new Date(s.fecha + 'T00:00:00').toLocaleDateString('es-ES')})
+                          </span>
                         </div>
-                        <span className="font-mono text-cyan-400 font-bold text-xs">{s.precio_por_persona} € / pers</span>
+                        <span className="font-mono text-[#facc15] font-bold text-xs">{s.precio_por_persona} € / pers</span>
                       </label>
                     ))}
                   </div>
@@ -724,10 +901,10 @@ export default function EscapeRooms() {
                           key={num}
                           type="button"
                           onClick={() => setPersonasPorSesion(num)}
-                          className={`flex-1 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                          className={`flex-1 py-2 rounded-xl border text-xs font-black cursor-pointer ${
                             personasPorSesion === num
-                              ? 'bg-cyan-500 text-slate-950 border-cyan-400'
-                              : 'bg-white/[0.02] border-white/10 text-slate-300'
+                              ? 'bg-[#facc15] text-[#141214] border-[#facc15]'
+                              : 'bg-[#141214] border-white/10 text-slate-300'
                           }`}
                         >
                           {num}
@@ -742,7 +919,7 @@ export default function EscapeRooms() {
                       id="consumicion"
                       checked={incluyeConsumicion}
                       onChange={(e) => setIncluyeConsumicion(e.target.checked)}
-                      className="accent-cyan-400 h-4 w-4 rounded"
+                      className="accent-[#facc15] h-4 w-4 rounded"
                     />
                     <label htmlFor="consumicion" className="text-xs text-slate-300 cursor-pointer">
                       Añadir consumición + tapa especial (+3 € / pers)
@@ -763,8 +940,8 @@ export default function EscapeRooms() {
                       onClick={() => setTematica('terror')}
                       className={`p-3.5 rounded-xl border flex items-center gap-2 text-xs font-bold cursor-pointer ${
                         tematica === 'terror'
-                          ? 'bg-rose-950/50 border-rose-500 text-rose-300'
-                          : 'bg-white/[0.02] border-white/10 text-slate-400'
+                          ? 'bg-red-950/50 border-[#e11d2b] text-red-300'
+                          : 'bg-[#141214] border-white/10 text-slate-400'
                       }`}
                     >
                       <Skull className="h-4 w-4" /> Terror y Misterio
@@ -774,8 +951,8 @@ export default function EscapeRooms() {
                       onClick={() => setTematica('edad_antigua')}
                       className={`p-3.5 rounded-xl border flex items-center gap-2 text-xs font-bold cursor-pointer ${
                         tematica === 'edad_antigua'
-                          ? 'bg-amber-950/50 border-amber-500 text-amber-300'
-                          : 'bg-white/[0.02] border-white/10 text-slate-400'
+                          ? 'bg-yellow-400/15 border-[#facc15] text-[#facc15]'
+                          : 'bg-[#141214] border-white/10 text-slate-400'
                       }`}
                     >
                       <Hourglass className="h-4 w-4" /> Edad Antigua
@@ -785,8 +962,8 @@ export default function EscapeRooms() {
                       onClick={() => setTematica('contemporaneo')}
                       className={`p-3.5 rounded-xl border flex items-center gap-2 text-xs font-bold cursor-pointer ${
                         tematica === 'contemporaneo'
-                          ? 'bg-cyan-950/50 border-cyan-500 text-cyan-300'
-                          : 'bg-white/[0.02] border-white/10 text-slate-400'
+                          ? 'bg-red-950/40 border-red-400 text-white'
+                          : 'bg-[#141214] border-white/10 text-slate-400'
                       }`}
                     >
                       <Compass className="h-4 w-4" /> Contemporáneo
@@ -800,10 +977,10 @@ export default function EscapeRooms() {
                     <button
                       type="button"
                       onClick={() => setRangoEdad('ninos')}
-                      className={`p-3 rounded-xl border text-xs font-bold cursor-pointer ${
+                      className={`p-3 rounded-xl border text-xs font-black cursor-pointer ${
                         rangoEdad === 'ninos'
-                          ? 'bg-cyan-500 text-slate-950'
-                          : 'bg-white/[0.02] border-white/10 text-slate-400'
+                          ? 'bg-[#facc15] text-[#141214] border-[#facc15]'
+                          : 'bg-[#141214] border-white/10 text-slate-400'
                       }`}
                     >
                       Niños / Infantil (Adaptado)
@@ -811,10 +988,10 @@ export default function EscapeRooms() {
                     <button
                       type="button"
                       onClick={() => setRangoEdad('adultos')}
-                      className={`p-3 rounded-xl border text-xs font-bold cursor-pointer ${
+                      className={`p-3 rounded-xl border text-xs font-black cursor-pointer ${
                         rangoEdad === 'adultos'
-                          ? 'bg-cyan-500 text-slate-950'
-                          : 'bg-white/[0.02] border-white/10 text-slate-400'
+                          ? 'bg-[#facc15] text-[#141214] border-[#facc15]'
+                          : 'bg-[#141214] border-white/10 text-slate-400'
                       }`}
                     >
                       Adultos (Dificultad estándar)
@@ -833,10 +1010,10 @@ export default function EscapeRooms() {
                           key={num}
                           type="button"
                           onClick={() => setPersonasPorSesion(num)}
-                          className={`flex-1 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                          className={`flex-1 py-2 rounded-xl border text-xs font-black cursor-pointer ${
                             personasPorSesion === num
-                              ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold'
-                              : 'bg-white/[0.02] border-white/10 text-slate-300'
+                              ? 'bg-[#e11d2b] text-white border-[#e11d2b]'
+                              : 'bg-[#141214] border-white/10 text-slate-300'
                           }`}
                         >
                           {num}
@@ -852,7 +1029,7 @@ export default function EscapeRooms() {
                     <select
                       value={numSesiones}
                       onChange={(e) => setNumSesiones(Number(e.target.value))}
-                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                      className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
                     >
                       <option value={1}>1 hora (1 grupo · 75 €)</option>
                       <option value={2}>2 horas consecutivas (130 € · Ahorras 20 €)</option>
@@ -867,9 +1044,9 @@ export default function EscapeRooms() {
             {/* SELECCIÓN COLEGIOS */}
             {modalidad === 'colegio' && (
               <div className="space-y-4">
-                <div className="p-3.5 rounded-2xl bg-cyan-950/30 border border-cyan-500/30 text-xs text-cyan-300 flex items-center justify-between">
+                <div className="p-3.5 rounded-2xl bg-[#facc15]/10 border border-[#facc15]/40 text-xs text-yellow-200 flex items-center justify-between">
                   <span>Jornada Completa Escolar (7 horas presenciales con monitor y desplazamiento)</span>
-                  <span className="font-mono font-bold text-white text-sm">390 €</span>
+                  <span className="font-mono font-black text-[#facc15] text-sm">390 €</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -881,7 +1058,7 @@ export default function EscapeRooms() {
                       placeholder="Nombre del centro"
                       value={nombreColegio}
                       onChange={(e) => setNombreColegio(e.target.value)}
-                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                      className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -893,7 +1070,7 @@ export default function EscapeRooms() {
                         placeholder="Ej. 5º y 6º Primaria"
                         value={cursoAlumnos}
                         onChange={(e) => setCursoAlumnos(e.target.value)}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                        className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
                       />
                       <input
                         type="number"
@@ -902,7 +1079,7 @@ export default function EscapeRooms() {
                         placeholder="Total alumnos"
                         value={totalAlumnos}
                         onChange={(e) => setTotalAlumnos(Number(e.target.value))}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono"
+                        className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white font-mono"
                       />
                     </div>
                   </div>
@@ -916,11 +1093,10 @@ export default function EscapeRooms() {
                 <label className="text-xs font-semibold text-slate-300 block">
                   Ubicación exacta en Córdoba capital *:
                 </label>
-                
-                {/* Calle con buscador predictivo */}
+
                 <div className="relative">
                   <div className="relative">
-                    <MapPin className="h-4 w-4 text-cyan-400 absolute left-3 top-3" />
+                    <MapPin className="h-4 w-4 text-[#facc15] absolute left-3 top-3" />
                     <input
                       type="text"
                       required
@@ -930,25 +1106,25 @@ export default function EscapeRooms() {
                         setCalleNombre(e.target.value);
                         setDireccionVerificada(false);
                       }}
-                      className="w-full bg-black/40 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white"
+                      className="w-full bg-[#141214] border border-white/15 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white"
                     />
                   </div>
 
                   {buscandoDir && (
-                    <span className="text-[10px] text-cyan-400 mt-1 block animate-pulse">
+                    <span className="text-[10px] text-[#facc15] mt-1 block animate-pulse">
                       Buscando calle en Córdoba...
                     </span>
                   )}
 
                   {sugerenciasDir.length > 0 && (
-                    <div className="absolute left-0 right-0 top-12 z-30 bg-[#0c0e17] border border-cyan-500/40 rounded-xl shadow-2xl overflow-hidden divide-y divide-white/5">
+                    <div className="absolute left-0 right-0 top-12 z-30 bg-[#141214] border border-[#facc15]/50 rounded-xl shadow-2xl overflow-hidden divide-y divide-white/5">
                       {sugerenciasDir.map((sug, i) => (
                         <div
                           key={i}
                           onClick={() => seleccionarDireccion(sug)}
-                          className="px-3 py-2.5 text-xs text-slate-200 hover:bg-cyan-950/70 hover:text-cyan-300 cursor-pointer flex items-center gap-2"
+                          className="px-3 py-2.5 text-xs text-slate-200 hover:bg-red-950/60 hover:text-[#facc15] cursor-pointer flex items-center gap-2"
                         >
-                          <Search className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                          <Search className="h-3.5 w-3.5 text-[#facc15] shrink-0" />
                           <span className="truncate">{sug}</span>
                         </div>
                       ))}
@@ -956,7 +1132,6 @@ export default function EscapeRooms() {
                   )}
                 </div>
 
-                {/* Campos desglosados: Número, Puerta/Bloque y Código Postal */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="text-[10px] text-slate-400 block mb-1">Nº / Portal *</label>
@@ -966,7 +1141,7 @@ export default function EscapeRooms() {
                       placeholder="Ej. 14, Bloque 2"
                       value={numeroPortal}
                       onChange={(e) => setNumeroPortal(e.target.value)}
-                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono"
+                      className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white font-mono"
                     />
                   </div>
                   <div>
@@ -976,7 +1151,7 @@ export default function EscapeRooms() {
                       placeholder="Ej. 2º B, Urbanización..."
                       value={pisoPuerta}
                       onChange={(e) => setPisoPuerta(e.target.value)}
-                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                      className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -987,7 +1162,7 @@ export default function EscapeRooms() {
                       placeholder="14005"
                       value={codigoPostal}
                       onChange={(e) => setCodigoPostal(e.target.value)}
-                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono text-center"
+                      className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white font-mono text-center"
                     />
                   </div>
                 </div>
@@ -1006,22 +1181,24 @@ export default function EscapeRooms() {
               <div className="space-y-3 pt-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <CalendarIcon className="h-4 w-4 text-cyan-400" />
+                    <CalendarIcon className="h-4 w-4 text-[#facc15]" />
                     Selecciona Fecha en el Calendario * (1 escape privado por día):
                   </label>
                   <div className="flex items-center gap-3 text-[10px]">
                     <span className="flex items-center gap-1 text-emerald-400">
                       <span className="h-2 w-2 rounded-full bg-emerald-400"></span> Libre
                     </span>
-                    <span className="flex items-center gap-1 text-rose-400">
-                      <span className="h-2 w-2 rounded-full bg-rose-400"></span> Ocupado
+                    <span className="flex items-center gap-1 text-red-400">
+                      <span className="h-2 w-2 rounded-full bg-red-500"></span> Ocupado
                     </span>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-black/40 border border-white/10">
+                <div className="p-4 rounded-2xl bg-[#141214] border border-white/10">
                   <div className="flex items-center justify-between mb-3 text-xs font-bold text-white">
-                    <span>{nombresMeses[mesActual.getMonth()]} {mesActual.getFullYear()}</span>
+                    <span>
+                      {nombresMeses[mesActual.getMonth()]} {mesActual.getFullYear()}
+                    </span>
                     <div className="flex gap-1">
                       <button
                         type="button"
@@ -1041,7 +1218,13 @@ export default function EscapeRooms() {
                   </div>
 
                   <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-500 font-bold mb-2">
-                    <span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span>
+                    <span>L</span>
+                    <span>M</span>
+                    <span>X</span>
+                    <span>J</span>
+                    <span>V</span>
+                    <span>S</span>
+                    <span>D</span>
                   </div>
 
                   <div className="grid grid-cols-7 gap-1">
@@ -1063,12 +1246,12 @@ export default function EscapeRooms() {
                           onClick={() => setFechaEvento(fechaISO)}
                           className={`h-9 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center cursor-pointer ${
                             seleccionado
-                              ? 'bg-cyan-500 text-slate-950 font-black shadow-[0_0_15px_rgba(0,242,254,0.4)] scale-105'
+                              ? 'bg-[#facc15] text-[#141214] font-black shadow-[0_0_15px_rgba(250,204,21,0.4)] scale-105'
                               : ocupado
-                              ? 'bg-rose-950/40 text-rose-500/40 border border-rose-500/20 cursor-not-allowed line-through'
+                              ? 'bg-red-950/40 text-red-500/40 border border-red-500/20 cursor-not-allowed line-through'
                               : esPasado
                               ? 'text-slate-700 cursor-not-allowed'
-                              : 'bg-white/[0.03] text-slate-200 hover:bg-emerald-950/60 hover:text-emerald-300 hover:border-emerald-500/40 border border-white/5'
+                              : 'bg-white/[0.03] text-slate-200 hover:bg-yellow-400/15 hover:text-[#facc15] hover:border-yellow-400/40 border border-white/5'
                           }`}
                         >
                           <span>{dia.getDate()}</span>
@@ -1084,7 +1267,9 @@ export default function EscapeRooms() {
                           ✓ Día seleccionado: {new Date(fechaEvento + 'T00:00:00').toLocaleDateString('es-ES')}
                         </span>
                       ) : (
-                        <span className="text-amber-400 font-medium">⚠️ Por favor, pulsa un día libre en el calendario</span>
+                        <span className="text-[#facc15] font-medium">
+                          ⚠️ Por favor, pulsa un día libre en el calendario
+                        </span>
                       )}
                     </div>
                     <div className="flex items-center gap-2">
@@ -1093,7 +1278,7 @@ export default function EscapeRooms() {
                         type="time"
                         value={horaPreferente}
                         onChange={(e) => setHoraPreferente(e.target.value)}
-                        className="bg-black/40 border border-white/10 rounded-xl px-2.5 py-1 text-white font-mono text-xs"
+                        className="bg-[#1c191b] border border-white/15 rounded-xl px-2.5 py-1 text-white font-mono text-xs"
                       />
                     </div>
                   </div>
@@ -1112,10 +1297,10 @@ export default function EscapeRooms() {
                     placeholder="Nombre y Apellidos *"
                     value={nombre}
                     onChange={(e) => setNombre(e.target.value)}
-                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                    className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
                   />
                   {nombre.trim().length > 0 && nombre.trim().length < 3 && (
-                    <span className="text-[10px] text-amber-400 block mt-0.5">Mínimo 3 caracteres</span>
+                    <span className="text-[10px] text-[#facc15] block mt-0.5">Mínimo 3 caracteres</span>
                   )}
                 </div>
                 <div>
@@ -1125,10 +1310,10 @@ export default function EscapeRooms() {
                     placeholder="Teléfono Móvil (9 dígitos) *"
                     value={telefono}
                     onChange={(e) => setTelefono(e.target.value)}
-                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                    className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
                   />
                   {telefono.trim().length > 0 && telefono.trim().length < 9 && (
-                    <span className="text-[10px] text-amber-400 block mt-0.5">Mínimo 9 dígitos</span>
+                    <span className="text-[10px] text-[#facc15] block mt-0.5">Mínimo 9 dígitos</span>
                   )}
                 </div>
                 <div>
@@ -1138,29 +1323,29 @@ export default function EscapeRooms() {
                     placeholder="Correo Electrónico *"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                    className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white"
                   />
                   {email.trim().length > 0 && (!email.includes('@') || !email.includes('.')) && (
-                    <span className="text-[10px] text-amber-400 block mt-0.5">Introduce un email válido</span>
+                    <span className="text-[10px] text-[#facc15] block mt-0.5">Introduce un email válido</span>
                   )}
                 </div>
               </div>
 
               <textarea
                 rows={2}
-                placeholder="Observaciones adicionales (si es sorpresa, acceso al recinto, detalles de la celebración)..."
+                placeholder="Observaciones adicionales (si es en inglés, temática personalizada, acceso al recinto, detalles)..."
                 value={observaciones}
                 onChange={(e) => setObservaciones(e.target.value)}
-                className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white resize-none"
+                className="w-full bg-[#141214] border border-white/15 rounded-xl px-3 py-2 text-xs text-white resize-none"
               />
             </div>
 
             {/* Aviso dinámico si faltan campos por rellenar */}
             {!esFormularioValido() && (
-              <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/20 text-amber-300 text-[11px] flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+              <div className="p-3 rounded-xl bg-yellow-400/10 border border-yellow-400/25 text-yellow-200 text-[11px] flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#facc15]" />
                 <span>
-                  Para habilitar la reserva, completa: 
+                  Para habilitar la reserva, completa:
                   {!datosContactoCompletos && ' Datos de contacto (Nombre, Teléfono de 9 dígitos y Email) ·'}
                   {modalidad !== 'cafeteria' && !direccionCompleta && ' Dirección completa (Calle, Nº y CP) ·'}
                   {modalidad !== 'cafeteria' && !fechaEvento && ' Selección de día en el calendario ·'}
@@ -1173,19 +1358,27 @@ export default function EscapeRooms() {
             <button
               type="submit"
               disabled={enviando || !esFormularioValido()}
-              className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,242,254,0.3)] disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer"
+              className="w-full py-4 rounded-xl bg-gradient-to-r from-[#e11d2b] to-red-600 hover:from-red-500 hover:to-red-600 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(225,29,43,0.35)] disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               <Send className="h-4 w-4" />
-              {enviando 
-                ? 'Confirmando reserva en el sistema...' 
+              {enviando
+                ? 'Confirmando reserva en el sistema...'
                 : `Confirmar Reserva Directa · ${calcularPrecioEstimado()} €`}
             </button>
 
             {mensaje && (
-              <div className={`p-3.5 rounded-xl border text-xs flex items-center gap-2.5 ${
-                mensaje.tipo === 'ok' ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300' : 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-              }`}>
-                {mensaje.tipo === 'ok' ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
+              <div
+                className={`p-3.5 rounded-xl border text-xs flex items-center gap-2.5 ${
+                  mensaje.tipo === 'ok'
+                    ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                    : 'bg-red-950/60 border-red-500/40 text-red-300'
+                }`}
+              >
+                {mensaje.tipo === 'ok' ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                )}
                 <span>{mensaje.texto}</span>
               </div>
             )}

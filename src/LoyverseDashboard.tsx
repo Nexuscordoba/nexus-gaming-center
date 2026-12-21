@@ -16,6 +16,7 @@ import GuisosAdminPanel from './GuisosAdminPanel';
 import MesasReservasPanel from './MesasReservasPanel';
 import ComidasNavidadBackofficePanel from './ComidasNavidadBackofficePanel';
 import EventosBackofficePanel from './EventosBackofficePanel';
+import EscapeLabBackofficePanel from './EscapeLabBackofficePanel';
 import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
 import CalculadoraEscandallos from './CalculadoraEscandallos';
 import FidelidadBackofficePanel from './FidelidadBackofficePanel';
@@ -85,7 +86,7 @@ import {
 
 interface BackofficeProps {
   onBack?: () => void;
-  initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos';
+  initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos';
 }
 
 const LIMITE_SUPABASE_DB_MB = 500;
@@ -532,7 +533,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [errorPin, setErrorPin] = useState('');
 
   const [tabActiva, setTabActiva] = useState<
-    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'
+    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'
   >(initialTab);
 
   const [temaBackoffice, setTemaBackoffice] = useState<'claro' | 'oscuro'>(() => {
@@ -3468,6 +3469,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       cargarEmpleados();
       cargarFichajes();
     }
+    if (adminVerificado && tabActiva === 'escape') {
+      cargarEmpleados();
+    }
     if (adminVerificado && tabActiva === 'resumen') {
       cargarArticulosYCategorias().catch((err) =>
         console.error('Error refrescando articulos_cafeteria en resumen:', err)
@@ -5077,6 +5081,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               { id: 'mesas', label: '🪑 Mesas' },
               { id: 'navidad', label: '🎄 Navidad' },
               { id: 'eventos', label: '🎲 Eventos' },
+              { id: 'escape', label: '🔐 Escape Lab' },
               { id: 'fidelidad', label: '🎁 Fidelidad' },
               { id: 'empleados', label: '👥 Empleados' },
               { id: 'configuracion', label: '⚙️ Fiscal y Backup' }
@@ -9691,6 +9696,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         {/* ================= PESTAÑA 8C: EVENTOS PÚBLICOS ================= */}
         {tabActiva === 'eventos' && (
           <EventosBackofficePanel notificar={notificar} />
+        )}
+
+        {/* ================= PESTAÑA 8D: ESCAPE LAB ================= */}
+        {tabActiva === 'escape' && (
+          <EscapeLabBackofficePanel empleados={empleados} notificar={notificar} />
         )}
 
         {/* ================= PESTAÑA 9: TARJETAS DE FIDELIZACIÓN ================= */}
