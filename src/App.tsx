@@ -1060,12 +1060,12 @@ export default function App() {
       {/* QUIÉNES SOMOS */}
       <section className="max-w-6xl mx-auto px-5 pb-10 w-full">
         <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-8 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04] grid gap-6 md:grid-cols-[0.95fr_1.05fr] items-center">
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[4/3]">
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#050608] aspect-[4/3] flex items-center justify-center p-2">
             <img
-              src="/images/equipo.jpg"
-              alt="Equipo de Café Bar Nexus en Córdoba"
+              src="/images/lateral-izq1.jpg"
+              alt="Logo de neón de Café Bar Nexus en Córdoba"
               loading="lazy"
-              className="h-full w-full object-cover object-[center_65%]"
+              className="h-full w-full object-contain"
             />
           </div>
           <div className="space-y-3">
@@ -1077,7 +1077,7 @@ export default function App() {
               Cercanía, cocina casera y trato diario en Chinales
             </h3>
             <p className="text-sm text-slate-300 leading-relaxed">
-              En <strong className="text-white">Café Bar Nexus</strong> te recibimos cada mañana desde las 7:00 con desayunos recién hechos, menú del día casero a 12 € y un equipo cercano que cuida cada plato y cada café.
+              En <strong className="text-white">Café Bar Nexus</strong> te recibimos cada mañana desde las 7:00 con desayunos recién hechos, menú del día casero a 12 € y el trato cercano de siempre en Chinales.
             </p>
             <div className="pt-1 flex flex-wrap gap-2.5">
               <button
