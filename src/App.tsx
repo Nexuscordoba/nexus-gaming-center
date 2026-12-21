@@ -30,6 +30,7 @@ import { descontarStockVenta } from './stockService';
 import { formatearErrorSupabase } from './concurrencyHelpers';
 import StaffPortal from './StaffPortal';
 import EscapeRooms from './EscapeRooms';
+import EscapeLabExternalPanel from './EscapeLabExternalPanel';
 import LoyverseDashboard from './LoyverseDashboard';
 import KitchenDisplay from './KitchenDisplay';
 import BarDisplay from './BarDisplay';
@@ -46,7 +47,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState<'home' | 'bar' | 'guisos'>('home');
   const [abrirAlergenosEnBar, setAbrirAlergenosEnBar] = useState(false);
   const [irANavidadEnBar, setIrANavidadEnBar] = useState(false);
-  const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
+  const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'escape-panel' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
   const [fidelidadToken, setFidelidadToken] = useState<string>('');
   const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
@@ -406,6 +407,8 @@ export default function App() {
         setSubdomainRoute('staff');
       } else if (hash === '#escape' || hash === '#escaperooms') {
         setSubdomainRoute('escape');
+      } else if (hash === '#escape-panel' || hash === '#/escape-panel') {
+        setSubdomainRoute('escape-panel');
       } else if (hash === '#backoffice-guisos' || hash === '#/backoffice-guisos') {
         setBackofficeTab('guisos');
         setSubdomainRoute('ventas');
@@ -520,6 +523,10 @@ export default function App() {
 
   if (subdomainRoute === 'staff') {
     return <StaffPortal />;
+  }
+
+  if (subdomainRoute === 'escape-panel') {
+    return <EscapeLabExternalPanel />;
   }
 
   if (subdomainRoute === 'escape') {
