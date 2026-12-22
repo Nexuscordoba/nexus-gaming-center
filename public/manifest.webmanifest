@@ -1,0 +1,19 @@
+{
+  "name": "Nexus Proyectos & Backoffice",
+  "short_name": "Nexus Proyectos",
+  "description": "Panel de seguimiento de proyectos de Café Bar Nexus y Escape Lab",
+  "start_url": "/#proyectos",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "lang": "es-ES",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

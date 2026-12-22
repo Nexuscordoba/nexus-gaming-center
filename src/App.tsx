@@ -49,7 +49,7 @@ export default function App() {
   const [irANavidadEnBar, setIrANavidadEnBar] = useState(false);
   const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'escape-panel' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
   const [fidelidadToken, setFidelidadToken] = useState<string>('');
-  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
+  const [backofficeTab, setBackofficeTab] = useState<'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'proyectos' | 'empleados' | 'configuracion' | 'gastos'>('resumen');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [privacidadOpen, setPrivacidadOpen] = useState(false);
 
@@ -436,6 +436,11 @@ export default function App() {
         setShowCafeteriaMenu(true);
       } else if (hash === '#backoffice-fidelidad' || hash === '#/backoffice-fidelidad' || hash === '#fidelidad') {
         setBackofficeTab('fidelidad');
+        setSubdomainRoute('ventas');
+        setAdminDesbloqueado(true);
+        setShowCafeteriaMenu(true);
+      } else if (hash === '#proyectos' || hash === '#/proyectos' || hash === '#backoffice-proyectos' || hash === '#/backoffice-proyectos') {
+        setBackofficeTab('proyectos');
         setSubdomainRoute('ventas');
         setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);

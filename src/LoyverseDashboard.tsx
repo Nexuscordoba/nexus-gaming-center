@@ -20,6 +20,7 @@ import EscapeLabBackofficePanel from './EscapeLabBackofficePanel';
 import MenuDiarioSemanalPanel from './MenuDiarioSemanalPanel';
 import CalculadoraEscandallos from './CalculadoraEscandallos';
 import FidelidadBackofficePanel from './FidelidadBackofficePanel';
+import ProyectosBackofficePanel from './ProyectosBackofficePanel';
 import BackupBackofficePanel from './BackupBackofficePanel';
 import { VentasPorHorasModal } from './VentasPorHorasModal';
 import { guardarPinSesionStaff } from './fidelidadService';
@@ -86,7 +87,7 @@ import {
 
 interface BackofficeProps {
   onBack?: () => void;
-  initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos';
+  initialTab?: 'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'proyectos' | 'empleados' | 'configuracion' | 'gastos';
 }
 
 const LIMITE_SUPABASE_DB_MB = 500;
@@ -533,7 +534,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [errorPin, setErrorPin] = useState('');
 
   const [tabActiva, setTabActiva] = useState<
-    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'empleados' | 'configuracion' | 'gastos'
+    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'proyectos' | 'empleados' | 'configuracion' | 'gastos'
   >(initialTab);
 
   const [temaBackoffice, setTemaBackoffice] = useState<'claro' | 'oscuro'>(() => {
@@ -5083,6 +5084,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               { id: 'eventos', label: '🎲 Eventos' },
               { id: 'escape', label: '🔐 Escape Lab' },
               { id: 'fidelidad', label: '🎁 Fidelidad' },
+              { id: 'proyectos', label: '📋 Proyectos' },
               { id: 'empleados', label: '👥 Empleados' },
               { id: 'configuracion', label: '⚙️ Fiscal y Backup' }
             ].map((item) => (
@@ -9706,6 +9708,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         {/* ================= PESTAÑA 9: TARJETAS DE FIDELIZACIÓN ================= */}
         {tabActiva === 'fidelidad' && (
           <FidelidadBackofficePanel notificar={notificar} />
+        )}
+
+        {/* ================= PESTAÑA 10: SEGUIMIENTO DE PROYECTOS ================= */}
+        {tabActiva === 'proyectos' && (
+          <ProyectosBackofficePanel notificar={notificar} />
         )}
       </main>
 
