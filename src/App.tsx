@@ -41,6 +41,7 @@ import GuisosPublicView from './GuisosPublicView';
 import CartaBarPublicView from './CartaBarPublicView';
 import FidelidadPublicView from './FidelidadPublicView';
 import PrivacidadModal from './PrivacidadModal';
+import { esCampanaNavidadActiva } from './ComidasNavidadSection';
 import EventosSection from './EventosSection';
 
 export default function App() {
@@ -396,7 +397,7 @@ export default function App() {
         window.scrollTo(0, 0);
       } else if (hashBase === '#navidad' || hashBase === '#/navidad' || hashBase === '#comidas-navidad' || hashBase === '#comidas-empresa') {
         setAbrirAlergenosEnBar(false);
-        setIrANavidadEnBar(true);
+        setIrANavidadEnBar(esCampanaNavidadActiva());
         setCurrentView('bar');
       } else if (hashBase === '#guisos' || hashBase === '#/guisos') {
         setAbrirAlergenosEnBar(false);
@@ -912,25 +913,27 @@ export default function App() {
                   <span className="hidden sm:inline">Cafetería & Menú</span>
                   <span className="sm:hidden">Menú</span>
                 </button>
-                <button
-                  onClick={() => {
-                    setIrANavidadEnBar(true);
-                    if (currentView === 'bar') {
-                      document.getElementById('comidas-navidad')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    } else {
-                      window.location.hash = 'navidad';
-                    }
-                  }}
-                  className={`h-9 px-2.5 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                    currentView === 'bar' && irANavidadEnBar
-                      ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
-                      : 'border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 hover:border-white/20'
-                  }`}
-                >
-                  <span className="shrink-0">🎄</span>
-                  <span className="hidden md:inline">Comidas Empresa & Navidad</span>
-                  <span className="md:hidden">Navidad</span>
-                </button>
+                {esCampanaNavidadActiva() && (
+                  <button
+                    onClick={() => {
+                      setIrANavidadEnBar(true);
+                      if (currentView === 'bar') {
+                        document.getElementById('comidas-navidad')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      } else {
+                        window.location.hash = 'navidad';
+                      }
+                    }}
+                    className={`h-9 px-2.5 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      currentView === 'bar' && irANavidadEnBar
+                        ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
+                        : 'border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 hover:border-white/20'
+                    }`}
+                  >
+                    <span className="shrink-0">🎄</span>
+                    <span className="hidden md:inline">Comidas Empresa & Navidad</span>
+                    <span className="md:hidden">Navidad</span>
+                  </button>
+                )}
                 <button
                   onClick={() => navigateTo('guisos')}
                   className={`h-9 px-2.5 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
@@ -1037,7 +1040,7 @@ export default function App() {
               </h1>
 
               <p className="mt-6 text-base sm:text-lg text-slate-100/90 max-w-2xl mx-auto leading-relaxed drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
-                Cafetería y cocina casera por las mañanas, torneos oficiales de cartas coleccionables y ocio gaming por las tardes.
+                Cafetería y cocina casera por las mañanas, torneos oficiales de cartas coleccionables y ocio gaming en eventos especiales.
               </p>
 
               <div className="mt-10 flex flex-wrap items-center justify-center gap-3.5 sm:gap-4 text-xs font-bold uppercase tracking-wider">
@@ -1048,14 +1051,16 @@ export default function App() {
                   <Coffee className="h-4 w-4" />
                   Ir a Cafetería & Menús
                 </button>
-                <button
-                  onClick={() => {
-                    window.location.hash = 'navidad';
-                  }}
-                  className="rounded-xl bg-[#1a1316]/90 backdrop-blur-md border border-red-400/45 text-amber-200 px-6 py-3.5 font-bold hover:bg-[#26181c] hover:border-amber-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
-                >
-                  <span>🎄 Comidas Empresa & Navidad</span>
-                </button>
+                {esCampanaNavidadActiva() && (
+                  <button
+                    onClick={() => {
+                      window.location.hash = 'navidad';
+                    }}
+                    className="rounded-xl bg-[#1a1316]/90 backdrop-blur-md border border-red-400/45 text-amber-200 px-6 py-3.5 font-bold hover:bg-[#26181c] hover:border-amber-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
+                  >
+                    <span>🎄 Comidas Empresa & Navidad</span>
+                  </button>
+                )}
                 <button
                   onClick={() => navigateTo('guisos')}
                   className="rounded-xl bg-[#161c2a]/90 backdrop-blur-md border border-amber-400/45 text-amber-200 px-6 py-3.5 font-bold hover:bg-[#1e2638] hover:border-amber-400/70 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"

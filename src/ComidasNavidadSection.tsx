@@ -94,6 +94,20 @@ const GALERIA_NAVIDAD = [
 const WHATSAPP_NUMERO = '34624262059';
 const WHATSAPP_DISPLAY = '624 26 20 59';
 
+// Fecha límite de visibilidad de la campaña de Comidas de Navidad 2026 (zona Europe/Madrid).
+// A partir del 2027-01-01 (inclusive) la sección y sus accesos se ocultan automáticamente.
+const FECHA_FIN_NAVIDAD_MADRID = '2027-01-01';
+
+export function esCampanaNavidadActiva(ahora: Date = new Date()): boolean {
+  const fechaMadrid = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(ahora);
+  return fechaMadrid < FECHA_FIN_NAVIDAD_MADRID;
+}
+
 function obtenerFechaMinima48hISO(): string {
   const minDate = new Date(Date.now() + 48 * 60 * 60 * 1000);
   const y = minDate.getFullYear();
@@ -103,6 +117,7 @@ function obtenerFechaMinima48hISO(): string {
 }
 
 export default function ComidasNavidadSection() {
+  const campanaActiva = esCampanaNavidadActiva();
   const formRef = useRef<HTMLDivElement | null>(null);
 
   const fechaMinimaISO = useMemo(() => obtenerFechaMinima48hISO(), []);
@@ -245,6 +260,10 @@ export default function ComidasNavidadSection() {
   const whatsappDirectUrl = `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(
     'Hola Café Bar Nexus, me gustaría consultar disponibilidad para una Comida de Empresa / Navidad.'
   )}`;
+
+  if (!campanaActiva) {
+    return null;
+  }
 
   return (
     <section
@@ -421,7 +440,7 @@ export default function ComidasNavidadSection() {
           <ul className="grid gap-2.5 sm:grid-cols-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
         <li className="flex items-start gap-2">
           <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-          <span>Aún quedan fechas libres, ¡reserva la tuya!</span>
+          <span>Últimas fechas: 28–31 de diciembre</span>
         </li>
             <li className="flex items-start gap-2">
               <Users className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />

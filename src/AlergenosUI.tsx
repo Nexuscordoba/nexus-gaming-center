@@ -277,7 +277,12 @@ export function TablaAlergenosModal({
 
           <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-[#08090d]/80 p-3 text-xs text-slate-300 leading-relaxed">
             <Info className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-            <p>{AVISO_LEGAL_CARTA}</p>
+            <div className="space-y-1">
+              <p>{AVISO_LEGAL_CARTA}</p>
+              <p className="text-[11px] text-amber-200/90">
+                <strong>Nota de cocina (huevo):</strong> Por seguridad sanitaria, los platos con tortilla, mayonesa, alioli, empanado o guarnición de huevo llevan marcado el alérgeno <strong>Huevo</strong> por defecto; validar con cocina si en algún caso se utiliza receta sin huevo.
+              </p>
+            </div>
           </div>
         </div>
 

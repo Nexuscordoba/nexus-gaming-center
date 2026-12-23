@@ -24,7 +24,7 @@ import {
 import { supabase } from './supabase';
 import ReservaWebModal from './ReservaWebModal';
 import MenuDelDiaModal from './MenuDelDiaModal';
-import ComidasNavidadSection from './ComidasNavidadSection';
+import ComidasNavidadSection, { esCampanaNavidadActiva } from './ComidasNavidadSection';
 import {
   DIAS_SEMANA_LABORABLES,
   type MenuDiarioSemanal,
@@ -450,8 +450,9 @@ export default function CartaBarPublicView({
         </div>
       </section>
 
-      {/* BANNER EDITORIAL: COMIDAS DE EMPRESA Y GRUPOS */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
+      {/* BANNER EDITORIAL: COMIDAS DE EMPRESA Y GRUPOS (visible hasta 31/12/2026 Europe/Madrid) */}
+      {esCampanaNavidadActiva() && (
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
         <div className="relative overflow-hidden rounded-2xl border border-amber-400/35 bg-gradient-to-r from-[#1a1316] via-[#141925] to-[#121824] px-6 py-5 sm:px-8 sm:py-6 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
           <img
             src="/images/barra.jpg"
@@ -487,7 +488,8 @@ export default function CartaBarPublicView({
             </button>
           </div>
         </div>
-      </section>
+        </section>
+      )}
 
       {/* BLOQUE DESTACADO: MENÚ DEL DÍA (CONECTADO AL BACKOFFICE) + TARJETA DE SELLOS + GALERÍA */}
       <section id="menu-del-dia" className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">

@@ -101,6 +101,9 @@ export default function PrivacidadModal({ abierto, onCerrar }: PrivacidadModalPr
               <li>
                 <strong className="text-white">Reservas de Mesa y Menú del Día:</strong> gestión de mesa, horario y preselección de platos.
               </li>
+              <li>
+                <strong className="text-white">Envío de ofertas y comunicaciones comerciales (Dossier de Empresas):</strong> gestión de contactos recibidos a través de la hoja de contacto del dossier de empresas para el envío de ofertas, menús corporativos, promociones y propuestas de eventos para empresas.
+              </li>
             </ul>
           </section>
 
@@ -122,7 +125,11 @@ export default function PrivacidadModal({ abierto, onCerrar }: PrivacidadModalPr
               4. Base jurídica y conservación
             </h3>
             <p>
-              La base legal es el consentimiento expreso del interesado al marcar la casilla de aceptación y enviar el formulario, así como la ejecución de la reserva o solicitud realizada. Los datos se conservarán durante el tiempo necesario para atender la solicitud o evento y durante los plazos exigidos por la normativa fiscal y administrativa aplicable.
+              La base legal es el consentimiento expreso del interesado al marcar la casilla de aceptación y enviar el formulario (o al facilitar sus datos en la hoja de contacto del dossier de empresas para recibir ofertas y comunicaciones comerciales), así como la ejecución de la reserva o solicitud realizada. Los datos se conservarán durante el tiempo necesario para atender la solicitud o evento, mientras no revoques tu consentimiento comercial y durante los plazos exigidos por la normativa fiscal y administrativa aplicable. Puedes retirar tu consentimiento y solicitar la baja de ofertas o comunicaciones comerciales en cualquier momento escribiendo a{' '}
+              <a href="mailto:cafeterianexus26@gmail.com" className="text-cyan-300 hover:underline font-semibold">
+                cafeterianexus26@gmail.com
+              </a>{' '}
+              (asunto «Baja comunicaciones comerciales») o por WhatsApp al <strong className="text-white">624 26 20 59</strong>.
             </p>
           </section>
 

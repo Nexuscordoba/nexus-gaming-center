@@ -77,7 +77,7 @@ export default async function handler(req: any, res: any) {
     escapeParticipantes = null,
     escapeEdad = null,
     escapeSesion = null,
-    aceptaGrabacion = true,
+    aceptaGrabacion = false,
     eventoNombre = '¡PLAN DE JUEGO!',
     fechaEvento = 'Domingo 10 de enero de 2027',
     horaEvento = 'Apertura especial desde las 12:00',

@@ -185,6 +185,10 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
   },
 
   // 3. BOCADILLOS
+  // NOTA SANITARIA (ALÉRGENOS): Por seguridad alimentaria, los platos con tortilla,
+  // mayonesa (bocadillo vegetal, ensaladilla rusa), alioli (serranito), huevo cocido/picado
+  // (salmorejo con jamón y huevo) o empanado/rebozado (flamenquín, san jacobo) llevan 'Huevo'
+  // marcado por defecto. Validar con cocina si en algún caso puntual se emplea receta sin huevo.
   {
     id: 'of-boc-vegetal',
     nombre: 'Bocadillo de Vegetal',

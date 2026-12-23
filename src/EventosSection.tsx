@@ -72,7 +72,7 @@ export default function EventosSection() {
   const [escapeEdad, setEscapeEdad] = useState('');
   const [escapeSesion, setEscapeSesion] = useState('');
 
-  // Consentimientos obligatorios
+  // Consentimiento obligatorio (privacidad) y opcional (grabación RGPD)
   const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
   const [aceptaGrabacion, setAceptaGrabacion] = useState(false);
 
@@ -203,12 +203,6 @@ export default function EventosSection() {
       setErrorForm('Debes aceptar la Política de Privacidad para poder apuntarte.');
       return;
     }
-    if (!aceptaGrabacion) {
-      setErrorForm(
-        'Debes autorizar la grabación en vídeo para redes sociales para completar la inscripción.'
-      );
-      return;
-    }
 
     setEnviando(true);
     try {
@@ -227,7 +221,7 @@ export default function EventosSection() {
           escape_edad: quiereEscapeRoom ? escapeEdadTrim : null,
           escape_sesion: quiereEscapeRoom ? escapeSesion : null,
           acepta_privacidad: true,
-          acepta_grabacion: true
+          acepta_grabacion: aceptaGrabacion
         }
       ]);
 
@@ -281,7 +275,7 @@ export default function EventosSection() {
             escapeParticipantes: quiereEscapeRoom ? escapeParticipantesNum : null,
             escapeEdad: quiereEscapeRoom ? escapeEdadTrim : null,
             escapeSesion: quiereEscapeRoom ? escapeSesion : null,
-            aceptaGrabacion: true,
+            aceptaGrabacion,
             eventoNombre: '¡PLAN DE JUEGO!',
             fechaEvento: 'Domingo 10 de enero de 2027',
             horaEvento: 'Apertura especial desde las 12:00',
@@ -799,7 +793,7 @@ export default function EventosSection() {
                     )}
                   </div>
 
-                  {/* 3. Casillas obligatorias: Privacidad + Grabación para redes */}
+                  {/* 3. Privacidad (obligatoria) y grabación para redes (opcional, RGPD) */}
                   <div className="space-y-2.5 pt-1">
                     <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
                       <input
@@ -828,13 +822,12 @@ export default function EventosSection() {
                     <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
                       <input
                         type="checkbox"
-                        required
                         checked={aceptaGrabacion}
                         onChange={(e) => setAceptaGrabacion(e.target.checked)}
                         className="mt-0.5 h-4 w-4 rounded border-white/25 bg-slate-900 text-cyan-400 focus:ring-cyan-400 cursor-pointer"
                       />
                       <span>
-                        Autorizo que se me grabe en vídeo durante el evento y se publique en las redes sociales de Café Bar Nexus.{' '}
+                        Autorizo que se me grabe en vídeo durante el evento y se publique en las redes sociales de Café Bar Nexus (opcional).{' '}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -844,8 +837,7 @@ export default function EventosSection() {
                           className="underline text-cyan-300 hover:text-cyan-200 cursor-pointer bg-transparent border-0 p-0 font-semibold"
                         >
                           Ver Política de Privacidad
-                        </button>{' '}
-                        *
+                        </button>
                       </span>
                     </label>
                   </div>
@@ -853,7 +845,7 @@ export default function EventosSection() {
                   <div className="space-y-2.5 pt-1">
                     <button
                       type="submit"
-                      disabled={enviando || !aceptaPrivacidad || !aceptaGrabacion}
+                      disabled={enviando || !aceptaPrivacidad}
                       className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 py-3.5 px-5 text-sm font-black text-slate-950 uppercase tracking-wider shadow-[0_8px_25px_rgba(6,182,212,0.3)] hover:brightness-105 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
                       <Send className="h-4 w-4" />
