@@ -82,7 +82,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     categoriaNombre: 'Menú del Día',
     precio: 12.0,
     alergenos: ['Gluten'],
-    trazas: ['Lácteos', 'Huevo']
+    trazas: ['Lácteos', 'Huevos']
   },
   {
     id: 'of-medio-menu',
@@ -92,7 +92,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     categoriaNombre: 'Menú del Día',
     precio: 8.0,
     alergenos: ['Gluten'],
-    trazas: ['Lácteos', 'Huevo']
+    trazas: ['Lácteos', 'Huevos']
   },
   {
     id: 'of-guisos-casa',
@@ -196,7 +196,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     familia: 'bocadillos',
     categoriaNombre: 'Bocadillos',
     precio: 5.0,
-    alergenos: ['Gluten', 'Pescado', 'Lácteos', 'Huevo'],
+    alergenos: ['Gluten', 'Pescado', 'Lácteos', 'Huevos'],
     trazas: ['Sésamo', 'Soja']
   },
   {
@@ -214,7 +214,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     familia: 'bocadillos',
     categoriaNombre: 'Bocadillos',
     precio: 4.5,
-    alergenos: ['Gluten', 'Huevo'],
+    alergenos: ['Gluten', 'Huevos'],
     trazas: ['Sésamo']
   },
   {
@@ -234,7 +234,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     familia: 'bocadillos',
     categoriaNombre: 'Bocadillos',
     precio: 5.5,
-    alergenos: ['Gluten', 'Huevo'],
+    alergenos: ['Gluten', 'Huevos'],
     trazas: ['Lácteos', 'Sésamo']
   },
   {
@@ -303,7 +303,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     categoriaNombre: 'Tapas y Raciones',
     precio1: 4.5,
     precio2: 7.0,
-    alergenos: ['Gluten', 'Huevo'],
+    alergenos: ['Gluten', 'Huevos'],
     trazas: []
   },
   {
@@ -313,7 +313,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     categoriaNombre: 'Tapas y Raciones',
     precio1: 4.0,
     precio2: 6.5,
-    alergenos: ['Huevo', 'Pescado'],
+    alergenos: ['Huevos', 'Pescado'],
     trazas: ['Mostaza']
   },
   {
@@ -322,7 +322,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     familia: 'tapas',
     categoriaNombre: 'Tapas y Raciones',
     precio2: 7.0,
-    alergenos: ['Gluten', 'Huevo', 'Lácteos'],
+    alergenos: ['Gluten', 'Huevos', 'Lácteos'],
     trazas: []
   },
   {
@@ -331,7 +331,7 @@ export const ITEMS_CARTA_OFICIAL: ItemCartaPublica[] = [
     familia: 'tapas',
     categoriaNombre: 'Tapas y Raciones',
     precio2: 7.5,
-    alergenos: ['Gluten', 'Huevo', 'Lácteos'],
+    alergenos: ['Gluten', 'Huevos', 'Lácteos'],
     trazas: []
   },
 

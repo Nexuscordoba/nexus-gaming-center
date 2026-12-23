@@ -31,14 +31,43 @@ export const ALERGENOS_OFICIALES: readonly AlergenoDef[] = [
 
 export const FILTROS_RAPIDOS_PRINCIPALES = ['Gluten', 'Lácteos', 'Huevos'] as const;
 
+const ALIAS_ALERGENOS: Record<string, string> = {
+  huevo: 'Huevos',
+  huevos: 'Huevos',
+  egg: 'Huevos',
+  eggs: 'Huevos',
+  lacteo: 'Lácteos',
+  lacteos: 'Lácteos',
+  crustaceo: 'Crustáceos',
+  crustaceos: 'Crustáceos',
+  'frutos de cascara': 'Frutos de cáscara',
+  sesamo: 'Sésamo'
+};
+
 export function normalizarListaAlergenos(valor: unknown): string[] {
   if (!Array.isArray(valor)) return [];
-  const validos = new Set(ALERGENOS_OFICIALES.map((a) => a.id));
+  const porClaveNormalizada = new Map<string, string>();
+  for (const a of ALERGENOS_OFICIALES) {
+    porClaveNormalizada.set(
+      a.id
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, ''),
+      a.id
+    );
+  }
+
   const resultado: string[] = [];
   for (const item of valor) {
     const limpio = String(item || '').trim();
-    if (validos.has(limpio) && !resultado.includes(limpio)) {
-      resultado.push(limpio);
+    if (!limpio) continue;
+    const clave = limpio
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const oficial = ALIAS_ALERGENOS[clave] || porClaveNormalizada.get(clave);
+    if (oficial && !resultado.includes(oficial)) {
+      resultado.push(oficial);
     }
   }
   return resultado;
