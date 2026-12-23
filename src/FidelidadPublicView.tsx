@@ -237,8 +237,12 @@ export default function FidelidadPublicView({ tokenQr, onBack }: FidelidadPublic
                 )}
               </div>
 
-              <div className="text-center space-y-1">
-                <p className="text-xs font-bold tracking-[0.2em] text-cyan-400 uppercase">CAFÉ BAR NEXUS</p>
+              <div className="text-center space-y-2">
+                <img
+                  src="/logo-nexus-neon.png"
+                  alt="Café Bar Nexus"
+                  className="mx-auto h-24 sm:h-28 w-auto object-contain rounded-xl"
+                />
                 <h1 className="text-2xl sm:text-3xl font-black tracking-wide text-amber-200 drop-shadow">
                   10 MENÚS = 1 GRATIS
                 </h1>
