@@ -412,57 +412,46 @@ export default function App() {
       } else if (hash === '#backoffice-guisos' || hash === '#/backoffice-guisos') {
         setBackofficeTab('guisos');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#mesas' || hash === '#/mesas' || hash === '#reservas' || hash === '#backoffice-mesas') {
         setBackofficeTab('mesas');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#backoffice-navidad' || hash === '#/backoffice-navidad') {
         setBackofficeTab('navidad');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#backoffice-eventos' || hash === '#/backoffice-eventos') {
         setBackofficeTab('eventos');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#backoffice-escape' || hash === '#/backoffice-escape' || hash === '#escape-lab') {
         setBackofficeTab('escape');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#backoffice-fidelidad' || hash === '#/backoffice-fidelidad' || hash === '#fidelidad') {
         setBackofficeTab('fidelidad');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#proyectos' || hash === '#/proyectos' || hash === '#backoffice-proyectos' || hash === '#/backoffice-proyectos') {
         setBackofficeTab('proyectos');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#gastos' || hash === '#/gastos' || hash === '#backoffice-gastos' || hash === '#ingresos-gastos') {
         setBackofficeTab('gastos');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#empleados' || hash === '#/empleados' || hash === '#backoffice-empleados') {
         setBackofficeTab('empleados');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#tickets' || hash === '#/tickets' || hash === '#facturas') {
         setBackofficeTab('tickets');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#backoffice' || hash === '#/backoffice' || hash === '#ventas' || hash === '#tpv') {
         setBackofficeTab('resumen');
         setSubdomainRoute('ventas');
-        setAdminDesbloqueado(true);
         setShowCafeteriaMenu(true);
       } else if (hash === '#cocina' || hash === '#/cocina') {
         setSubdomainRoute('cocina');
@@ -472,7 +461,6 @@ export default function App() {
         setSubdomainRoute('qr-generator');
       } else if (hash === '#camarero' || hash === '#/camarero' || hash === '#waiter') {
         setSubdomainRoute('waiter');
-        setAdminDesbloqueado(true); 
       } else if (hashBase === '#eventos' || hashBase === '#/eventos') {
         setCurrentView('home');
         window.setTimeout(() => {
@@ -568,6 +556,64 @@ export default function App() {
   }
 
   if (subdomainRoute === 'ventas') {
+    if (!adminDesbloqueado) {
+      return (
+        <div className="min-h-screen bg-[#0b0f17] text-slate-200 flex items-center justify-center px-4">
+          <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#0c0d14] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2 text-cyan-400">
+                <Lock className="h-5 w-5" />
+                <h3 className="font-bold text-white text-sm">Acceso Backoffice · Gerencia</h3>
+              </div>
+            </div>
+
+            <form onSubmit={handlePasswordSubmit} className="space-y-4">
+              <p className="text-xs text-slate-400">
+                Introduce la clave de acceso para entrar al panel interno:
+              </p>
+
+              <input
+                type="password"
+                autoFocus
+                placeholder="Contraseña de acceso..."
+                value={passwordInput}
+                onChange={(e) => {
+                  setPasswordInput(e.target.value);
+                  setPasswordError(false);
+                }}
+                className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white focus:border-cyan-400 outline-none"
+              />
+
+              {passwordError && (
+                <p className="text-xs text-rose-400">Contraseña incorrecta.</p>
+              )}
+
+              <div className="flex justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.location.hash = '';
+                    setSubdomainRoute('main');
+                    setPasswordInput('');
+                    setPasswordError(false);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-slate-300 cursor-pointer"
+                >
+                  Volver
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md"
+                >
+                  Entrar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <LoyverseDashboard
         initialTab={backofficeTab}

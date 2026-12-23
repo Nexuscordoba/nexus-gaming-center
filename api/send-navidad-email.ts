@@ -6,16 +6,9 @@ declare const process: { env: { [key: string]: string | undefined } };
 const apiKey = process.env.RESEND_API_KEY || '';
 const resend = new Resend(apiKey);
 
-const supabaseUrl =
-  process.env.SUPABASE_URL ||
-  process.env.VITE_SUPABASE_URL ||
-  'https://buwzeodmfhagcrvqjuim.supabase.co';
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_ANON_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY ||
-  'sb_publishable_d9gJ_BRrji-jxVy_BcyrhA_1uLTsyfg';
-const supabase = createClient(supabaseUrl, supabaseKey);
+const supabaseUrl = process.env.SUPABASE_URL || '';
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 
 const registrarLogEmail = async (params: {
   destinatario: string;
@@ -24,6 +17,7 @@ const registrarLogEmail = async (params: {
   proveedor_id?: string | null;
   error_detalle?: string | null;
 }) => {
+  if (!supabase) return;
   try {
     const { error: logError } = await supabase.from('log_envios_email').insert({
       destinatario: params.destinatario,
@@ -85,6 +79,11 @@ export default async function handler(req: any, res: any) {
 
   if (!fechaEvento || !horaEvento || !numPersonas || !menuElegido || !nombreContacto || !telefono || !email) {
     return res.status(400).json({ error: 'Faltan campos obligatorios en la solicitud.' });
+  }
+
+  const emailDestino = String(email).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailDestino)) {
+    return res.status(400).json({ error: 'El formato de correo electrónico no es válido.' });
   }
 
   const emailEmpresa = process.env.NEXUS_ALERT_EMAIL || 'cafeterianexus26@gmail.com';

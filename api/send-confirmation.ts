@@ -6,16 +6,17 @@ declare const process: { env: { [key: string]: string | undefined } };
 const apiKey = process.env.RESEND_API_KEY || '';
 const resend = new Resend(apiKey);
 
-const supabaseUrl =
-  process.env.SUPABASE_URL ||
-  process.env.VITE_SUPABASE_URL ||
-  'https://buwzeodmfhagcrvqjuim.supabase.co';
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_ANON_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY ||
-  'sb_publishable_d9gJ_BRrji-jxVy_BcyrhA_1uLTsyfg';
-const supabase = createClient(supabaseUrl, supabaseKey);
+const supabaseUrl = process.env.SUPABASE_URL || '';
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 const registrarLogEmail = async (params: {
   destinatario: string;
@@ -24,6 +25,7 @@ const registrarLogEmail = async (params: {
   proveedor_id?: string | null;
   error_detalle?: string | null;
 }) => {
+  if (!supabase) return;
   try {
     const { error: logError } = await supabase.from('log_envios_email').insert({
       destinatario: params.destinatario,
@@ -74,7 +76,12 @@ export default async function handler(req: any, res: any) {
     precioEstimado, 
     lugar,
     observaciones
-  } = req.body;
+  } = req.body || {};
+
+  const emailDestino = String(email || '').trim().toLowerCase();
+  if (!emailDestino || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailDestino)) {
+    return res.status(400).json({ error: 'Correo electrónico no válido o ausente' });
+  }
 
   const emailEmpresa = process.env.NEXUS_ALERT_EMAIL || 'cafeterianexus26@gmail.com';
   const remitente = process.env.RESEND_FROM_EMAIL || 'Nexus Escape Lab <reservas@nexusgamingcenter.es>';
@@ -86,7 +93,7 @@ export default async function handler(req: any, res: any) {
     // 1. Email al cliente (Confirmación)
     const clienteRes = await resend.emails.send({
       from: remitente,
-      to: [email],
+      to: [emailDestino],
       replyTo: emailEmpresa,
       subject: asuntoCliente,
       html: `
@@ -97,7 +104,7 @@ export default async function handler(req: any, res: any) {
           </div>
 
           <div style="padding: 25px 0;">
-            <p style="font-size: 16px; line-height: 1.5;">Hola <strong>${nombre}</strong>,</p>
+            <p style="font-size: 16px; line-height: 1.5;">Hola <strong>${escapeHtml(nombre)}</strong>,</p>
             <p style="font-size: 14px; color: #cbd5e1; line-height: 1.6;">
               ¡Tu sesión de Escape Room ha quedado <strong>confirmada</strong>! Nuestro equipo ya tiene asignada la fecha y el monitor preparará el material.
             </p>
@@ -107,15 +114,15 @@ export default async function handler(req: any, res: any) {
                 Resumen de la Reserva
               </h3>
               <table style="width: 100%; font-size: 13px; color: #e2e8f0; line-height: 1.8;">
-                <tr><td style="color: #94a3b8; width: 40%;">Modalidad:</td><td><strong>${modalidad.toUpperCase()}</strong></td></tr>
-                <tr><td style="color: #94a3b8;">Fecha:</td><td><strong>${fechaEvento}</strong></td></tr>
-                <tr><td style="color: #94a3b8;">Hora de inicio:</td><td><strong>${horaPreferente}</strong></td></tr>
-                ${tematica ? `<tr><td style="color: #94a3b8;">Temática:</td><td style="text-transform: capitalize;"><strong>${tematica.replace('_', ' ')}</strong></td></tr>` : ''}
-                <tr><td style="color: #94a3b8;">Jugadores / Duración:</td><td><strong>${personas} personas (${numSesiones} hora/s)</strong></td></tr>
-                <tr><td style="color: #94a3b8;">Ubicación:</td><td><strong>${lugar}</strong></td></tr>
+                <tr><td style="color: #94a3b8; width: 40%;">Modalidad:</td><td><strong>${escapeHtml(String(modalidad || '').toUpperCase())}</strong></td></tr>
+                <tr><td style="color: #94a3b8;">Fecha:</td><td><strong>${escapeHtml(fechaEvento)}</strong></td></tr>
+                <tr><td style="color: #94a3b8;">Hora de inicio:</td><td><strong>${escapeHtml(horaPreferente)}</strong></td></tr>
+                ${tematica ? `<tr><td style="color: #94a3b8;">Temática:</td><td style="text-transform: capitalize;"><strong>${escapeHtml(String(tematica).replace('_', ' '))}</strong></td></tr>` : ''}
+                <tr><td style="color: #94a3b8;">Jugadores / Duración:</td><td><strong>${escapeHtml(personas)} personas (${escapeHtml(numSesiones)} hora/s)</strong></td></tr>
+                <tr><td style="color: #94a3b8;">Ubicación:</td><td><strong>${escapeHtml(lugar)}</strong></td></tr>
                 <tr style="border-top: 1px solid #334155;">
                   <td style="color: #00f2fe; padding-top: 10px; font-weight: bold;">Precio total:</td>
-                  <td style="color: #00f2fe; padding-top: 10px; font-size: 16px; font-weight: bold;">${precioEstimado} €</td>
+                  <td style="color: #00f2fe; padding-top: 10px; font-size: 16px; font-weight: bold;">${escapeHtml(precioEstimado)} €</td>
                 </tr>
               </table>
             </div>
@@ -163,16 +170,16 @@ export default async function handler(req: any, res: any) {
           <h2 style="color: #0284c7; margin-top: 0;">Nueva Reserva Confirmada de Escape Room</h2>
           <p>Se ha registrado y confirmado una nueva salida en el sistema:</p>
           <ul>
-            <li><strong>Cliente:</strong> ${nombre}</li>
-            <li><strong>Teléfono:</strong> <a href="tel:${telefono}">${telefono}</a></li>
-            <li><strong>Email:</strong> ${email}</li>
-            <li><strong>Modalidad:</strong> ${modalidad}</li>
-            <li><strong>Fecha:</strong> ${fechaEvento} a las ${horaPreferente}</li>
-            <li><strong>Lugar:</strong> ${lugar} (<a href="https://maps.google.com/?q=${encodeURIComponent(lugar)}" target="_blank">Ver ruta en Google Maps</a>)</li>
-            <li><strong>Temática:</strong> ${tematica || 'No especificada'}</li>
-            <li><strong>Sesiones / Jugadores:</strong> ${numSesiones} sesión/es · ${personas} jugadores</li>
-            <li><strong>Precio fijado:</strong> ${precioEstimado} €</li>
-            <li><strong>Observaciones:</strong> ${observaciones || 'Ninguna'}</li>
+            <li><strong>Cliente:</strong> ${escapeHtml(nombre)}</li>
+            <li><strong>Teléfono:</strong> <a href="tel:${escapeHtml(telefono)}">${escapeHtml(telefono)}</a></li>
+            <li><strong>Email:</strong> ${escapeHtml(emailDestino)}</li>
+            <li><strong>Modalidad:</strong> ${escapeHtml(modalidad)}</li>
+            <li><strong>Fecha:</strong> ${escapeHtml(fechaEvento)} a las ${escapeHtml(horaPreferente)}</li>
+            <li><strong>Lugar:</strong> ${escapeHtml(lugar)} (<a href="https://maps.google.com/?q=${encodeURIComponent(String(lugar || ''))}" target="_blank">Ver ruta en Google Maps</a>)</li>
+            <li><strong>Temática:</strong> ${escapeHtml(tematica || 'No especificada')}</li>
+            <li><strong>Sesiones / Jugadores:</strong> ${escapeHtml(numSesiones)} sesión/es · ${escapeHtml(personas)} jugadores</li>
+            <li><strong>Precio fijado:</strong> ${escapeHtml(precioEstimado)} €</li>
+            <li><strong>Observaciones:</strong> ${escapeHtml(observaciones || 'Ninguna')}</li>
           </ul>
           <p>Esta reserva ya está visible en el <a href="https://equipo.nexusgamingcenter.es">Portal de Personal / Salidas</a>.</p>
         </div>

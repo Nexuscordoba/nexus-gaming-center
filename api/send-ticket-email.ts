@@ -6,16 +6,17 @@ declare const process: { env: { [key: string]: string | undefined } };
 const apiKey = process.env.RESEND_API_KEY || '';
 const resend = new Resend(apiKey);
 
-const supabaseUrl =
-  process.env.SUPABASE_URL ||
-  process.env.VITE_SUPABASE_URL ||
-  'https://buwzeodmfhagcrvqjuim.supabase.co';
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_ANON_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY ||
-  'sb_publishable_d9gJ_BRrji-jxVy_BcyrhA_1uLTsyfg';
-const supabase = createClient(supabaseUrl, supabaseKey);
+const supabaseUrl = process.env.SUPABASE_URL || '';
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -59,20 +60,22 @@ export default async function handler(req: any, res: any) {
   };
 
   let dbFiscal: any = null;
-  try {
-    const { data, error } = await supabase
-      .from('configuracion_fiscal')
-      .select('razon_social, nombre_comercial, nif_cif, direccion_fiscal, telefono')
-      .limit(1)
-      .maybeSingle();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('configuracion_fiscal')
+        .select('razon_social, nombre_comercial, nif_cif, direccion_fiscal, telefono')
+        .limit(1)
+        .maybeSingle();
 
-    if (!error && data) {
-      dbFiscal = data;
-    } else if (error) {
-      console.warn('Error leyendo configuracion_fiscal en send-ticket-email:', error.message);
+      if (!error && data) {
+        dbFiscal = data;
+      } else if (error) {
+        console.warn('Error leyendo configuracion_fiscal en send-ticket-email:', error.message);
+      }
+    } catch (err) {
+      console.warn('Excepción leyendo configuracion_fiscal en send-ticket-email:', err);
     }
-  } catch (err) {
-    console.warn('Excepción leyendo configuracion_fiscal en send-ticket-email:', err);
   }
 
   const sourceFiscal = dbFiscal || configFiscal || {};
@@ -102,10 +105,10 @@ export default async function handler(req: any, res: any) {
       (l: any) => `
       <tr style="border-bottom: 1px solid #1e293b;">
         <td style="padding: 10px 8px; font-size: 13px; color: #f1f5f9;">
-          <strong>${l.nombre || 'Artículo'}</strong>
+          <strong>${escapeHtml(l.nombre || 'Artículo')}</strong>
         </td>
         <td style="padding: 10px 8px; font-size: 13px; color: #94a3b8; text-align: center;">
-          ${l.cantidad || 1}
+          ${escapeHtml(l.cantidad || 1)}
         </td>
         <td style="padding: 10px 8px; font-size: 13px; color: #94a3b8; text-align: right;">
           ${Number(l.precio_unitario || l.precio || 0).toFixed(2)} €
@@ -131,7 +134,7 @@ export default async function handler(req: any, res: any) {
     <html>
       <head>
         <meta charset="utf-8">
-        <title>Recibo / Ticket ${ticket.numero_completo || ''}</title>
+        <title>Recibo / Ticket ${escapeHtml(ticket.numero_completo || '')}</title>
       </head>
       <body style="margin: 0; padding: 20px; background-color: #06070a; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f1f5f9;">
         <div style="max-width: 560px; margin: 0 auto; background-color: #0b0f19; border: 1px solid #1e293b; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.6);">
@@ -139,7 +142,7 @@ export default async function handler(req: any, res: any) {
           <!-- Encabezado Nexus -->
           <div style="background: linear-gradient(135deg, #0b0f19 0%, #082f49 100%); padding: 28px 24px; text-align: center; border-bottom: 1px solid rgba(0, 242, 254, 0.2);">
             <div style="display: inline-block; background-color: rgba(0, 242, 254, 0.1); border: 1px solid rgba(0, 242, 254, 0.4); padding: 4px 14px; border-radius: 999px; margin-bottom: 10px;">
-              <span style="color: #00f2fe; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">${fiscal.nombre_comercial}</span>
+              <span style="color: #00f2fe; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">${escapeHtml(fiscal.nombre_comercial)}</span>
             </div>
             <h1 style="margin: 6px 0; font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: -0.5px;">TICKET SIMPLIFICADO DE COMPRA</h1>
             <p style="margin: 0; color: #94a3b8; font-size: 12px;">Comprobante de consumo legal</p>
@@ -149,16 +152,16 @@ export default async function handler(req: any, res: any) {
           <div style="padding: 24px; border-bottom: 1px solid #1e293b; background-color: #0d1322;">
             <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
               <div>
-                <p style="margin: 0; font-size: 12px; font-weight: bold; color: #ffffff;">${fiscal.razon_social}</p>
-                <p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">NIF/CIF: <strong style="color: #cbd5e1;">${fiscal.nif_cif}</strong></p>
-                <p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">${fiscal.direccion_fiscal}</p>
-                ${fiscal.telefono ? `<p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">Tel: ${fiscal.telefono}</p>` : ''}
+                <p style="margin: 0; font-size: 12px; font-weight: bold; color: #ffffff;">${escapeHtml(fiscal.razon_social)}</p>
+                <p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">NIF/CIF: <strong style="color: #cbd5e1;">${escapeHtml(fiscal.nif_cif)}</strong></p>
+                <p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">${escapeHtml(fiscal.direccion_fiscal)}</p>
+                ${fiscal.telefono ? `<p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">Tel: ${escapeHtml(fiscal.telefono)}</p>` : ''}
               </div>
               <div style="text-align: right;">
-                <p style="margin: 0; font-size: 13px; font-weight: 900; color: #00f2fe; font-family: monospace;">${ticket.numero_completo || 'TICKET'}</p>
-                <p style="margin: 2px 0; font-size: 11px; color: #cbd5e1;">${fechaFormateada}</p>
-                ${ticket.mesa ? `<p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">Ubicación: <strong style="color: #ffffff;">${ticket.mesa}</strong></p>` : ''}
-                ${ticket.metodo_pago ? `<p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">Pago: <strong style="text-transform: uppercase; color: #38bdf8;">${ticket.metodo_pago}</strong></p>` : ''}
+                <p style="margin: 0; font-size: 13px; font-weight: 900; color: #00f2fe; font-family: monospace;">${escapeHtml(ticket.numero_completo || 'TICKET')}</p>
+                <p style="margin: 2px 0; font-size: 11px; color: #cbd5e1;">${escapeHtml(fechaFormateada)}</p>
+                ${ticket.mesa ? `<p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">Ubicación: <strong style="color: #ffffff;">${escapeHtml(ticket.mesa)}</strong></p>` : ''}
+                ${ticket.metodo_pago ? `<p style="margin: 2px 0; font-size: 11px; color: #94a3b8;">Pago: <strong style="text-transform: uppercase; color: #38bdf8;">${escapeHtml(ticket.metodo_pago)}</strong></p>` : ''}
               </div>
             </div>
           </div>
@@ -225,17 +228,17 @@ export default async function handler(req: any, res: any) {
               <div style="text-align: center; margin-bottom: 16px;">
                 <p style="margin: 0; font-size: 10px; color: #64748b; font-family: monospace; word-break: break-all;">
                   Huella Digital VeriFactu (Ley 11/2021):<br/>
-                  ${ticket.hash_actual}
+                  ${escapeHtml(ticket.hash_actual)}
                 </p>
               </div>
             ` : ''}
 
             <!-- Pie de mensaje -->
             <div style="text-align: center; border-top: 1px solid #1e293b; padding-top: 18px;">
-              <p style="margin: 0; font-size: 13px; font-weight: bold; color: #38bdf8;">¡Gracias por tu visita a ${fiscal.nombre_comercial}!</p>
+              <p style="margin: 0; font-size: 13px; font-weight: bold; color: #38bdf8;">¡Gracias por tu visita a ${escapeHtml(fiscal.nombre_comercial)}!</p>
               <p style="margin: 4px 0 0 0; font-size: 11px; color: #64748b;">
                 Cafetería de Especialidad · Escape Rooms · Zona Gaming · Eventos<br/>
-                ${fiscal.direccion_fiscal} · nexusgamingcenter.es
+                ${escapeHtml(fiscal.direccion_fiscal)} · nexusgamingcenter.es
               </p>
             </div>
           </div>
@@ -253,6 +256,7 @@ export default async function handler(req: any, res: any) {
     proveedor_id?: string | null;
     error_detalle?: string | null;
   }) => {
+    if (!supabase) return;
     try {
       const { error: logError } = await supabase.from('log_envios_email').insert({
         destinatario: destinatarioLimpio,

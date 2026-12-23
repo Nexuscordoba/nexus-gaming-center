@@ -1,7 +1,7 @@
 // @ts-nocheck
 declare const process: { env: { [key: string]: string | undefined } };
 
-const apiKey = (globalThis as any).process?.env?.LOYVERSE_API_KEY || 'c994da80cdff492b842fdac7be20ed85';
+const apiKey = (globalThis as any).process?.env?.LOYVERSE_API_KEY || '';
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
