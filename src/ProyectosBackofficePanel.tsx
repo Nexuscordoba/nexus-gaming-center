@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabase';
 
-const ADMIN_KEY = 'Nexus2026Admin*';
 const STORAGE_AUTOR_KEY = 'nexus_proyectos_ultimo_autor';
 
 export type CategoriaProyecto =
@@ -287,9 +286,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
   const cargarProyectos = async () => {
     setCargando(true);
     try {
-      const { data, error } = await supabase.rpc('proyectos_listar', {
-        p_admin_key: ADMIN_KEY
-      });
+      const { data, error } = await supabase.rpc('proyectos_listar');
       if (error) throw error;
       setProyectos(Array.isArray(data) ? data.map(normalizarProyecto) : []);
     } catch (err: any) {
@@ -418,8 +415,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
         p_fecha_limite: form.fecha_limite ? form.fecha_limite : null,
         p_presupuesto_estimado: presupuestoNum,
         p_siguiente_paso: form.siguiente_paso.trim(),
-        p_notas: form.notas.trim(),
-        p_admin_key: ADMIN_KEY
+        p_notas: form.notas.trim()
       };
 
       if (proyectoEditandoId) {
@@ -454,8 +450,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
     try {
       const { data, error } = await supabase.rpc('proyectos_cambiar_estado', {
         p_id: proyectoEditandoId,
-        p_estado: nuevoEstado,
-        p_admin_key: ADMIN_KEY
+        p_estado: nuevoEstado
       });
       if (error) throw error;
       const actualizado = normalizarProyecto(data);
@@ -475,8 +470,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
     setGuardando(true);
     try {
       const { error } = await supabase.rpc('proyectos_eliminar', {
-        p_id: proyectoActivo.id,
-        p_admin_key: ADMIN_KEY
+        p_id: proyectoActivo.id
       });
       if (error) throw error;
       setProyectos((prev) => prev.filter((item) => item.id !== proyectoActivo.id));
@@ -509,8 +503,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
       const { data, error } = await supabase.rpc('proyectos_agregar_comentario', {
         p_id: proyectoEditandoId,
         p_texto: texto,
-        p_autor: autor,
-        p_admin_key: ADMIN_KEY
+        p_autor: autor
       });
       if (error) throw error;
       const actualizado = normalizarProyecto(data);
@@ -537,8 +530,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
         p_id: proyectoEditandoId,
         p_comentario_id: comentarioId,
         p_texto: texto,
-        p_autor: null,
-        p_admin_key: ADMIN_KEY
+        p_autor: null
       });
       if (error) throw error;
       reemplazarProyectoEnLista(normalizarProyecto(data));
@@ -556,8 +548,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
     try {
       const { data, error } = await supabase.rpc('proyectos_eliminar_comentario', {
         p_id: proyectoEditandoId,
-        p_comentario_id: comentarioId,
-        p_admin_key: ADMIN_KEY
+        p_comentario_id: comentarioId
       });
       if (error) throw error;
       reemplazarProyectoEnLista(normalizarProyecto(data));

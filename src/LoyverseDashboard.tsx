@@ -3379,7 +3379,12 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         error?: string;
       }> => {
         try {
-          const resp = await fetch('/api/resend-quota', { method: 'GET' });
+          const { data: sessionData } = await supabase.auth.getSession();
+          const accessToken = sessionData.session?.access_token;
+          const resp = await fetch('/api/resend-quota', {
+            method: 'GET',
+            headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined
+          });
           const contentType = resp.headers.get('content-type') || '';
           if (!contentType.includes('application/json')) {
             return {

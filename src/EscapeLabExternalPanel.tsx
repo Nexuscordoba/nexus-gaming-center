@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, KeyRound, Lock, LogOut } from 'lucide-react';
+import { AlertCircle, KeyRound, Lock, LogOut, Mail } from 'lucide-react';
 import { supabase } from './supabase';
 import EscapeLabBackofficePanel from './EscapeLabBackofficePanel';
 
-const ESCAPE_LAB_SESSION_KEY = 'escape_lab_auth';
+const esRolEscapeLabAutorizado = (role: unknown): boolean =>
+  role === 'escape_lab' || role === 'admin';
 
 export default function EscapeLabExternalPanel() {
-  const [claveActiva, setClaveActiva] = useState<string | null>(null);
+  const [autenticado, setAutenticado] = useState(false);
   const [verificandoSesion, setVerificandoSesion] = useState(true);
+  const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [validando, setValidando] = useState(false);
   const [errorLogin, setErrorLogin] = useState('');
@@ -24,73 +26,72 @@ export default function EscapeLabExternalPanel() {
   };
 
   useEffect(() => {
+    let mounted = true;
     const comprobarSesionGuardada = async () => {
       try {
-        const guardada = sessionStorage.getItem(ESCAPE_LAB_SESSION_KEY);
-        if (!guardada) {
-          setVerificandoSesion(false);
-          return;
-        }
-        const { data, error } = await supabase.rpc('es_clave_escape_lab_valida', {
-          p_key: guardada
-        });
-        if (!error && data === true) {
-          setClaveActiva(guardada);
-        } else {
-          sessionStorage.removeItem(ESCAPE_LAB_SESSION_KEY);
-        }
+        const { data } = await supabase.auth.getSession();
+        if (!mounted) return;
+        const role = data.session?.user?.app_metadata?.role;
+        setAutenticado(esRolEscapeLabAutorizado(role));
       } catch {
-        sessionStorage.removeItem(ESCAPE_LAB_SESSION_KEY);
+        if (mounted) setAutenticado(false);
       } finally {
-        setVerificandoSesion(false);
+        if (mounted) setVerificandoSesion(false);
       }
     };
-    comprobarSesionGuardada();
+    void comprobarSesionGuardada();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      const role = session?.user?.app_metadata?.role;
+      setAutenticado(esRolEscapeLabAutorizado(role));
+    });
 
     return () => {
+      mounted = false;
+      authListener.subscription.unsubscribe();
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clave = passwordInput.trim();
-    if (!clave) {
-      setErrorLogin('Introduce la clave de acceso de Escape Lab.');
+    const email = emailInput.trim();
+    if (!email || !passwordInput) {
+      setErrorLogin('Introduce tu correo y contraseña de acceso de Escape Lab.');
       return;
     }
 
     setValidando(true);
     setErrorLogin('');
     try {
-      const { data, error } = await supabase.rpc('es_clave_escape_lab_valida', {
-        p_key: clave
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password: passwordInput
       });
 
       if (error) {
         throw error;
       }
 
-      if (data === true) {
-        sessionStorage.setItem(ESCAPE_LAB_SESSION_KEY, clave);
-        setClaveActiva(clave);
+      const role = data.user?.app_metadata?.role;
+      if (esRolEscapeLabAutorizado(role)) {
+        setAutenticado(true);
         setPasswordInput('');
       } else {
-        setErrorLogin('Clave incorrecta. Solicita el acceso al responsable de Escape Lab.');
+        await supabase.auth.signOut();
+        setErrorLogin('Tu cuenta no tiene permisos para acceder a Escape Lab.');
       }
     } catch (err: any) {
-      setErrorLogin(
-        err?.message ||
-          'No se pudo validar la clave. Comprueba que la migración SQL de Escape Lab esté ejecutada.'
-      );
+      setErrorLogin(err?.message || 'No se pudo iniciar sesión en Escape Lab.');
     } finally {
       setValidando(false);
     }
   };
 
-  const cerrarSesion = () => {
-    sessionStorage.removeItem(ESCAPE_LAB_SESSION_KEY);
-    setClaveActiva(null);
+  const cerrarSesion = async () => {
+    await supabase.auth.signOut();
+    setAutenticado(false);
     setPasswordInput('');
   };
 
@@ -104,7 +105,7 @@ export default function EscapeLabExternalPanel() {
     );
   }
 
-  if (!claveActiva) {
+  if (!autenticado) {
     return (
       <div className="min-h-screen bg-[#141214] text-white flex flex-col justify-between">
         <div className="h-2.5 w-full bg-[#facc15]" />
@@ -131,16 +132,34 @@ export default function EscapeLabExternalPanel() {
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-300 block mb-1.5">
-                  Clave de acceso
+                  Correo electrónico
+                </label>
+                <div className="relative">
+                  <Mail className="h-4 w-4 text-[#facc15] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    autoFocus
+                    required
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="escapelab@nexusgamingcenter.es"
+                    className="w-full rounded-xl border border-white/15 bg-[#141214] pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:border-[#facc15] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-300 block mb-1.5">
+                  Contraseña
                 </label>
                 <div className="relative">
                   <KeyRound className="h-4 w-4 text-[#facc15] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
-                    autoFocus
+                    required
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
-                    placeholder="Introduce tu clave de Escape Lab"
+                    placeholder="Introduce tu contraseña"
                     className="w-full rounded-xl border border-white/15 bg-[#141214] pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:border-[#facc15] focus:outline-none"
                   />
                 </div>
@@ -214,7 +233,7 @@ export default function EscapeLabExternalPanel() {
       </header>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
-        <EscapeLabBackofficePanel escapeKey={claveActiva} notificar={notificar} />
+        <EscapeLabBackofficePanel modoExterno notificar={notificar} />
       </main>
     </div>
   );

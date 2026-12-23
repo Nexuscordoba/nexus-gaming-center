@@ -48,8 +48,7 @@ export default function EventosBackofficePanel({ notificar }: EventosBackofficeP
     setCargando(true);
     try {
       const { data, error } = await supabase.rpc('listar_inscripciones_evento', {
-        p_slug: EVENTO_ACTUAL_SLUG,
-        p_admin_key: 'Nexus2026Admin*'
+        p_slug: EVENTO_ACTUAL_SLUG
       });
 
       if (error) {
@@ -79,8 +78,7 @@ export default function EventosBackofficePanel({ notificar }: EventosBackofficeP
     setEliminandoId(item.id);
     try {
       const { error } = await supabase.rpc('eliminar_inscripcion_evento', {
-        p_id: item.id,
-        p_admin_key: 'Nexus2026Admin*'
+        p_id: item.id
       });
 
       if (error) {

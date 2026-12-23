@@ -55,7 +55,7 @@ interface InscripcionEscapeEvento extends InscripcionEvento {
 
 interface EscapeLabBackofficePanelProps {
   empleados?: EmpleadoSimple[];
-  escapeKey?: string;
+  modoExterno?: boolean;
   notificar: (texto: string, tipo?: 'ok' | 'error' | 'info') => void;
 }
 
@@ -82,7 +82,7 @@ const FECHA_EVENTO_PLAN_JUEGO = '2027-01-10';
 
 export default function EscapeLabBackofficePanel({
   empleados = [],
-  escapeKey,
+  modoExterno = false,
   notificar
 }: EscapeLabBackofficePanelProps) {
   const [vista, setVista] = useState<'todas' | 'reservas' | 'evento'>('todas');
@@ -97,7 +97,7 @@ export default function EscapeLabBackofficePanel({
   const [soloProximas, setSoloProximas] = useState<boolean>(true);
   const [guardandoId, setGuardandoId] = useState<string | null>(null);
 
-  const listaEmpleadosBase = escapeKey ? monitoresExternos : empleados;
+  const listaEmpleadosBase = modoExterno ? monitoresExternos : empleados;
 
   const empleadosActivos = useMemo(
     () => listaEmpleadosBase.filter((e) => e.activo !== false),
@@ -115,13 +115,12 @@ export default function EscapeLabBackofficePanel({
   const cargarTodo = async () => {
     setCargando(true);
     try {
-      if (escapeKey) {
+      if (modoExterno) {
         const [resMonitores, resReservas, resEvento] = await Promise.all([
-          supabase.rpc('escape_lab_listar_monitores', { p_escape_key: escapeKey }),
-          supabase.rpc('escape_lab_listar_reservas', { p_escape_key: escapeKey }),
+          supabase.rpc('escape_lab_listar_monitores'),
+          supabase.rpc('escape_lab_listar_reservas'),
           supabase.rpc('escape_lab_listar_evento_escape', {
-            p_slug: EVENTO_ACTUAL_SLUG,
-            p_escape_key: escapeKey
+            p_slug: EVENTO_ACTUAL_SLUG
           })
         ]);
 
@@ -145,8 +144,7 @@ export default function EscapeLabBackofficePanel({
             .order('fecha_evento', { ascending: true })
             .order('hora_preferente', { ascending: true }),
           supabase.rpc('listar_inscripciones_evento', {
-            p_slug: EVENTO_ACTUAL_SLUG,
-            p_admin_key: 'Nexus2026Admin*'
+            p_slug: EVENTO_ACTUAL_SLUG
           })
         ]);
 
@@ -172,17 +170,16 @@ export default function EscapeLabBackofficePanel({
 
   useEffect(() => {
     cargarTodo();
-  }, [escapeKey]);
+  }, [modoExterno]);
 
   const asignarMonitorReserva = async (reservaId: string, empId: string) => {
     setGuardandoId(reservaId);
     try {
-      if (escapeKey) {
+      if (modoExterno) {
         const { error } = await supabase.rpc('escape_lab_actualizar_reserva', {
           p_id: reservaId,
           p_empleado_id: empId || null,
-          p_actualizar_monitor: true,
-          p_escape_key: escapeKey
+          p_actualizar_monitor: true
         });
         if (error) throw error;
       } else {
@@ -216,12 +213,11 @@ export default function EscapeLabBackofficePanel({
   const cambiarEstadoReserva = async (reservaId: string, nuevoEstado: string) => {
     setGuardandoId(reservaId);
     try {
-      if (escapeKey) {
+      if (modoExterno) {
         const { error } = await supabase.rpc('escape_lab_actualizar_reserva', {
           p_id: reservaId,
           p_estado: nuevoEstado,
-          p_actualizar_estado: true,
-          p_escape_key: escapeKey
+          p_actualizar_estado: true
         });
         if (error) throw error;
       } else {
@@ -247,20 +243,18 @@ export default function EscapeLabBackofficePanel({
     setGuardandoId(inscripcionId);
     const nombreEmp = empId ? nombreEmpleadoPorId.get(empId) || null : null;
     try {
-      if (escapeKey) {
+      if (modoExterno) {
         const { error } = await supabase.rpc('escape_lab_asignar_monitor_evento', {
           p_id: inscripcionId,
           p_empleado_id: empId || null,
-          p_personal_asignado: nombreEmp,
-          p_escape_key: escapeKey
+          p_personal_asignado: nombreEmp
         });
         if (error) throw error;
       } else {
         const { error } = await supabase.rpc('asignar_personal_inscripcion_evento', {
           p_id: inscripcionId,
           p_empleado_id: empId || null,
-          p_personal_asignado: nombreEmp,
-          p_admin_key: 'Nexus2026Admin*'
+          p_personal_asignado: nombreEmp
         });
         if (error) throw error;
       }

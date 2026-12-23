@@ -55,8 +55,10 @@ export default function App() {
 
   const [adminDesbloqueado, setAdminDesbloqueado] = useState(false);
   const [modalAdminOpen, setModalAdminOpen] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
-  const [passwordError, setPasswordError] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   
   // Estado para controlar el submenú de Cafetería en el Dock
   const [showCafeteriaMenu, setShowCafeteriaMenu] = useState(false);
@@ -486,16 +488,62 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    let mounted = true;
+    const syncAdminSession = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!mounted) return;
+      const role = data.session?.user?.app_metadata?.role;
+      setAdminDesbloqueado(role === 'admin');
+    };
+    void syncAdminSession();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      const role = session?.user?.app_metadata?.role;
+      setAdminDesbloqueado(role === 'admin');
+    });
+
+    return () => {
+      mounted = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (passwordInput === 'Nexus2026Admin*') {
+    const email = emailInput.trim();
+    if (!email || !passwordInput) {
+      setPasswordError('Introduce tu correo y contraseña de administrador.');
+      return;
+    }
+
+    setAuthLoading(true);
+    setPasswordError(null);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password: passwordInput
+      });
+      if (error) {
+        setPasswordError(error.message || 'Credenciales incorrectas.');
+        return;
+      }
+      const role = data.user?.app_metadata?.role;
+      if (role !== 'admin') {
+        await supabase.auth.signOut();
+        setPasswordError('Tu cuenta no tiene permisos de administrador.');
+        return;
+      }
       setAdminDesbloqueado(true);
       setModalAdminOpen(false);
       setPasswordInput('');
-      setPasswordError(false);
-      setShowCafeteriaMenu(false); 
-    } else {
-      setPasswordError(true);
+      setPasswordError(null);
+      setShowCafeteriaMenu(false);
+    } catch (err: any) {
+      setPasswordError(err?.message || 'Error al iniciar sesión.');
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -569,23 +617,36 @@ export default function App() {
 
             <form onSubmit={handlePasswordSubmit} className="space-y-4">
               <p className="text-xs text-slate-400">
-                Introduce la clave de acceso para entrar al panel interno:
+                Inicia sesión con tu cuenta de administrador para entrar al panel interno:
               </p>
 
               <input
-                type="password"
+                type="email"
                 autoFocus
-                placeholder="Contraseña de acceso..."
+                required
+                placeholder="Correo de administrador..."
+                value={emailInput}
+                onChange={(e) => {
+                  setEmailInput(e.target.value);
+                  setPasswordError(null);
+                }}
+                className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white focus:border-cyan-400 outline-none"
+              />
+
+              <input
+                type="password"
+                required
+                placeholder="Contraseña..."
                 value={passwordInput}
                 onChange={(e) => {
                   setPasswordInput(e.target.value);
-                  setPasswordError(false);
+                  setPasswordError(null);
                 }}
                 className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white focus:border-cyan-400 outline-none"
               />
 
               {passwordError && (
-                <p className="text-xs text-rose-400">Contraseña incorrecta.</p>
+                <p className="text-xs text-rose-400">{passwordError}</p>
               )}
 
               <div className="flex justify-between gap-2 pt-2">
@@ -595,7 +656,7 @@ export default function App() {
                     window.location.hash = '';
                     setSubdomainRoute('main');
                     setPasswordInput('');
-                    setPasswordError(false);
+                    setPasswordError(null);
                   }}
                   className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-slate-300 cursor-pointer"
                 >
@@ -603,9 +664,10 @@ export default function App() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md"
+                  disabled={authLoading}
+                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md disabled:opacity-50"
                 >
-                  Entrar
+                  {authLoading ? 'Entrando...' : 'Entrar'}
                 </button>
               </div>
             </form>
@@ -804,14 +866,15 @@ export default function App() {
           
           <div className="pl-2 ml-auto sm:ml-0 border-l border-white/10 flex items-center">
             <button
-              onClick={() => { 
+              onClick={async () => { 
+                await supabase.auth.signOut();
                 setAdminDesbloqueado(false); 
                 setShowCafeteriaMenu(false); 
                 window.location.hash = '';
               }}
               className="flex items-center gap-1 text-slate-400 hover:text-white px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] uppercase font-bold cursor-pointer transition-colors"
             >
-              <X className="h-3 w-3" /> Cerrar
+              <X className="h-3 w-3" /> Cerrar sesión
             </button>
           </div>
         </div>
@@ -1339,23 +1402,36 @@ export default function App() {
 
               <form onSubmit={handlePasswordSubmit} className="space-y-4">
                 <p className="text-xs text-slate-400">
-                  Introduce la clave maestra de gerencia para revelar los accesos internos:
+                  Inicia sesión con tu cuenta de administrador para revelar los accesos internos:
                 </p>
 
                 <input
-                  type="password"
+                  type="email"
                   autoFocus
-                  placeholder="Contraseña maestra..."
+                  required
+                  placeholder="Correo de administrador..."
+                  value={emailInput}
+                  onChange={(e) => {
+                    setEmailInput(e.target.value);
+                    setPasswordError(null);
+                  }}
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white focus:border-cyan-400 outline-none"
+                />
+
+                <input
+                  type="password"
+                  required
+                  placeholder="Contraseña..."
                   value={passwordInput}
                   onChange={(e) => {
                     setPasswordInput(e.target.value);
-                    setPasswordError(false);
+                    setPasswordError(null);
                   }}
                   className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white focus:border-cyan-400 outline-none"
                 />
 
                 {passwordError && (
-                  <p className="text-xs text-rose-400">Contraseña incorrecta.</p>
+                  <p className="text-xs text-rose-400">{passwordError}</p>
                 )}
 
                 <div className="flex justify-end gap-2 pt-2">
@@ -1368,9 +1444,10 @@ export default function App() {
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md"
+                    disabled={authLoading}
+                    className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md disabled:opacity-50"
                   >
-                    Desbloquear
+                    {authLoading ? 'Entrando...' : 'Entrar'}
                   </button>
                 </div>
               </form>

@@ -1,9 +1,16 @@
 // api/sync-receipt.ts
+import { verificarAdminSupabase } from './_supabaseAuth';
+
 declare var process: any;
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const auth = await verificarAdminSupabase(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ error: auth.error });
   }
 
   const token = process.env.LOYVERSE_API_KEY; 

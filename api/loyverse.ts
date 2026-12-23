@@ -1,4 +1,6 @@
 // @ts-nocheck
+import { verificarAdminSupabase } from './_supabaseAuth';
+
 declare const process: { env: { [key: string]: string | undefined } };
 
 const apiKey = (globalThis as any).process?.env?.LOYVERSE_API_KEY || '';
@@ -9,7 +11,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
+    'Authorization, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
   );
 
   if (req.method === 'OPTIONS') {
@@ -18,6 +20,11 @@ export default async function handler(req: any, res: any) {
 
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Método no permitido' });
+  }
+
+  const auth = await verificarAdminSupabase(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ error: auth.error });
   }
 
   if (!apiKey) {
