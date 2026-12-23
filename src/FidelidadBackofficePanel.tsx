@@ -285,7 +285,7 @@ export default function FidelidadBackofficePanel({
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               Genera lotes con QR único (nivel H) y código NX-XXXX en PDF oficial o{' '}
-              <span className="text-emerald-300 font-semibold">JPG para imprenta (85,6 × 54 mm · 1284 × 810 px · ~381 DPI)</span>.
+              <span className="text-emerald-300 font-semibold">JPG para imprenta (85,6 × 54 mm + sangrado 3 mm y marcas de corte · 1524 × 1050 px)</span>.
             </p>
           </div>
         </div>
@@ -513,7 +513,7 @@ export default function FidelidadBackofficePanel({
                             type="button"
                             onClick={() => handleExportarJpg(t)}
                             disabled={procesandoId === t.id}
-                            title="Descargar JPG alta calidad para imprenta (85,6 × 54 mm · 381 DPI)"
+                            title="Descargar JPG alta calidad para imprenta (85,6 × 54 mm + sangrado 3 mm y marcas de corte)"
                             className="px-2 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
                           >
                             <ImageIcon className="h-3.5 w-3.5" />

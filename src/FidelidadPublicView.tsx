@@ -239,7 +239,7 @@ export default function FidelidadPublicView({ tokenQr, onBack }: FidelidadPublic
 
               <div className="text-center space-y-2">
                 <img
-                  src="/logo-nexus-neon.png"
+                  src="/logo-nexus-neon.png?v=3"
                   alt="Café Bar Nexus"
                   className="mx-auto h-24 sm:h-28 w-auto object-contain rounded-xl"
                 />

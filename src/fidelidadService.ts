@@ -34,16 +34,25 @@ export interface ConsultaTarjetaResult {
   movimientos: MovimientoFidelizacion[];
 }
 
-const TEMPLATE_PDF_URL = '/tarjeta-menu-nexus-doble-cara.pdf';
-const FRONT_BG_URL = '/tarjeta-menu-nexus-fondo-delantera.png';
+const TEMPLATE_PDF_URL = '/tarjeta-menu-nexus-doble-cara.pdf?v=3';
+const FRONT_BG_URL = '/tarjeta-menu-nexus-fondo-delantera.png?v=3';
 
 // Dimensiones tarjeta de crédito estándar: 85,6 mm × 54 mm (ratio 1.585:1)
-// A 15 px/mm (~381 DPI): 1284 × 810 px, con margen de seguridad de 2,6 mm (39 px) para imprenta.
+// Con sangrado de 3 mm por cada lado (91,6 × 60 mm) + margen exterior de 5 mm para marcas de corte (101,6 × 70 mm).
+// A 15 px/mm (~381 DPI): 1524 × 1050 px.
+const PT_PER_MM = 72 / 25.4;
 const PX_PER_MM = 15;
 const CARD_WIDTH_MM = 85.6;
 const CARD_HEIGHT_MM = 54;
-const CARD_JPG_WIDTH = Math.round(CARD_WIDTH_MM * PX_PER_MM); // 1284 px
-const CARD_JPG_HEIGHT = Math.round(CARD_HEIGHT_MM * PX_PER_MM); // 810 px
+const BLEED_MM = 3;
+const CROP_MARGIN_MM = 5;
+const TRIM_OFFSET_MM = BLEED_MM + CROP_MARGIN_MM; // 8 mm desde el borde exterior hasta la línea de corte
+
+const SHEET_WIDTH_MM = CARD_WIDTH_MM + TRIM_OFFSET_MM * 2; // 101.6 mm
+const SHEET_HEIGHT_MM = CARD_HEIGHT_MM + TRIM_OFFSET_MM * 2; // 70.0 mm
+
+const CARD_JPG_WIDTH = Math.round(SHEET_WIDTH_MM * PX_PER_MM); // 1524 px
+const CARD_JPG_HEIGHT = Math.round(SHEET_HEIGHT_MM * PX_PER_MM); // 1050 px
 const CARD_JPG_QUALITY = 0.98;
 
 export function getFidelidadUrl(tokenQr: string): string {
@@ -122,18 +131,81 @@ export async function generarPdfTarjetas(
   const outDoc = await PDFDocument.create();
   const fontBold = await outDoc.embedFont(StandardFonts.HelveticaBold);
 
+  const sheetW = SHEET_WIDTH_MM * PT_PER_MM;
+  const sheetH = SHEET_HEIGHT_MM * PT_PER_MM;
+  const bleedOriginX = CROP_MARGIN_MM * PT_PER_MM;
+  const bleedOriginY = CROP_MARGIN_MM * PT_PER_MM;
+  const bleedW = (CARD_WIDTH_MM + BLEED_MM * 2) * PT_PER_MM;
+  const bleedH = (CARD_HEIGHT_MM + BLEED_MM * 2) * PT_PER_MM;
+  const trimX = TRIM_OFFSET_MM * PT_PER_MM;
+  const trimY = TRIM_OFFSET_MM * PT_PER_MM;
+  const trimW = CARD_WIDTH_MM * PT_PER_MM;
+  const trimH = CARD_HEIGHT_MM * PT_PER_MM;
+  const markGap = 1 * PT_PER_MM;
+  const markLen = (CROP_MARGIN_MM - 1) * PT_PER_MM;
+
+  const dibujarMarcasCortePdf = (page: any) => {
+    page.setBleedBox(bleedOriginX, bleedOriginY, bleedW, bleedH);
+    page.setTrimBox(trimX, trimY, trimW, trimH);
+
+    const black = rgb(0, 0, 0);
+    const thickness = 0.5;
+    // Esquinas horizontales (arriba y abajo)
+    const xs = [trimX, trimX + trimW];
+    const ys = [trimY, trimY + trimH];
+    for (const x of xs) {
+      // Abajo
+      page.drawLine({
+        start: { x, y: bleedOriginY - markGap },
+        end: { x, y: bleedOriginY - markGap - markLen },
+        thickness,
+        color: black
+      });
+      // Arriba
+      page.drawLine({
+        start: { x, y: bleedOriginY + bleedH + markGap },
+        end: { x, y: bleedOriginY + bleedH + markGap + markLen },
+        thickness,
+        color: black
+      });
+    }
+    for (const y of ys) {
+      // Izquierda
+      page.drawLine({
+        start: { x: bleedOriginX - markGap, y },
+        end: { x: bleedOriginX - markGap - markLen, y },
+        thickness,
+        color: black
+      });
+      // Derecha
+      page.drawLine({
+        start: { x: bleedOriginX + bleedW + markGap, y },
+        end: { x: bleedOriginX + bleedW + markGap + markLen, y },
+        thickness,
+        color: black
+      });
+    }
+  };
+
+  const [tplFrontEmbedded, tplBackEmbedded] = await outDoc.embedPdf(templateDoc, [0, 1]);
+
   for (const tarjeta of tarjetas) {
-    const [frontPage, backPage] = await outDoc.copyPages(templateDoc, [0, 1]);
+    const frontPage = outDoc.addPage([sheetW, sheetH]);
+    frontPage.drawPage(tplFrontEmbedded, {
+      x: bleedOriginX,
+      y: bleedOriginY,
+      width: bleedW,
+      height: bleedH
+    });
 
     // Generar QR con alta corrección de errores (nivel H) en alta resolución
     const qrDataUrl = await generarQrDataUrl(tarjeta.token_qr, 600);
     const qrBytes = dataUrlToUint8Array(qrDataUrl);
     const qrImage = await outDoc.embedPng(qrBytes);
 
-    // Dimensiones de la página delantera: 259.65 x 170.08 pt
-    // Zona lateral izquierda libre (sin tapar el logo Nexus ni "TARJETA DE MENÚS" / lema / dirección)
-    const quietZoneX = 10;
-    const quietZoneY = 72;
+    // Posición dentro del área de corte (desplazada bleedOriginX, bleedOriginY)
+    const quietZoneX = bleedOriginX + 10;
+    const quietZoneY = bleedOriginY + 72;
     const quietZoneSize = 48;
     const qrPadding = 3.5;
 
@@ -183,8 +255,16 @@ export async function generarPdfTarjetas(
       color: rgb(0.99, 0.83, 0.3)
     });
 
-    outDoc.addPage(frontPage);
-    outDoc.addPage(backPage);
+    dibujarMarcasCortePdf(frontPage);
+
+    const backPage = outDoc.addPage([sheetW, sheetH]);
+    backPage.drawPage(tplBackEmbedded, {
+      x: bleedOriginX,
+      y: bleedOriginY,
+      width: bleedW,
+      height: bleedH
+    });
+    dibujarMarcasCortePdf(backPage);
   }
 
   const pdfBytes = await outDoc.save();
@@ -243,11 +323,49 @@ function descargarBlob(blob: Blob, nombreArchivo: string): void {
 }
 
 function mmToPxX(mmFromCenter: number): number {
-  return (CARD_WIDTH_MM / 2 + mmFromCenter) * PX_PER_MM;
+  return (SHEET_WIDTH_MM / 2 + mmFromCenter) * PX_PER_MM;
 }
 
 function mmToPxY(mmFromCenterUp: number): number {
-  return (CARD_HEIGHT_MM / 2 - mmFromCenterUp) * PX_PER_MM;
+  return (SHEET_HEIGHT_MM / 2 - mmFromCenterUp) * PX_PER_MM;
+}
+
+function dibujarMarcasCorteCanvas(ctx: CanvasRenderingContext2D): void {
+  const bleedLeft = CROP_MARGIN_MM * PX_PER_MM;
+  const bleedTop = CROP_MARGIN_MM * PX_PER_MM;
+  const bleedRight = (CROP_MARGIN_MM + CARD_WIDTH_MM + BLEED_MM * 2) * PX_PER_MM;
+  const bleedBottom = (CROP_MARGIN_MM + CARD_HEIGHT_MM + BLEED_MM * 2) * PX_PER_MM;
+
+  const trimLeft = TRIM_OFFSET_MM * PX_PER_MM;
+  const trimTop = TRIM_OFFSET_MM * PX_PER_MM;
+  const trimRight = (TRIM_OFFSET_MM + CARD_WIDTH_MM) * PX_PER_MM;
+  const trimBottom = (TRIM_OFFSET_MM + CARD_HEIGHT_MM) * PX_PER_MM;
+
+  const gap = 1 * PX_PER_MM;
+  const len = (CROP_MARGIN_MM - 1) * PX_PER_MM;
+
+  ctx.save();
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 2;
+
+  for (const x of [trimLeft, trimRight]) {
+    ctx.beginPath();
+    ctx.moveTo(x, bleedTop - gap);
+    ctx.lineTo(x, bleedTop - gap - len);
+    ctx.moveTo(x, bleedBottom + gap);
+    ctx.lineTo(x, bleedBottom + gap + len);
+    ctx.stroke();
+  }
+
+  for (const y of [trimTop, trimBottom]) {
+    ctx.beginPath();
+    ctx.moveTo(bleedLeft - gap, y);
+    ctx.lineTo(bleedLeft - gap - len, y);
+    ctx.moveTo(bleedRight + gap, y);
+    ctx.lineTo(bleedRight + gap + len, y);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function dibujarTextoDorado(
@@ -301,18 +419,45 @@ async function renderizarCaraDelanteraJpgBlob(tarjeta: TarjetaFidelizacion): Pro
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Contexto Canvas 2D no disponible.');
 
-  ctx.fillStyle = '#121617';
+  // Fondo blanco exterior para marcas de corte + sangrado de 3 mm
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
 
+  const bleedPx = BLEED_MM * PX_PER_MM;
+  const trimX = TRIM_OFFSET_MM * PX_PER_MM;
+  const trimY = TRIM_OFFSET_MM * PX_PER_MM;
+  const trimW = Math.round(CARD_WIDTH_MM * PX_PER_MM);
+  const trimH = Math.round(CARD_HEIGHT_MM * PX_PER_MM);
+  const bleedX = CROP_MARGIN_MM * PX_PER_MM;
+  const bleedY = CROP_MARGIN_MM * PX_PER_MM;
+  const bleedW = trimW + bleedPx * 2;
+  const bleedH = trimH + bleedPx * 2;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(bleedX, bleedY, bleedW, bleedH);
+  ctx.clip();
+
+  ctx.fillStyle = '#121617';
+  ctx.fillRect(bleedX, bleedY, bleedW, bleedH);
+
   const bgImg = await cargarImagen(FRONT_BG_URL);
-  ctx.drawImage(bgImg, 0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
+  // Dibujar imagen en el área de corte y extender los bordes 3 mm hacia el sangrado
+  ctx.drawImage(bgImg, trimX, trimY, trimW, trimH);
+  // Borde superior e inferior extendidos 3 mm
+  ctx.drawImage(bgImg, 0, 0, bgImg.width, 2, trimX, bleedY, trimW, bleedPx);
+  ctx.drawImage(bgImg, 0, bgImg.height - 2, bgImg.width, 2, trimX, trimY + trimH, trimW, bleedPx);
+  // Borde izquierdo y derecho extendidos 3 mm
+  ctx.drawImage(bgImg, 0, 0, 2, bgImg.height, bleedX, bleedY, bleedPx, bleedH);
+  ctx.drawImage(bgImg, bgImg.width - 2, 0, 2, bgImg.height, trimX + trimW, bleedY, bleedPx, bleedH);
+  ctx.restore();
 
   // QR único de gran tamaño (16 × 16 mm = 240 × 240 px a 381 DPI) en zona lateral izquierda libre
   const qrDataUrl = await generarQrDataUrl(tarjeta.token_qr, 640);
   const qrImg = await cargarImagen(qrDataUrl);
   const qrBoxSize = 240;
-  const qrBoxX = 48;
-  const qrBoxY = 225;
+  const qrBoxX = trimX + 48;
+  const qrBoxY = trimY + 225;
   const qrPad = 14;
 
   ctx.save();
@@ -377,6 +522,8 @@ async function renderizarCaraDelanteraJpgBlob(tarjeta: TarjetaFidelizacion): Pro
   ctx.fillText('Café Bar Nexus · Polígono Chinales 45, Córdoba', mmToPxX(0), mmToPxY(-23.0));
   ctx.restore();
 
+  dibujarMarcasCorteCanvas(ctx);
+
   return canvasToJpegBlob(canvas, CARD_JPG_QUALITY);
 }
 
@@ -387,21 +534,30 @@ async function renderizarCaraTraseraJpgBlob(): Promise<Blob> {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Contexto Canvas 2D no disponible.');
 
-  // Fondo oscuro mate con viñeta sutil
-  ctx.fillStyle = '#131718';
+  // Fondo blanco exterior para marcas de corte
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
+
+  const bleedX = CROP_MARGIN_MM * PX_PER_MM;
+  const bleedY = CROP_MARGIN_MM * PX_PER_MM;
+  const bleedW = Math.round((CARD_WIDTH_MM + BLEED_MM * 2) * PX_PER_MM);
+  const bleedH = Math.round((CARD_HEIGHT_MM + BLEED_MM * 2) * PX_PER_MM);
+
+  // Fondo oscuro mate con viñeta sutil extendido al sangrado de 3 mm
+  ctx.fillStyle = '#131718';
+  ctx.fillRect(bleedX, bleedY, bleedW, bleedH);
   const grad = ctx.createRadialGradient(
     CARD_JPG_WIDTH / 2,
     CARD_JPG_HEIGHT / 2,
     120,
     CARD_JPG_WIDTH / 2,
     CARD_JPG_HEIGHT / 2,
-    CARD_JPG_WIDTH * 0.72
+    bleedW * 0.72
   );
   grad.addColorStop(0, 'rgba(255, 255, 255, 0.03)');
   grad.addColorStop(1, 'rgba(0, 0, 0, 0.35)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, CARD_JPG_WIDTH, CARD_JPG_HEIGHT);
+  ctx.fillRect(bleedX, bleedY, bleedW, bleedH);
 
   // Marco dorado con margen de seguridad de 2,6 mm (39 px) respecto al corte (85,6 × 54 mm)
   const borderX = mmToPxX(-40.2);
@@ -491,6 +647,8 @@ async function renderizarCaraTraseraJpgBlob(): Promise<Blob> {
   ctx.fillStyle = '#A8A899';
   ctx.fillText('Café Bar Nexus · Polígono Chinales 45, Córdoba', mmToPxX(0), mmToPxY(-21.6));
   ctx.restore();
+
+  dibujarMarcasCorteCanvas(ctx);
 
   return canvasToJpegBlob(canvas, CARD_JPG_QUALITY);
 }
