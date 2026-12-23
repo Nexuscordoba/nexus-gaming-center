@@ -148,6 +148,25 @@ export default function MenuDelDiaModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [abierto, onCerrar]);
 
+  const diasMenuActivos = useMemo(() => {
+    return DIAS_SEMANA_LABORABLES.filter((def) => {
+      const found = menusSemanales.find(
+        (m) => m.dia_semana.toLowerCase() === def.dia_semana.toLowerCase()
+      );
+      return found ? found.activo !== false : true;
+    });
+  }, [menusSemanales]);
+
+  useEffect(() => {
+    if (loading || diasMenuActivos.length === 0) return;
+    const sigueActivo = diasMenuActivos.some(
+      (d) => d.dia_semana.toLowerCase() === diaSeleccionado.toLowerCase()
+    );
+    if (!sigueActivo) {
+      setDiaSeleccionado(diasMenuActivos[0].dia_semana);
+    }
+  }, [loading, diasMenuActivos, diaSeleccionado]);
+
   const diaActualObj = useMemo(() => {
     return (
       menusSemanales.find((d) => d.dia_semana.toLowerCase() === diaSeleccionado.toLowerCase()) || {
@@ -270,7 +289,7 @@ export default function MenuDelDiaModal({
 
           {/* SELECTOR DE DÍAS DE LA SEMANA */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {DIAS_SEMANA_LABORABLES.map((def) => {
+            {diasMenuActivos.map((def) => {
               const diaObj = menusSemanales.find(
                 (m) => m.dia_semana.toLowerCase() === def.dia_semana.toLowerCase()
               );

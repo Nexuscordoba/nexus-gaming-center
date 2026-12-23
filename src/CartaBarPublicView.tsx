@@ -220,6 +220,25 @@ export default function CartaBarPublicView({
     };
   }, []);
 
+  const diasMenuActivos = useMemo(() => {
+    return DIAS_SEMANA_LABORABLES.filter((d) => {
+      const found = menusSemanales.find(
+        (m) => m.dia_semana.toLowerCase() === d.dia_semana.toLowerCase()
+      );
+      return found ? found.activo !== false : true;
+    });
+  }, [menusSemanales]);
+
+  useEffect(() => {
+    if (loadingMenuSemanal || diasMenuActivos.length === 0) return;
+    const sigueActivo = diasMenuActivos.some(
+      (d) => d.dia_semana.toLowerCase() === diaMenuActivo.toLowerCase()
+    );
+    if (!sigueActivo) {
+      setDiaMenuActivo(diasMenuActivos[0].dia_semana);
+    }
+  }, [loadingMenuSemanal, diasMenuActivos, diaMenuActivo]);
+
   const menuDiaSeleccionadoObj = useMemo(() => {
     return (
       menusSemanales.find((d) => d.dia_semana.toLowerCase() === diaMenuActivo.toLowerCase()) || {
@@ -234,9 +253,10 @@ export default function CartaBarPublicView({
   }, [menusSemanales, diaMenuActivo]);
 
   const tienePlatosMenuDia =
-    menuDiaSeleccionadoObj.primeros.length > 0 ||
-    menuDiaSeleccionadoObj.segundos.length > 0 ||
-    menuDiaSeleccionadoObj.postres.length > 0;
+    menuDiaSeleccionadoObj.activo !== false &&
+    (menuDiaSeleccionadoObj.primeros.length > 0 ||
+      menuDiaSeleccionadoObj.segundos.length > 0 ||
+      menuDiaSeleccionadoObj.postres.length > 0);
 
   const cartaCompleta = useMemo(() => construirCartaPublica(productosDB), [productosDB]);
 
@@ -544,7 +564,7 @@ export default function CartaBarPublicView({
                   Menú de esta semana
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {DIAS_SEMANA_LABORABLES.map((d) => (
+                  {diasMenuActivos.map((d) => (
                     <button
                       key={d.dia_semana}
                       type="button"
@@ -565,6 +585,26 @@ export default function CartaBarPublicView({
                 <div className="py-6 text-xs text-slate-400 flex items-center gap-2">
                   <Soup className="h-4 w-4 animate-pulse text-amber-400" />
                   <span>Cargando menú del día actualizado desde cocina...</span>
+                </div>
+              ) : diasMenuActivos.length === 0 || menuDiaSeleccionadoObj.activo === false ? (
+                <div className="rounded-xl border border-slate-700/60 bg-slate-900/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    <strong className="block text-slate-100 mb-0.5">
+                      Menú del día cerrado esta semana
+                    </strong>
+                    <span>
+                      No hay días activos configurados para el menú diario en este momento. Consulta nuestra carta o pregúntanos por WhatsApp.
+                    </span>
+                  </div>
+                  <a
+                    href="https://wa.me/34624262059?text=Hola%2C%20%C2%BFten%C3%A9is%20men%C3%BA%20del%20d%C3%ADa%20disponible%20hoy%3F"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 px-3.5 py-2 text-xs font-bold text-emerald-200 transition-colors"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>Consultar</span>
+                  </a>
                 </div>
               ) : !tienePlatosMenuDia ? (
                 <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
