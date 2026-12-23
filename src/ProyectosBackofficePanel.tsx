@@ -1,24 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
   Calendar,
   Check,
   CheckCircle2,
-  Clock,
-  Columns3,
   Edit3,
   Euro,
   FolderKanban,
   LayoutList,
   MessageSquare,
+  PauseCircle,
   Plus,
   RefreshCw,
   Search,
   Send,
   Trash2,
+  TrendingUp,
   User,
-  X
+  X,
+  Columns3
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -57,6 +57,7 @@ export interface ProyectoSeguimiento {
   responsable: string;
   fecha_limite: string | null;
   presupuesto_estimado: number | null;
+  ganancia: number;
   siguiente_paso: string;
   notas: string;
   comentarios: ComentarioProyecto[];
@@ -99,7 +100,7 @@ const ESTADOS: Array<{
   },
   {
     id: 'presupuestado',
-    label: 'Presupuestado',
+    label: 'Coste',
     badgeClass: 'bg-violet-500/20 text-violet-300 border-violet-500/40',
     activeBtnClass: 'bg-violet-600 text-white border-violet-400',
     columnBorderClass: 'border-violet-500/40'
@@ -186,6 +187,10 @@ function normalizarProyecto(raw: any): ProyectoSeguimiento {
       raw.presupuesto_estimado !== null && raw.presupuesto_estimado !== undefined
         ? Number(raw.presupuesto_estimado)
         : null,
+    ganancia:
+      raw.ganancia !== null && raw.ganancia !== undefined && !Number.isNaN(Number(raw.ganancia))
+        ? Number(raw.ganancia)
+        : 0,
     siguiente_paso: String(raw.siguiente_paso || ''),
     notas: String(raw.notas || ''),
     comentarios: normalizarComentarios(raw.comentarios),
@@ -226,6 +231,44 @@ function estadoFechaLimite(fechaLimite: string | null, estado: EstadoProyecto): 
   return 'normal';
 }
 
+function calcularRentabilidad(costeRaw: number | null, gananciaRaw: number) {
+  const coste = costeRaw !== null && !Number.isNaN(costeRaw) ? costeRaw : 0;
+  const ganancia = !Number.isNaN(gananciaRaw) ? gananciaRaw : 0;
+  const beneficioNeto = ganancia - coste;
+  const rentabilidadPct = coste > 0 ? ((ganancia - coste) / coste) * 100 : null;
+
+  let colorClass = 'text-slate-300';
+  let badgeClass = 'border-slate-600/40 bg-slate-700/40 text-slate-300';
+
+  if (beneficioNeto > 0) {
+    colorClass = 'text-emerald-400';
+    badgeClass = 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
+  } else if (beneficioNeto < 0) {
+    colorClass = 'text-rose-400';
+    badgeClass = 'border-rose-500/40 bg-rose-500/15 text-rose-300';
+  }
+
+  return { coste, ganancia, beneficioNeto, rentabilidadPct, colorClass, badgeClass };
+}
+
+function formatearMoneda(valor: number, conSigno = false): string {
+  const abs = Math.abs(valor).toLocaleString('es-ES', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  });
+  if (conSigno) {
+    const signo = valor > 0 ? '+' : valor < 0 ? '-' : '';
+    return `${signo}${abs} €`;
+  }
+  return `${valor < 0 ? '-' : ''}${abs} €`;
+}
+
+function formatearPorcentaje(pct: number | null): string {
+  if (pct === null || Number.isNaN(pct)) return '—';
+  const signo = pct > 0 ? '+' : '';
+  return `${signo}${pct.toFixed(1).replace('.', ',')}%`;
+}
+
 interface FormProyectoState {
   titulo: string;
   categoria: CategoriaProyecto;
@@ -234,6 +277,7 @@ interface FormProyectoState {
   responsable: string;
   fecha_limite: string;
   presupuesto_estimado: string;
+  ganancia: string;
   siguiente_paso: string;
   notas: string;
 }
@@ -246,6 +290,7 @@ const FORM_INICIAL: FormProyectoState = {
   responsable: '',
   fecha_limite: '',
   presupuesto_estimado: '',
+  ganancia: '',
   siguiente_paso: '',
   notas: ''
 };
@@ -256,7 +301,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
   const [guardando, setGuardando] = useState(false);
 
   const [busqueda, setBusqueda] = useState('');
-  const [filtroEstado, setFiltroEstado] = useState<EstadoProyecto | 'todos'>('todos');
+  const [filtroEstado, setFiltroEstado] = useState<EstadoProyecto | 'todos' | 'activos'>('todos');
   const [filtroPrioridad, setFiltroPrioridad] = useState<PrioridadProyecto | 'todas'>('todas');
   const [vistaEscritorio, setVistaEscritorio] = useState<'kanban' | 'lista'>('kanban');
 
@@ -306,26 +351,34 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
   const kpis = useMemo(() => {
     let activos = 0;
     let enMarcha = 0;
-    let altaPrioridad = 0;
-    let vencidosOProximos = 0;
+    let pausados = 0;
+    let completados = 0;
 
     for (const p of proyectos) {
       if (p.estado !== 'finalizado') {
         activos += 1;
-        if (p.prioridad === 'alta') altaPrioridad += 1;
-        const plazo = estadoFechaLimite(p.fecha_limite, p.estado);
-        if (plazo === 'vencido' || plazo === 'proximo') vencidosOProximos += 1;
+      } else {
+        completados += 1;
       }
       if (p.estado === 'en_marcha') enMarcha += 1;
+      if (p.estado === 'pausado') pausados += 1;
     }
 
-    return { activos, enMarcha, altaPrioridad, vencidosOProximos };
+    return { activos, enMarcha, pausados, completados };
   }, [proyectos]);
+
+  const toggleFiltroEstadoKpi = (estado: EstadoProyecto | 'activos') => {
+    setFiltroEstado((prev) => (prev === estado ? 'todos' : estado));
+  };
 
   const proyectosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return proyectos.filter((p) => {
-      if (filtroEstado !== 'todos' && p.estado !== filtroEstado) return false;
+      if (filtroEstado === 'activos') {
+        if (p.estado === 'finalizado') return false;
+      } else if (filtroEstado !== 'todos' && p.estado !== filtroEstado) {
+        return false;
+      }
       if (filtroPrioridad !== 'todas' && p.prioridad !== filtroPrioridad) return false;
       if (!q) return true;
 
@@ -343,6 +396,16 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
       );
     });
   }, [proyectos, busqueda, filtroEstado, filtroPrioridad]);
+
+  const resumenFinanciero = useMemo(() => {
+    let costeTotal = 0;
+    let gananciaTotal = 0;
+    for (const p of proyectosFiltrados) {
+      costeTotal += p.presupuesto_estimado ?? 0;
+      gananciaTotal += p.ganancia ?? 0;
+    }
+    return calcularRentabilidad(costeTotal, gananciaTotal);
+  }, [proyectosFiltrados]);
 
   const abrirNuevoProyecto = () => {
     setProyectoEditandoId(null);
@@ -365,6 +428,10 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
         p.presupuesto_estimado !== null && !Number.isNaN(p.presupuesto_estimado)
           ? String(p.presupuesto_estimado)
           : '',
+      ganancia:
+        p.ganancia !== null && p.ganancia !== undefined && !Number.isNaN(p.ganancia)
+          ? String(p.ganancia)
+          : '0',
       siguiente_paso: p.siguiente_paso,
       notas: p.notas
     });
@@ -394,13 +461,21 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
       return;
     }
 
-    const presupuestoNum =
+    const costeNum =
       form.presupuesto_estimado.trim() === ''
         ? null
         : Number(form.presupuesto_estimado.replace(',', '.'));
 
-    if (presupuestoNum !== null && Number.isNaN(presupuestoNum)) {
-      notificar('El presupuesto estimado debe ser un número válido.', 'error');
+    if (costeNum !== null && Number.isNaN(costeNum)) {
+      notificar('El coste debe ser un número válido.', 'error');
+      return;
+    }
+
+    const gananciaNum =
+      form.ganancia.trim() === '' ? 0 : Number(form.ganancia.replace(',', '.'));
+
+    if (Number.isNaN(gananciaNum)) {
+      notificar('La ganancia debe ser un número válido.', 'error');
       return;
     }
 
@@ -413,9 +488,10 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
         p_prioridad: form.prioridad,
         p_responsable: form.responsable.trim(),
         p_fecha_limite: form.fecha_limite ? form.fecha_limite : null,
-        p_presupuesto_estimado: presupuestoNum,
+        p_presupuesto_estimado: costeNum,
         p_siguiente_paso: form.siguiente_paso.trim(),
-        p_notas: form.notas.trim()
+        p_notas: form.notas.trim(),
+        p_ganancia: gananciaNum
       };
 
       if (proyectoEditandoId) {
@@ -565,6 +641,8 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
     const prioridadInfo = PRIORIDAD_MAP[p.prioridad];
     const plazo = estadoFechaLimite(p.fecha_limite, p.estado);
     const ultimoComentario = p.comentarios[0] || null;
+    const finanzas = calcularRentabilidad(p.presupuesto_estimado, p.ganancia);
+    const mostrarFinanzas = p.presupuesto_estimado !== null || p.ganancia !== 0;
 
     return (
       <button
@@ -595,7 +673,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
 
         <div>
           <h3 className="text-base font-black text-white leading-snug">{p.titulo}</h3>
-          {(p.responsable || p.fecha_limite || p.presupuesto_estimado !== null) && (
+          {(p.responsable || p.fecha_limite) && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
               {p.responsable && (
                 <span className="inline-flex items-center gap-1">
@@ -618,15 +696,24 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
                   {plazo === 'vencido' ? ' (Vencido)' : ''}
                 </span>
               )}
-              {p.presupuesto_estimado !== null && (
-                <span className="inline-flex items-center gap-0.5 text-emerald-300 font-semibold">
-                  <Euro className="h-3.5 w-3.5" />
-                  {p.presupuesto_estimado.toLocaleString('es-ES', {
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 2
-                  })}
-                </span>
-              )}
+            </div>
+          )}
+
+          {mostrarFinanzas && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-0.5 font-semibold text-slate-300">
+                <Euro className="h-3 w-3 text-slate-400" />
+                Coste: {formatearMoneda(finanzas.coste)}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-0.5 font-semibold text-slate-200">
+                Ganancia: {formatearMoneda(finanzas.ganancia)}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-bold ${finanzas.badgeClass}`}
+              >
+                <TrendingUp className="h-3 w-3" />
+                {formatearMoneda(finanzas.beneficioNeto, true)} ({formatearPorcentaje(finanzas.rentabilidadPct)})
+              </span>
             </div>
           )}
         </div>
@@ -700,38 +787,104 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
         </div>
       </div>
 
-      {/* KPIs compactos */}
+      {/* KPIs seleccionables como filtro de estado */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-            <FolderKanban className="h-3.5 w-3.5" />
-            <span>Total activos</span>
-          </div>
-          <p className="mt-1.5 text-2xl font-black text-white">{kpis.activos}</p>
-        </div>
+        {[
+          {
+            id: 'activos' as const,
+            label: 'Activos',
+            valor: kpis.activos,
+            icon: FolderKanban,
+            baseClass: 'border-indigo-500/30 bg-indigo-500/10 hover:border-indigo-400/60',
+            activeClass: 'border-indigo-400 bg-indigo-500/25 ring-2 ring-indigo-400/60 shadow-lg shadow-indigo-500/15',
+            textClass: 'text-indigo-300'
+          },
+          {
+            id: 'en_marcha' as const,
+            label: 'En marcha',
+            valor: kpis.enMarcha,
+            icon: CheckCircle2,
+            baseClass: 'border-emerald-500/30 bg-emerald-500/10 hover:border-emerald-400/60',
+            activeClass: 'border-emerald-400 bg-emerald-500/25 ring-2 ring-emerald-400/60 shadow-lg shadow-emerald-500/15',
+            textClass: 'text-emerald-300'
+          },
+          {
+            id: 'pausado' as const,
+            label: 'En pausa',
+            valor: kpis.pausados,
+            icon: PauseCircle,
+            baseClass: 'border-amber-500/30 bg-amber-500/10 hover:border-amber-400/60',
+            activeClass: 'border-amber-400 bg-amber-500/25 ring-2 ring-amber-400/60 shadow-lg shadow-amber-500/15',
+            textClass: 'text-amber-300'
+          },
+          {
+            id: 'finalizado' as const,
+            label: 'Completados',
+            valor: kpis.completados,
+            icon: Check,
+            baseClass: 'border-teal-500/30 bg-teal-500/10 hover:border-teal-400/60',
+            activeClass: 'border-teal-400 bg-teal-500/25 ring-2 ring-teal-400/60 shadow-lg shadow-teal-500/15',
+            textClass: 'text-teal-300'
+          }
+        ].map((kpi) => {
+          const Icon = kpi.icon;
+          const activo = filtroEstado === kpi.id;
+          return (
+            <button
+              key={kpi.id}
+              type="button"
+              onClick={() => toggleFiltroEstadoKpi(kpi.id)}
+              aria-pressed={activo}
+              className={`text-left rounded-2xl border p-3.5 sm:p-4 transition-all cursor-pointer ${
+                activo ? kpi.activeClass : kpi.baseClass
+              }`}
+            >
+              <div className={`flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider ${kpi.textClass}`}>
+                <span className="flex items-center gap-1.5">
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{kpi.label}</span>
+                </span>
+                {activo && (
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-black text-white">
+                    Filtro
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-2xl font-black text-white">{kpi.valor}</p>
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>En marcha</span>
-          </div>
-          <p className="mt-1.5 text-2xl font-black text-white">{kpis.enMarcha}</p>
+      {/* Resumen financiero acumulado */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+          <TrendingUp className="h-4 w-4 text-indigo-400" />
+          <span>Resumen financiero ({proyectosFiltrados.length})</span>
         </div>
-
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-300">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            <span>Alta prioridad</span>
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <div>
+            <span className="text-slate-400 mr-1.5">Coste total:</span>
+            <span className="font-black text-white">{formatearMoneda(resumenFinanciero.coste)}</span>
           </div>
-          <p className="mt-1.5 text-2xl font-black text-white">{kpis.altaPrioridad}</p>
-        </div>
-
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-            <Clock className="h-3.5 w-3.5" />
-            <span>Vencidos / 7 días</span>
+          <div>
+            <span className="text-slate-400 mr-1.5">Ganancia total:</span>
+            <span className="font-black text-white">{formatearMoneda(resumenFinanciero.ganancia)}</span>
           </div>
-          <p className="mt-1.5 text-2xl font-black text-white">{kpis.vencidosOProximos}</p>
+          <div>
+            <span className="text-slate-400 mr-1.5">Beneficio neto:</span>
+            <span className={`font-black ${resumenFinanciero.colorClass}`}>
+              {formatearMoneda(resumenFinanciero.beneficioNeto, true)}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-400 mr-1.5">Rentabilidad:</span>
+            <span
+              className={`inline-flex items-center rounded-lg border px-2 py-0.5 font-black ${resumenFinanciero.badgeClass}`}
+            >
+              {formatearPorcentaje(resumenFinanciero.rentabilidadPct)}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -1145,7 +1298,7 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-300 mb-1">
                       Responsable
@@ -1174,22 +1327,76 @@ export default function ProyectosBackofficePanel({ notificar }: ProyectosBackoff
                       className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
                     />
                   </div>
+                </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1">
-                      Presupuesto (€)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={form.presupuesto_estimado}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, presupuesto_estimado: e.target.value }))
-                      }
-                      placeholder="0.00"
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
-                    />
+                {/* Coste, Ganancia y cálculo automático de Rentabilidad */}
+                <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 mb-1">
+                        Coste (€)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={form.presupuesto_estimado}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, presupuesto_estimado: e.target.value }))
+                        }
+                        placeholder="0.00"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 mb-1">
+                        Ganancia (€)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={form.ganancia}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, ganancia: e.target.value }))
+                        }
+                        placeholder="0.00"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
                   </div>
+
+                  {(() => {
+                    const costeForm =
+                      form.presupuesto_estimado.trim() === ''
+                        ? 0
+                        : Number(form.presupuesto_estimado.replace(',', '.'));
+                    const gananciaForm =
+                      form.ganancia.trim() === ''
+                        ? 0
+                        : Number(form.ganancia.replace(',', '.'));
+                    const prevFinanzas = calcularRentabilidad(
+                      Number.isNaN(costeForm) ? 0 : costeForm,
+                      Number.isNaN(gananciaForm) ? 0 : gananciaForm
+                    );
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-xs">
+                        <div>
+                          <span className="text-slate-400 mr-1.5">Beneficio neto:</span>
+                          <span className={`font-black ${prevFinanzas.colorClass}`}>
+                            {formatearMoneda(prevFinanzas.beneficioNeto, true)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-slate-400">Rentabilidad:</span>
+                          <span
+                            className={`inline-flex items-center rounded-lg border px-2 py-0.5 font-black ${prevFinanzas.badgeClass}`}
+                          >
+                            {formatearPorcentaje(prevFinanzas.rentabilidadPct)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Siguiente paso */}

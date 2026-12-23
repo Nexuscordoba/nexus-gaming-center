@@ -59,7 +59,12 @@ import {
   AlertTriangle,
   CheckCircle2,
   Database,
-  Mail
+  Mail,
+  Menu,
+  ChevronDown,
+  Sun,
+  Moon,
+  Lock
 } from 'lucide-react';
 import {
   BUCKET_EMPLEADO_DOCUMENTOS,
@@ -528,14 +533,129 @@ const esErrorColumnaFaltanteSupabase = (err: any): boolean => {
   );
 };
 
+type BackofficeTabId =
+  | 'resumen'
+  | 'tickets'
+  | 'articulos'
+  | 'inventario'
+  | 'guisos'
+  | 'mesas'
+  | 'navidad'
+  | 'eventos'
+  | 'escape'
+  | 'fidelidad'
+  | 'proyectos'
+  | 'empleados'
+  | 'configuracion'
+  | 'gastos';
+
+interface NavItemConfig {
+  id: BackofficeTabId;
+  label: string;
+  emoji: string;
+}
+
+interface NavGroupConfig {
+  id: string;
+  label: string;
+  emoji: string;
+  items: NavItemConfig[];
+}
+
+const NAV_RESUMEN_ITEM: NavItemConfig = { id: 'resumen', label: 'Resumen', emoji: '📊' };
+
+const NAV_GRUPOS: NavGroupConfig[] = [
+  {
+    id: 'operativa',
+    label: 'Operativa',
+    emoji: '🍽️',
+    items: [
+      { id: 'articulos', label: 'Artículos', emoji: '🍔' },
+      { id: 'inventario', label: 'Stock', emoji: '📦' },
+      { id: 'guisos', label: 'Guisos', emoji: '🍲' },
+      { id: 'mesas', label: 'Mesas', emoji: '🪑' }
+    ]
+  },
+  {
+    id: 'finanzas',
+    label: 'Finanzas',
+    emoji: '💶',
+    items: [
+      { id: 'tickets', label: 'Facturas', emoji: '🧾' },
+      { id: 'gastos', label: 'Ingresos y Gastos', emoji: '💶' },
+      { id: 'configuracion', label: 'Fiscal y Backup', emoji: '⚙️' }
+    ]
+  },
+  {
+    id: 'ocio',
+    label: 'Eventos & Ocio',
+    emoji: '🎟️',
+    items: [
+      { id: 'navidad', label: 'Navidad', emoji: '🎄' },
+      { id: 'eventos', label: 'Eventos', emoji: '🎲' },
+      { id: 'escape', label: 'Escape Lab', emoji: '🔐' },
+      { id: 'fidelidad', label: 'Fidelidad', emoji: '🎁' }
+    ]
+  },
+  {
+    id: 'gestion',
+    label: 'Gestión',
+    emoji: '📋',
+    items: [
+      { id: 'proyectos', label: 'Proyectos', emoji: '📋' },
+      { id: 'empleados', label: 'Empleados', emoji: '👥' }
+    ]
+  }
+];
+
 export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: BackofficeProps) {
   const [adminVerificado, setAdminVerificado] = useState<{ nombre: string; rol: string } | null>(null);
   const [pinAcceso, setPinAcceso] = useState('');
   const [errorPin, setErrorPin] = useState('');
 
-  const [tabActiva, setTabActiva] = useState<
-    'resumen' | 'tickets' | 'articulos' | 'inventario' | 'guisos' | 'mesas' | 'navidad' | 'eventos' | 'escape' | 'fidelidad' | 'proyectos' | 'empleados' | 'configuracion' | 'gastos'
-  >(initialTab);
+  const [tabActiva, setTabActiva] = useState<BackofficeTabId>(initialTab);
+  const [dropdownAbierto, setDropdownAbierto] = useState<string | null>(null);
+  const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setDropdownAbierto(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDropdownAbierto(null);
+        setMenuMovilAbierto(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  const seccionActivaInfo = useMemo(() => {
+    if (tabActiva === NAV_RESUMEN_ITEM.id) {
+      return { ...NAV_RESUMEN_ITEM, grupoId: null as string | null };
+    }
+    for (const grupo of NAV_GRUPOS) {
+      const found = grupo.items.find((item) => item.id === tabActiva);
+      if (found) {
+        return { ...found, grupoId: grupo.id };
+      }
+    }
+    return { ...NAV_RESUMEN_ITEM, grupoId: null as string | null };
+  }, [tabActiva]);
+
+  const seleccionarSeccion = (id: BackofficeTabId) => {
+    setTabActiva(id);
+    setDropdownAbierto(null);
+    setMenuMovilAbierto(false);
+  };
 
   const [temaBackoffice, setTemaBackoffice] = useState<'claro' | 'oscuro'>(() => {
     try {
@@ -5054,75 +5174,129 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
       {/* BARRA DE NAVEGACIÓN SUPERIOR COMPACTA */}
       <header
-        className={`w-full backdrop-blur border-b px-4 py-2.5 sticky top-0 z-30 ${
+        className={`w-full backdrop-blur border-b sticky top-0 z-30 ${
           temaBackoffice === 'claro'
             ? 'bg-white/95 border-slate-200 shadow-xs'
             : 'bg-[#0f172a]/95 border-slate-800'
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {/* ESCRITORIO (md en adelante): 1 sola fila limpia */}
+        <div className="hidden md:flex items-center justify-between gap-3 h-14 px-4">
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shadow">
               N
             </div>
             <div className="leading-tight">
-              <h1 className="font-black text-sm tracking-tight text-white">NEXUS POS</h1>
-              <p className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
+              <h1
+                className={`font-black text-sm tracking-tight ${
+                  temaBackoffice === 'claro' ? 'text-slate-900' : 'text-white'
+                }`}
+              >
+                NEXUS POS
+              </h1>
+              <p className="text-[10px] text-emerald-500 font-bold uppercase tracking-wider">
                 👤 {adminVerificado.nombre}
               </p>
             </div>
           </div>
 
           <nav
+            ref={navRef}
             aria-label="Navegación de secciones del Backoffice"
-            className="order-last lg:order-none w-full lg:w-auto lg:flex-1 flex flex-wrap items-center justify-start lg:justify-center gap-1.5 py-0.5"
+            className="flex items-center justify-center gap-1 min-w-0"
           >
-            {[
-              { id: 'resumen', label: '📊 Resumen' },
-              { id: 'tickets', label: '🧾 Facturas' },
-              { id: 'gastos', label: '💶 Ingresos y Gastos' },
-              { id: 'articulos', label: '🍔 Artículos' },
-              { id: 'inventario', label: '📦 Stock' },
-              { id: 'guisos', label: '🍲 Guisos' },
-              { id: 'mesas', label: '🪑 Mesas' },
-              { id: 'navidad', label: '🎄 Navidad' },
-              { id: 'eventos', label: '🎲 Eventos' },
-              { id: 'escape', label: '🔐 Escape Lab' },
-              { id: 'fidelidad', label: '🎁 Fidelidad' },
-              { id: 'proyectos', label: '📋 Proyectos' },
-              { id: 'empleados', label: '👥 Empleados' },
-              { id: 'configuracion', label: '⚙️ Fiscal y Backup' }
-            ].map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setTabActiva(item.id as any)}
-                className={`px-2.5 py-1.5 rounded-lg font-bold text-xs transition-all whitespace-nowrap cursor-pointer ${
-                  tabActiva === item.id
-                    ? 'bg-indigo-600 text-white shadow shadow-indigo-600/25'
-                    : temaBackoffice === 'claro'
-                    ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={toggleTemaBackoffice}
-              className={`px-2.5 py-1.5 rounded-lg border font-bold text-xs transition-all whitespace-nowrap cursor-pointer ${
-                temaBackoffice === 'claro'
-                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'
-                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+              onClick={() => seleccionarSeccion('resumen')}
+              className={`px-2.5 py-1.5 rounded-lg font-bold text-xs transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                tabActiva === 'resumen'
+                  ? 'bg-indigo-600 text-white shadow shadow-indigo-600/25'
+                  : temaBackoffice === 'claro'
+                  ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
               }`}
-              title={temaBackoffice === 'claro' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro'}
             >
-              {temaBackoffice === 'claro' ? '☀️ Claro' : '🌙 Oscuro'}
+              <span>{NAV_RESUMEN_ITEM.emoji}</span>
+              <span>{NAV_RESUMEN_ITEM.label}</span>
             </button>
+
+            {NAV_GRUPOS.map((grupo) => {
+              const grupoActivo = seccionActivaInfo.grupoId === grupo.id;
+              const abierto = dropdownAbierto === grupo.id;
+              return (
+                <div key={grupo.id} className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={abierto}
+                    aria-haspopup="menu"
+                    onClick={() => setDropdownAbierto(abierto ? null : grupo.id)}
+                    className={`px-2.5 py-1.5 rounded-lg font-bold text-xs transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                      grupoActivo
+                        ? 'bg-indigo-600 text-white shadow shadow-indigo-600/25'
+                        : abierto
+                        ? temaBackoffice === 'claro'
+                          ? 'bg-slate-100 text-slate-900'
+                          : 'bg-slate-800 text-white'
+                        : temaBackoffice === 'claro'
+                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                    }`}
+                  >
+                    <span>{grupo.emoji}</span>
+                    <span>{grupo.label}</span>
+                    {grupoActivo && (
+                      <span className="hidden xl:inline text-[11px] font-semibold opacity-90 border-l border-white/30 pl-1.5">
+                        {seccionActivaInfo.label}
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${abierto ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {abierto && (
+                    <div
+                      role="menu"
+                      className={`absolute left-0 top-full mt-1.5 w-52 rounded-xl border p-1.5 z-50 ${
+                        temaBackoffice === 'claro'
+                          ? 'bg-white border-slate-200 shadow-xl'
+                          : 'bg-[#0f172a] border-slate-700 shadow-2xl'
+                      }`}
+                    >
+                      {grupo.items.map((item) => {
+                        const itemActivo = tabActiva === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            role="menuitem"
+                            type="button"
+                            onClick={() => seleccionarSeccion(item.id)}
+                            className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              itemActivo
+                                ? 'bg-indigo-600 text-white'
+                                : temaBackoffice === 'claro'
+                                ? 'text-slate-700 hover:bg-slate-100'
+                                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <span>{item.emoji}</span>
+                              <span>{item.label}</span>
+                            </span>
+                            {itemActivo && <span className="text-[10px] font-black">●</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
+              type="button"
               onClick={() => {
                 setModalElaboracion({
                   articuloDestinoId: '',
@@ -5132,21 +5306,226 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   procesando: false
                 });
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-black text-xs transition-all whitespace-nowrap cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 font-black text-xs transition-all whitespace-nowrap cursor-pointer"
               title="Elaborar Producto / Lote"
             >
               👨‍🍳 Elaborar
             </button>
             <button
-              onClick={() => setAdminVerificado(null)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-slate-800 font-bold text-xs transition-all whitespace-nowrap cursor-pointer"
-              title="Bloquear Sesión"
+              type="button"
+              onClick={toggleTemaBackoffice}
+              className={`p-2 rounded-lg border transition-all cursor-pointer ${
+                temaBackoffice === 'claro'
+                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+              }`}
+              title={temaBackoffice === 'claro' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro'}
+              aria-label={temaBackoffice === 'claro' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro'}
             >
-              🔒 Bloquear
+              {temaBackoffice === 'claro' ? (
+                <Moon className="w-4 h-4" />
+              ) : (
+                <Sun className="w-4 h-4 text-amber-300" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminVerificado(null)}
+              className={`p-2 rounded-lg border transition-all cursor-pointer ${
+                temaBackoffice === 'claro'
+                  ? 'bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border-slate-300'
+                  : 'bg-slate-900 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border-slate-800'
+              }`}
+              title="Bloquear Sesión"
+              aria-label="Bloquear Sesión"
+            >
+              <Lock className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* MÓVIL (< md): 1 sola línea h-14 */}
+        <div className="flex md:hidden items-center justify-between gap-2 h-14 px-3">
+          <button
+            type="button"
+            onClick={() => setMenuMovilAbierto(true)}
+            className={`p-2 rounded-lg border shrink-0 cursor-pointer ${
+              temaBackoffice === 'claro'
+                ? 'bg-slate-100 text-slate-700 border-slate-300'
+                : 'bg-slate-900 text-slate-200 border-slate-700'
+            }`}
+            aria-label="Abrir menú de navegación"
+            title="Menú"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
+          <div className="flex items-center gap-2 min-w-0 flex-1 justify-center">
+            <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-black text-xs shrink-0 shadow">
+              N
+            </div>
+            <div className="min-w-0 leading-tight text-left">
+              <p
+                className={`font-black text-xs tracking-tight truncate ${
+                  temaBackoffice === 'claro' ? 'text-slate-900' : 'text-white'
+                }`}
+              >
+                NEXUS POS
+              </p>
+              <p className="text-[11px] font-bold text-indigo-400 truncate">
+                {seccionActivaInfo.emoji} {seccionActivaInfo.label}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setModalElaboracion({
+                  articuloDestinoId: '',
+                  cantidadResultante: '1',
+                  ingredientesUsados: [],
+                  observaciones: '',
+                  procesando: false
+                });
+              }}
+              className="p-2 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 text-sm leading-none cursor-pointer"
+              title="Elaborar Producto / Lote"
+              aria-label="Elaborar Producto / Lote"
+            >
+              👨‍🍳
+            </button>
+            <button
+              type="button"
+              onClick={toggleTemaBackoffice}
+              className={`p-2 rounded-lg border cursor-pointer ${
+                temaBackoffice === 'claro'
+                  ? 'bg-slate-100 text-slate-700 border-slate-300'
+                  : 'bg-slate-900 text-slate-200 border-slate-700'
+              }`}
+              title={temaBackoffice === 'claro' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro'}
+              aria-label={temaBackoffice === 'claro' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro'}
+            >
+              {temaBackoffice === 'claro' ? (
+                <Moon className="w-4 h-4" />
+              ) : (
+                <Sun className="w-4 h-4 text-amber-300" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminVerificado(null)}
+              className={`p-2 rounded-lg border cursor-pointer ${
+                temaBackoffice === 'claro'
+                  ? 'bg-slate-100 text-slate-600 border-slate-300'
+                  : 'bg-slate-900 text-slate-400 border-slate-800'
+              }`}
+              title="Bloquear Sesión"
+              aria-label="Bloquear Sesión"
+            >
+              <Lock className="w-4 h-4" />
             </button>
           </div>
         </div>
       </header>
+
+      {/* DRAWER LATERAL MÓVIL (< md) */}
+      {menuMovilAbierto && (
+        <div
+          className="fixed inset-0 z-50 md:hidden bg-black/70 backdrop-blur-sm flex"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMenuMovilAbierto(false);
+          }}
+        >
+          <aside
+            className={`w-80 max-w-[85vw] h-full overflow-y-auto p-4 flex flex-col gap-4 border-r shadow-2xl ${
+              temaBackoffice === 'claro'
+                ? 'bg-white text-slate-900 border-slate-200'
+                : 'bg-[#0f172a] text-slate-100 border-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/40">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shadow">
+                  N
+                </div>
+                <div className="leading-tight">
+                  <p className="font-black text-sm">NEXUS POS</p>
+                  <p className="text-[10px] text-emerald-500 font-bold uppercase tracking-wider">
+                    👤 {adminVerificado.nombre}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMenuMovilAbierto(false)}
+                className={`p-2 rounded-xl border cursor-pointer ${
+                  temaBackoffice === 'claro'
+                    ? 'bg-slate-100 border-slate-300 text-slate-700'
+                    : 'bg-slate-800 border-slate-700 text-slate-300'
+                }`}
+                aria-label="Cerrar menú"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Categoría 1: Resumen */}
+            <div>
+              <button
+                type="button"
+                onClick={() => seleccionarSeccion('resumen')}
+                className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl font-black text-sm transition-all cursor-pointer ${
+                  tabActiva === 'resumen'
+                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                    : temaBackoffice === 'claro'
+                    ? 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                    : 'bg-slate-800/70 text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                <span className="text-base">{NAV_RESUMEN_ITEM.emoji}</span>
+                <span>{NAV_RESUMEN_ITEM.label}</span>
+              </button>
+            </div>
+
+            {/* Categorías 2-5 */}
+            {NAV_GRUPOS.map((grupo) => (
+              <div key={grupo.id} className="space-y-1.5">
+                <p className="px-2 text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <span>{grupo.emoji}</span>
+                  <span>{grupo.label}</span>
+                </p>
+                <div className="space-y-1">
+                  {grupo.items.map((item) => {
+                    const activo = tabActiva === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => seleccionarSeccion(item.id)}
+                        className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all cursor-pointer ${
+                          activo
+                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
+                            : temaBackoffice === 'claro'
+                            ? 'text-slate-700 hover:bg-slate-100'
+                            : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-3">
+                          <span className="text-base">{item.emoji}</span>
+                          <span>{item.label}</span>
+                        </span>
+                        {activo && <span className="text-xs">●</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </aside>
+        </div>
+      )}
 
       {/* CONTENIDO PRINCIPAL A ANCHO COMPLETO */}
       <main className="flex-1 p-4 md:p-6 overflow-y-auto space-y-6 w-full">
