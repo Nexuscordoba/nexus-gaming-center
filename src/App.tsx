@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { redondearMoneda } from './fiscalService';
+import { emitirDocumentoFiscalConRespaldo, esErrorSesionOPermisos, tieneCredencialesEmisionFiscal } from './fiscalRpcClient';
 import { descontarStockVenta } from './stockService';
 import { formatearErrorSupabase } from './concurrencyHelpers';
 import StaffPortal from './StaffPortal';
@@ -65,6 +66,7 @@ export default function App() {
   const [showCafeteriaMenu, setShowCafeteriaMenu] = useState(false);
   const [toastOfflineSync, setToastOfflineSync] = useState<string | null>(null);
   const [toastOfflineError, setToastOfflineError] = useState<string | null>(null);
+  const [toastOfflineRequiereLogin, setToastOfflineRequiereLogin] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -139,6 +141,7 @@ export default function App() {
       const pendientesRestantes = [...cola];
       let sincronizadosExito = 0;
       let ultimoErrorSync: string | null = null;
+      let requiereLoginTpv = false;
 
       try {
         for (const pedido of cola) {
@@ -175,6 +178,12 @@ export default function App() {
                 await descontarStockPedidoOffline(pedido.items || []);
               }
             } else {
+              // Verificar silenciosamente si hay sesión Supabase o PIN de turno antes de emitir documento fiscal
+              const puedeEmitir = await tieneCredencialesEmisionFiscal();
+              if (!puedeEmitir) {
+                continue;
+              }
+
               // Sincronización de comanda rápida / cobro de mesa / cobro parcial
               if (Array.isArray(pedido.comandas_inserts) && pedido.comandas_inserts.length > 0) {
                 for (const cmdPayload of pedido.comandas_inserts) {
@@ -188,22 +197,28 @@ export default function App() {
               const descuentoTotalImporte = redondearMoneda(Number(pedido?.totales?.descuentoTotalImporte ?? 0));
               const metodo = pedido?.metodo === 'efectivo' ? 'efectivo' : 'tarjeta';
 
-              const { data: docEmitido, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
-                p_serie: 'T',
-                p_tipo_documento: 'SIMPLIFICADA',
-                p_mesa: pedido.mesa || 'BARRA',
-                p_vendedor: pedido.vendedor || 'Camarero',
-                p_metodo_pago: metodo,
-                p_importe_efectivo: metodo === 'efectivo' ? totalFinal : 0,
-                p_importe_tarjeta: metodo !== 'efectivo' ? totalFinal : 0,
-                p_subtotal_bruto: subtotalBruto,
-                p_descuento_general_porc: dtoGeneralPorc,
-                p_descuento_total_imp: descuentoTotalImporte,
-                p_autorizado_por: pedido.autorizado_por || null,
-                p_tipo_iva: Number(pedido.tipo_iva ?? 10),
-                p_total_final: totalFinal,
-                p_lineas: pedido.lineas || []
-              });
+              const { data: docEmitido, error: rpcError } = await emitirDocumentoFiscalConRespaldo(
+                {
+                  p_serie: 'T',
+                  p_tipo_documento: 'SIMPLIFICADA',
+                  p_mesa: pedido.mesa || 'BARRA',
+                  p_vendedor: pedido.vendedor || 'Camarero',
+                  p_metodo_pago: metodo,
+                  p_importe_efectivo: metodo === 'efectivo' ? totalFinal : 0,
+                  p_importe_tarjeta: metodo !== 'efectivo' ? totalFinal : 0,
+                  p_subtotal_bruto: subtotalBruto,
+                  p_descuento_general_porc: dtoGeneralPorc,
+                  p_descuento_total_imp: descuentoTotalImporte,
+                  p_autorizado_por: pedido.autorizado_por || null,
+                  p_tipo_iva: Number(pedido.tipo_iva ?? 10),
+                  p_total_final: totalFinal,
+                  p_lineas: pedido.lineas || []
+                },
+                {
+                  idempotencyKey: pedido.id_cola ? `cola:${pedido.id_cola}` : undefined,
+                  staffId: pedido.empleado_id || undefined
+                }
+              );
 
               if (rpcError) throw rpcError;
 
@@ -263,17 +278,30 @@ export default function App() {
           } catch (errPedido: any) {
             console.error('❌ Error sincronizando un pedido offline con Supabase:', errPedido);
             ultimoErrorSync = formatearErrorSupabase(errPedido);
+            if (esErrorSesionOPermisos(errPedido)) {
+              requiereLoginTpv = true;
+            }
           }
         }
 
         if (ultimoErrorSync) {
+          setToastOfflineRequiereLogin(requiereLoginTpv);
           setToastOfflineError(`❌ Error sincronizando cola offline: ${ultimoErrorSync}`);
+          if (requiereLoginTpv) {
+            window.dispatchEvent(
+              new CustomEvent('tpv-error-sesion-offline', {
+                detail: { mensaje: ultimoErrorSync }
+              })
+            );
+          }
           if (toastTimeoutId) clearTimeout(toastTimeoutId);
           toastTimeoutId = setTimeout(() => {
             setToastOfflineError(null);
-          }, 8000);
+            setToastOfflineRequiereLogin(false);
+          }, 9000);
         } else {
           setToastOfflineError(null);
+          setToastOfflineRequiereLogin(false);
         }
 
         if (sincronizadosExito > 0) {
@@ -304,11 +332,24 @@ export default function App() {
       actualizarContadorCola();
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        sincronizarPedidosOffline();
+      }
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('pedidos-offline-actualizados', actualizarContadorCola);
     window.addEventListener('storage', actualizarContadorCola);
     window.addEventListener('forzar-sincronizacion-offline', sincronizarPedidosOffline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const retryIntervalId = window.setInterval(() => {
+      if (navigator.onLine && localStorage.getItem('pedidos_offline')) {
+        sincronizarPedidosOffline();
+      }
+    }, 30000);
 
     if (navigator.onLine) {
       sincronizarPedidosOffline();
@@ -320,6 +361,8 @@ export default function App() {
       window.removeEventListener('pedidos-offline-actualizados', actualizarContadorCola);
       window.removeEventListener('storage', actualizarContadorCola);
       window.removeEventListener('forzar-sincronizacion-offline', sincronizarPedidosOffline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.clearInterval(retryIntervalId);
       if (toastTimeoutId) clearTimeout(toastTimeoutId);
     };
   }, []);
@@ -725,9 +768,28 @@ export default function App() {
           </div>
         )}
         {toastOfflineError && (
-          <div className="fixed top-16 right-4 z-[9999] max-w-md rounded-2xl border border-rose-500/60 bg-rose-950/95 px-4 py-3 text-xs font-bold text-rose-200 shadow-2xl flex items-center gap-2.5 backdrop-blur-md">
-            <X className="h-5 w-5 text-rose-400 shrink-0 cursor-pointer" onClick={() => setToastOfflineError(null)} />
-            <span>{toastOfflineError}</span>
+          <div className="fixed top-16 right-4 z-[9999] max-w-md rounded-2xl border border-rose-500/60 bg-rose-950/95 px-4 py-3 text-xs font-bold text-rose-200 shadow-2xl flex flex-wrap items-center gap-2.5 backdrop-blur-md">
+            <X
+              className="h-5 w-5 text-rose-400 shrink-0 cursor-pointer"
+              onClick={() => {
+                setToastOfflineError(null);
+                setToastOfflineRequiereLogin(false);
+              }}
+            />
+            <span className="flex-1 min-w-[180px]">{toastOfflineError}</span>
+            {toastOfflineRequiereLogin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setToastOfflineError(null);
+                  setToastOfflineRequiereLogin(false);
+                  window.dispatchEvent(new CustomEvent('abrir-login-tpv'));
+                }}
+                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] shadow cursor-pointer transition-colors shrink-0"
+              >
+                Iniciar sesión TPV
+              </button>
+            )}
           </div>
         )}
         <TableWaiter onBack={() => setSubdomainRoute('main')} />

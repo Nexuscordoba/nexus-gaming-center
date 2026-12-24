@@ -7,6 +7,7 @@ import {
   type ConfiguracionFiscal,
   type LineaTicketFiscal
 } from './fiscalService';
+import { emitirDocumentoFiscalConRespaldo } from './fiscalRpcClient';
 import {
   actualizarCajaDiariaAtomica,
   esErrorDeRed,
@@ -442,22 +443,25 @@ export async function cobrarTicketBarra(params: {
       // Probar con el método tal cual, o con tarjeta si bizum no está en el check constraint de la RPC
       const metodoRpc = metodo === 'efectivo' ? 'efectivo' : 'tarjeta';
 
-      const { data: rpcData, error: rpcErr } = await supabase.rpc('emitir_documento_fiscal', {
-        p_serie: 'T',
-        p_tipo_documento: 'SIMPLIFICADA',
-        p_mesa: `BARRA ${ticket.numero_ticket}`,
-        p_vendedor: camareroNombre,
-        p_metodo_pago: metodoRpc,
-        p_importe_efectivo: metodo === 'efectivo' ? totalACobrar : 0,
-        p_importe_tarjeta: metodo !== 'efectivo' ? totalACobrar : 0,
-        p_subtotal_bruto: desglose.baseImponibleTotal,
-        p_descuento_general_porc: 0,
-        p_descuento_total_imp: 0,
-        p_autorizado_por: null,
-        p_tipo_iva: cfg.iva_defecto || 10,
-        p_total_final: totalACobrar,
-        p_lineas: lineas
-      });
+      const { data: rpcData, error: rpcErr } = await emitirDocumentoFiscalConRespaldo(
+        {
+          p_serie: 'T',
+          p_tipo_documento: 'SIMPLIFICADA',
+          p_mesa: `BARRA ${ticket.numero_ticket}`,
+          p_vendedor: camareroNombre,
+          p_metodo_pago: metodoRpc,
+          p_importe_efectivo: metodo === 'efectivo' ? totalACobrar : 0,
+          p_importe_tarjeta: metodo !== 'efectivo' ? totalACobrar : 0,
+          p_subtotal_bruto: desglose.baseImponibleTotal,
+          p_descuento_general_porc: 0,
+          p_descuento_total_imp: 0,
+          p_autorizado_por: null,
+          p_tipo_iva: cfg.iva_defecto || 10,
+          p_total_final: totalACobrar,
+          p_lineas: lineas
+        },
+        { idempotencyKey: `barra:${ticket.id}` }
+      );
 
       if (rpcErr) {
         console.error('❌ Error RPC emitir_documento_fiscal en Barra:', rpcErr);

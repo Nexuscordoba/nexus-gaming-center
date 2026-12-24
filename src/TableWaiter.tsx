@@ -10,6 +10,7 @@ import QuickClockInModal from './QuickClockInModal';
 import FichajeObligatorioModal from './FichajeObligatorioModal';
 import FidelidadScannerModal from './FidelidadScannerModal';
 import { guardarPinSesionStaff } from './fidelidadService';
+import { emitirDocumentoFiscalConRespaldo, esErrorSesionOPermisos } from './fiscalRpcClient';
 import { consultarUltimoFichajeHoy, determinarFichajeObligatorio } from './personalUtils';
 import CobroModal, { type DatosFiscalesCliente } from './CobroModal';
 import {
@@ -224,6 +225,8 @@ interface AlertaPersonalizada {
   id: number;
   mensaje: string;
   tipo: 'exito' | 'error' | 'aviso';
+  accionEtiqueta?: string;
+  onAccion?: () => void;
 }
 
 const agruparFacturas = (lista: any[]) => {
@@ -646,6 +649,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
   const [alertaFlotante, setAlertaFlotante] = useState<AlertaPersonalizada | null>(null);
   const alertaTimeoutRef = useRef<number | null>(null);
 
+  const [tpvAuthSession, setTpvAuthSession] = useState<{ email: string; role: string } | null>(null);
+  const [mostrarModalLoginTpv, setMostrarModalLoginTpv] = useState(false);
+  const [tpvLoginEmail, setTpvLoginEmail] = useState('');
+  const [tpvLoginPassword, setTpvLoginPassword] = useState('');
+  const [tpvLoginProcesando, setTpvLoginProcesando] = useState(false);
+  const [tpvLoginError, setTpvLoginError] = useState('');
+
   const actualizarContadorColaOffline = () => {
     try {
       const raw = localStorage.getItem('pedidos_offline');
@@ -670,15 +680,76 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     }
   };
 
-  const mostrarAlerta = (mensaje: string, tipo: 'exito' | 'error' | 'aviso' = 'aviso') => {
+  const mostrarAlerta = (
+    mensaje: string,
+    tipo: 'exito' | 'error' | 'aviso' = 'aviso',
+    accion?: { accionEtiqueta: string; onAccion: () => void }
+  ) => {
     const id = Date.now();
-    setAlertaFlotante({ id, mensaje, tipo });
+    setAlertaFlotante({
+      id,
+      mensaje,
+      tipo,
+      accionEtiqueta: accion?.accionEtiqueta,
+      onAccion: accion?.onAccion
+    });
     if (alertaTimeoutRef.current !== null) {
       window.clearTimeout(alertaTimeoutRef.current);
     }
     alertaTimeoutRef.current = window.setTimeout(() => {
       setAlertaFlotante((prev) => (prev?.id === id ? null : prev));
-    }, 4500);
+    }, accion ? 8500 : 4500);
+  };
+
+  const abrirModalLoginTpv = () => {
+    setTpvLoginError('');
+    setMostrarModalLoginTpv(true);
+  };
+
+  const manejarLoginTpvSupabase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (tpvLoginProcesando) return;
+    setTpvLoginError('');
+    setTpvLoginProcesando(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: tpvLoginEmail.trim(),
+        password: tpvLoginPassword
+      });
+      if (error || !data?.session) {
+        setTpvLoginError(error?.message || 'Credenciales incorrectas.');
+        return;
+      }
+      setTpvAuthSession({
+        email: data.session.user?.email || tpvLoginEmail.trim(),
+        role: String(data.session.user?.app_metadata?.role || 'usuario')
+      });
+      setTpvLoginPassword('');
+      setMostrarModalLoginTpv(false);
+      mostrarAlerta('Sesión TPV conectada. Sincronizando cola offline...', 'exito');
+      if (navigator.onLine) {
+        window.dispatchEvent(new CustomEvent('forzar-sincronizacion-offline'));
+      }
+    } catch (err: any) {
+      setTpvLoginError(err?.message || 'Error al iniciar sesión en TPV.');
+    } finally {
+      setTpvLoginProcesando(false);
+    }
+  };
+
+  const manejarLogoutTpvSupabase = async () => {
+    if (tpvLoginProcesando) return;
+    setTpvLoginProcesando(true);
+    try {
+      await supabase.auth.signOut();
+      setTpvAuthSession(null);
+      setMostrarModalLoginTpv(false);
+      mostrarAlerta('Sesión TPV cerrada.', 'aviso');
+    } catch (err: any) {
+      setTpvLoginError(err?.message || 'Error al cerrar sesión.');
+    } finally {
+      setTpvLoginProcesando(false);
+    }
   };
 
   const evaluarFichajeObligatorioTpv = async (usuario: { id: string; rol: string }) => {
@@ -718,6 +789,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             cargarCaja(),
             cargarReservasHoy()
           ]);
+          if (navigator.onLine) {
+            window.dispatchEvent(new CustomEvent('forzar-sincronizacion-offline'));
+          }
         } catch (err) {
           console.error('Error al restaurar sesión de camarero:', err);
         }
@@ -753,12 +827,62 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     window.addEventListener('pedidos-offline-actualizados', actualizarContadorColaOffline);
     window.addEventListener('storage', actualizarContadorColaOffline);
     window.addEventListener('pedidos-offline-sincronizados', handleSynced);
+
+    const sincronizarEstadoAuthTpv = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data?.session?.user) {
+          setTpvAuthSession({
+            email: data.session.user.email || 'Sesión activa',
+            role: String(data.session.user.app_metadata?.role || 'usuario')
+          });
+        } else {
+          setTpvAuthSession(null);
+        }
+      } catch {
+        setTpvAuthSession(null);
+      }
+    };
+    sincronizarEstadoAuthTpv();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        setTpvAuthSession({
+          email: session.user.email || 'Sesión activa',
+          role: String(session.user.app_metadata?.role || 'usuario')
+        });
+      } else {
+        setTpvAuthSession(null);
+      }
+    });
+
+    const handleAbrirLoginTpv = () => {
+      setTpvLoginError('');
+      setMostrarModalLoginTpv(true);
+    };
+
+    const handleErrorSesionOffline = () => {
+      mostrarAlerta('Sesión TPV requerida o sin permisos para sincronizar la cola offline.', 'error', {
+        accionEtiqueta: 'Iniciar sesión TPV',
+        onAccion: () => {
+          setTpvLoginError('');
+          setMostrarModalLoginTpv(true);
+        }
+      });
+    };
+
+    window.addEventListener('abrir-login-tpv', handleAbrirLoginTpv);
+    window.addEventListener('tpv-error-sesion-offline', handleErrorSesionOffline);
+
     return () => {
       window.removeEventListener('online', handleOnlineStatus);
       window.removeEventListener('offline', handleOfflineStatus);
       window.removeEventListener('pedidos-offline-actualizados', actualizarContadorColaOffline);
       window.removeEventListener('storage', actualizarContadorColaOffline);
       window.removeEventListener('pedidos-offline-sincronizados', handleSynced);
+      window.removeEventListener('abrir-login-tpv', handleAbrirLoginTpv);
+      window.removeEventListener('tpv-error-sesion-offline', handleErrorSesionOffline);
+      authListener?.subscription?.unsubscribe();
       if (alertaTimeoutRef.current !== null) {
         window.clearTimeout(alertaTimeoutRef.current);
       }
@@ -805,6 +929,9 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           cargarCaja(),
           cargarReservasHoy()
         ]);
+        if (navigator.onLine) {
+          window.dispatchEvent(new CustomEvent('forzar-sincronizacion-offline'));
+        }
       } else {
         setLoginError(true);
       }
@@ -2093,17 +2220,26 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
     const cfgFallback = configFiscal || { razon_social: 'NEXUS CORDOBA S.L.', nombre_comercial: 'Café Bar Nexus', nif_cif: 'B93887990', direccion_fiscal: 'Avda. Chinales, 45, 14007 Córdoba', telefono: '', iva_defecto: 10, pin_administrador: '1234' };
     const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
 
+    const idColaParcial = `offline_parc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
     try {
       if (!navigator.onLine) {
         throw new Error('Sin conexión a internet (offline)');
       }
 
-      const { data: docEmitido, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
-        p_serie: 'T', p_tipo_documento: 'SIMPLIFICADA', p_mesa: modalCobroParcial.mesaNombre, p_vendedor: camareroActivo.nombre,
-        p_metodo_pago: metodo === 'efectivo' ? 'efectivo' : 'tarjeta', p_importe_efectivo: metodo === 'efectivo' ? desglose.totalFinal : 0, p_importe_tarjeta: metodo !== 'efectivo' ? desglose.totalFinal : 0,
-        p_subtotal_bruto: desglose.subtotalBruto, p_descuento_general_porc: desglose.dtoGeneralPorc, p_descuento_total_imp: desglose.descuentoTotalImporte,
-        p_autorizado_por: autorizadorDescuentoMesa[modalCobroParcial.mesaNombre] || null, p_tipo_iva: cfg.iva_defecto || 10, p_total_final: desglose.totalFinal, p_lineas: desglose.lineasCalculadas
-      });
+      const { data: docEmitido, error: rpcError } = await emitirDocumentoFiscalConRespaldo(
+        {
+          p_serie: 'T', p_tipo_documento: 'SIMPLIFICADA', p_mesa: modalCobroParcial.mesaNombre, p_vendedor: camareroActivo.nombre,
+          p_metodo_pago: metodo === 'efectivo' ? 'efectivo' : 'tarjeta', p_importe_efectivo: metodo === 'efectivo' ? desglose.totalFinal : 0, p_importe_tarjeta: metodo !== 'efectivo' ? desglose.totalFinal : 0,
+          p_subtotal_bruto: desglose.subtotalBruto, p_descuento_general_porc: desglose.dtoGeneralPorc, p_descuento_total_imp: desglose.descuentoTotalImporte,
+          p_autorizado_por: autorizadorDescuentoMesa[modalCobroParcial.mesaNombre] || null, p_tipo_iva: cfg.iva_defecto || 10, p_total_final: desglose.totalFinal, p_lineas: desglose.lineasCalculadas
+        },
+        {
+          idempotencyKey: `cola:${idColaParcial}`,
+          staffPin: staffPinFidelidad || undefined,
+          staffId: camareroActivo.id
+        }
+      );
       if (rpcError) throw rpcError;
 
       const { data: comandasPendientes } = await supabase.from('comandas_cocina').select('*').ilike('mesa', modalCobroParcial.mesaNombre).eq('pagado', false);
@@ -2168,12 +2304,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       await Promise.all([cargarMesasAbiertas(), cargarCaja(), cargarProductosCarta()]);
     } catch (err: any) {
       guardarEnColaLocalOffline({
-        id_cola: `offline_parc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        id_cola: idColaParcial,
         tipo_operacion: 'cobro_parcial',
         mesa: modalCobroParcial.mesaNombre,
         fecha: new Date().toISOString(),
         metodo,
         vendedor: camareroActivo.nombre,
+        empleado_id: camareroActivo.id,
         caja_id: cajaHoy.id,
         autorizado_por: autorizadorDescuentoMesa[modalCobroParcial.mesaNombre] || null,
         tipo_iva: cfgFallback.iva_defecto || 10,
@@ -2198,6 +2335,12 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       if (!navigator.onLine || esErrorDeRed(err)) {
         mostrarAlerta('📦 Sin conexión: pedido guardado en cola local offline', 'aviso');
         console.warn('Cobro parcial almacenado en cola offline:', err);
+      } else if (esErrorSesionOPermisos(err)) {
+        console.error('❌ Error de permisos/sesión en cobro parcial:', err);
+        mostrarAlerta('Sesión TPV requerida o sin permisos al cobrar. Guardado en cola offline.', 'error', {
+          accionEtiqueta: 'Iniciar sesión TPV',
+          onAccion: abrirModalLoginTpv
+        });
       } else {
         const detalle = formatearErrorSupabase(err);
         console.error('❌ Error Supabase en cobro parcial (emitir_documento_fiscal):', err);
@@ -3156,6 +3299,7 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       : null;
 
     let docEmitidoYaCreado = false;
+    const idColaCobro = `offline_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     try {
       if (!navigator.onLine) {
@@ -3206,25 +3350,32 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
         return;
       }
 
-      const { data: docEmitido, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
-        p_serie: esFacturaCompleta ? 'F' : 'T',
-        p_tipo_documento: esFacturaCompleta ? 'NOMINATIVA' : 'SIMPLIFICADA',
-        p_mesa: mesaNombre,
-        p_vendedor: camareroActivo.nombre,
-        p_metodo_pago: metodo === 'efectivo' ? 'efectivo' : 'tarjeta',
-        p_importe_efectivo: metodo === 'efectivo' ? desglose.totalFinal : 0,
-        p_importe_tarjeta: metodo !== 'efectivo' ? desglose.totalFinal : 0,
-        p_subtotal_bruto: desglose.subtotalBruto,
-        p_descuento_general_porc: desglose.dtoGeneralPorc,
-        p_descuento_total_imp: desglose.descuentoTotalImporte,
-        p_autorizado_por: autorizadorDescuentoMesa[mesaNombre] || null,
-        p_tipo_iva: cfg.iva_defecto || 10,
-        p_total_final: desglose.totalFinal,
-        p_lineas: desglose.lineasCalculadas,
-        p_cliente_nombre: esFacturaCompleta ? datosFiscales!.razonSocial.trim() : null,
-        p_cliente_nif: esFacturaCompleta ? datosFiscales!.nifCif.trim().toUpperCase() : null,
-        p_cliente_direccion: esFacturaCompleta ? direccionCompleta : null
-      });
+      const { data: docEmitido, error: rpcError } = await emitirDocumentoFiscalConRespaldo(
+        {
+          p_serie: esFacturaCompleta ? 'F' : 'T',
+          p_tipo_documento: esFacturaCompleta ? 'NOMINATIVA' : 'SIMPLIFICADA',
+          p_mesa: mesaNombre,
+          p_vendedor: camareroActivo.nombre,
+          p_metodo_pago: metodo === 'efectivo' ? 'efectivo' : 'tarjeta',
+          p_importe_efectivo: metodo === 'efectivo' ? desglose.totalFinal : 0,
+          p_importe_tarjeta: metodo !== 'efectivo' ? desglose.totalFinal : 0,
+          p_subtotal_bruto: desglose.subtotalBruto,
+          p_descuento_general_porc: desglose.dtoGeneralPorc,
+          p_descuento_total_imp: desglose.descuentoTotalImporte,
+          p_autorizado_por: autorizadorDescuentoMesa[mesaNombre] || null,
+          p_tipo_iva: cfg.iva_defecto || 10,
+          p_total_final: desglose.totalFinal,
+          p_lineas: desglose.lineasCalculadas,
+          p_cliente_nombre: esFacturaCompleta ? datosFiscales!.razonSocial.trim() : null,
+          p_cliente_nif: esFacturaCompleta ? datosFiscales!.nifCif.trim().toUpperCase() : null,
+          p_cliente_direccion: esFacturaCompleta ? direccionCompleta : null
+        },
+        {
+          idempotencyKey: `cola:${idColaCobro}`,
+          staffPin: staffPinFidelidad || undefined,
+          staffId: camareroActivo.id
+        }
+      );
 
       if (rpcError) throw rpcError;
       if (docEmitido) {
@@ -3304,12 +3455,13 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       }
 
       const pedidoOffline = {
-        id_cola: `offline_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        id_cola: idColaCobro,
         tipo_operacion: 'cobro',
         mesa: mesaNombre,
         fecha: new Date().toISOString(),
         metodo,
         vendedor: camareroActivo.nombre,
+        empleado_id: camareroActivo.id,
         caja_id: cajaHoy.id,
         autorizado_por: autorizadorDescuentoMesa[mesaNombre] || null,
         tipo_iva: cfgFallback.iva_defecto || 10,
@@ -3349,6 +3501,12 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       if (!navigator.onLine || esErrorDeRed(err)) {
         mostrarAlerta('📦 Sin conexión: pedido guardado en cola local offline', 'aviso');
         console.warn('Venta almacenada en cola offline:', err);
+      } else if (esErrorSesionOPermisos(err)) {
+        console.error('❌ Error de permisos/sesión en cobro:', err);
+        mostrarAlerta('Sesión TPV requerida o sin permisos al cobrar. Guardado en cola offline.', 'error', {
+          accionEtiqueta: 'Iniciar sesión TPV',
+          onAccion: abrirModalLoginTpv
+        });
       } else {
         const detalle = formatearErrorSupabase(err);
         console.error('❌ Error Supabase en cobro (emitir_documento_fiscal):', err);
@@ -3541,25 +3699,32 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       }));
 
       const esEfectivoOrig = String(orig.metodo_pago || '').toLowerCase() === 'efectivo';
-      const { data: docRect, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
-        p_serie: 'R',
-        p_tipo_documento: 'RECTIFICATIVA',
-        p_mesa: orig.mesa,
-        p_vendedor: camareroActivo.nombre,
-        p_metodo_pago: esEfectivoOrig ? 'efectivo' : 'tarjeta',
-        p_importe_efectivo: esEfectivoOrig ? importeNegativo : 0,
-        p_importe_tarjeta: !esEfectivoOrig ? importeNegativo : 0,
-        p_subtotal_bruto: brutoNegativo,
-        p_descuento_general_porc: orig.descuento_general_porcentaje || 0,
-        p_descuento_total_imp: redondearMoneda(-Math.abs(Number(orig.descuento_total_importe || 0))),
-        p_autorizado_por: nombreAdmin,
-        p_tipo_iva: orig.tipo_iva_aplicado || cfg.iva_defecto || 10,
-        p_total_final: importeNegativo,
-        p_lineas: lineasNegativas,
-        p_ticket_origen_id: orig.id,
-        p_ticket_origen_numero: orig.numero_completo,
-        p_motivo_rectificacion: modalRectificativa.motivo.trim()
-      });
+      const { data: docRect, error: rpcError } = await emitirDocumentoFiscalConRespaldo(
+        {
+          p_serie: 'R',
+          p_tipo_documento: 'RECTIFICATIVA',
+          p_mesa: orig.mesa,
+          p_vendedor: camareroActivo.nombre,
+          p_metodo_pago: esEfectivoOrig ? 'efectivo' : 'tarjeta',
+          p_importe_efectivo: esEfectivoOrig ? importeNegativo : 0,
+          p_importe_tarjeta: !esEfectivoOrig ? importeNegativo : 0,
+          p_subtotal_bruto: brutoNegativo,
+          p_descuento_general_porc: orig.descuento_general_porcentaje || 0,
+          p_descuento_total_imp: redondearMoneda(-Math.abs(Number(orig.descuento_total_importe || 0))),
+          p_autorizado_por: nombreAdmin,
+          p_tipo_iva: orig.tipo_iva_aplicado || cfg.iva_defecto || 10,
+          p_total_final: importeNegativo,
+          p_lineas: lineasNegativas,
+          p_ticket_origen_id: orig.id,
+          p_ticket_origen_numero: orig.numero_completo,
+          p_motivo_rectificacion: modalRectificativa.motivo.trim()
+        },
+        {
+          idempotencyKey: `rect:${orig.id}`,
+          staffPin: staffPinFidelidad || undefined,
+          staffId: camareroActivo.id
+        }
+      );
 
       if (rpcError) throw rpcError;
 
@@ -3625,28 +3790,35 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
       const cfg = configFiscal || (navigator.onLine ? await obtenerConfiguracionFiscal().catch(() => cfgFallback) : cfgFallback) || cfgFallback;
 
       const esEfectivoOrig = String(orig.metodo_pago || '').toLowerCase() === 'efectivo';
-      const { data: docNom, error: rpcError } = await supabase.rpc('emitir_documento_fiscal', {
-        p_serie: 'F',
-        p_tipo_documento: 'NOMINATIVA',
-        p_mesa: orig.mesa,
-        p_vendedor: camareroActivo.nombre,
-        p_metodo_pago: esEfectivoOrig ? 'efectivo' : 'tarjeta',
-        p_importe_efectivo: orig.importe_efectivo,
-        p_importe_tarjeta: orig.importe_tarjeta,
-        p_subtotal_bruto: orig.subtotal_bruto,
-        p_descuento_general_porc: orig.descuento_general_porcentaje || 0,
-        p_descuento_total_imp: orig.descuento_total_importe || 0,
-        p_autorizado_por: orig.autorizado_por || camareroActivo.nombre,
-        p_tipo_iva: orig.tipo_iva_aplicado || cfg.iva_defecto || 10,
-        p_total_final: orig.total_final,
-        p_lineas: orig.lineas,
-        p_ticket_origen_id: orig.id,
-        p_ticket_origen_numero: orig.numero_completo,
-        p_motivo_rectificacion: null,
-        p_cliente_nombre: modalFacturaNominativa.razonSocial.trim(),
-        p_cliente_nif: modalFacturaNominativa.nifCif.trim().toUpperCase(),
-        p_cliente_direccion: modalFacturaNominativa.direccion.trim()
-      });
+      const { data: docNom, error: rpcError } = await emitirDocumentoFiscalConRespaldo(
+        {
+          p_serie: 'F',
+          p_tipo_documento: 'NOMINATIVA',
+          p_mesa: orig.mesa,
+          p_vendedor: camareroActivo.nombre,
+          p_metodo_pago: esEfectivoOrig ? 'efectivo' : 'tarjeta',
+          p_importe_efectivo: orig.importe_efectivo,
+          p_importe_tarjeta: orig.importe_tarjeta,
+          p_subtotal_bruto: orig.subtotal_bruto,
+          p_descuento_general_porc: orig.descuento_general_porcentaje || 0,
+          p_descuento_total_imp: orig.descuento_total_importe || 0,
+          p_autorizado_por: orig.autorizado_por || camareroActivo.nombre,
+          p_tipo_iva: orig.tipo_iva_aplicado || cfg.iva_defecto || 10,
+          p_total_final: orig.total_final,
+          p_lineas: orig.lineas,
+          p_ticket_origen_id: orig.id,
+          p_ticket_origen_numero: orig.numero_completo,
+          p_motivo_rectificacion: null,
+          p_cliente_nombre: modalFacturaNominativa.razonSocial.trim(),
+          p_cliente_nif: modalFacturaNominativa.nifCif.trim().toUpperCase(),
+          p_cliente_direccion: modalFacturaNominativa.direccion.trim()
+        },
+        {
+          idempotencyKey: `nom:${orig.id}`,
+          staffPin: staffPinFidelidad || undefined,
+          staffId: camareroActivo.id
+        }
+      );
 
       if (rpcError) throw rpcError;
 
@@ -4143,12 +4315,140 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
             {alertaFlotante.tipo === 'error' && <AlertTriangle className="h-5 w-5 text-rose-400 shrink-0" />}
             {alertaFlotante.tipo === 'aviso' && <Info className="h-5 w-5 text-amber-400 shrink-0" />}
             <p className="text-sm font-semibold max-w-xs sm:max-w-md">{alertaFlotante.mensaje}</p>
+            {alertaFlotante.accionEtiqueta && alertaFlotante.onAccion && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = alertaFlotante.onAccion;
+                  setAlertaFlotante(null);
+                  fn?.();
+                }}
+                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow cursor-pointer transition-colors shrink-0"
+              >
+                {alertaFlotante.accionEtiqueta}
+              </button>
+            )}
             <button
               onClick={() => setAlertaFlotante(null)}
               className="ml-2 p-1 hover:bg-white/10 rounded-lg transition-colors cursor-pointer shrink-0"
             >
               <X className="h-4 w-4 opacity-70 hover:opacity-100" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE INICIO DE SESIÓN DEL TPV */}
+      {mostrarModalLoginTpv && (
+        <div className="fixed inset-0 z-[9995] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+          <div className="w-full max-w-md bg-[#0d0f17] border border-white/15 rounded-3xl p-6 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${
+                    tpvAuthSession ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-rose-400'
+                  }`}
+                />
+                <h3 className="text-lg font-black text-white">Inicio de sesión del TPV</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMostrarModalLoginTpv(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {tpvAuthSession ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-1.5">
+                  <p className="text-xs font-black uppercase tracking-wider text-emerald-400">Sesión TPV conectada</p>
+                  <p className="text-sm font-bold text-white break-all">{tpvAuthSession.email}</p>
+                  <p className="text-xs text-slate-400">
+                    Rol: <span className="font-semibold text-emerald-300">{tpvAuthSession.role}</span>
+                  </p>
+                </div>
+
+                {tpvLoginError && (
+                  <p className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+                    {tpvLoginError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarModalLoginTpv(false)}
+                    className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    Cerrar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tpvLoginProcesando}
+                    onClick={manejarLogoutTpvSupabase}
+                    className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-black cursor-pointer transition-colors"
+                  >
+                    {tpvLoginProcesando ? 'Cerrando...' : 'Cerrar sesión'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={manejarLoginTpvSupabase} className="space-y-4">
+                <p className="text-xs text-slate-400">
+                  Inicia sesión para conectar el TPV y sincronizar automáticamente los tickets pendientes sin salir de esta pantalla.
+                </p>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-300">Email</label>
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    value={tpvLoginEmail}
+                    onChange={(e) => setTpvLoginEmail(e.target.value)}
+                    placeholder="tpv@nexusgamingcenter.es"
+                    className="w-full rounded-xl bg-black/50 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-300">Contraseña</label>
+                  <input
+                    type="password"
+                    required
+                    value={tpvLoginPassword}
+                    onChange={(e) => setTpvLoginPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl bg-black/50 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                {tpvLoginError && (
+                  <p className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+                    {tpvLoginError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarModalLoginTpv(false)}
+                    className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={tpvLoginProcesando}
+                    className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-black cursor-pointer transition-colors"
+                  >
+                    {tpvLoginProcesando ? 'Conectando...' : 'Iniciar sesión'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}
@@ -5810,6 +6110,29 @@ export default function TableWaiter({ onBack }: TableWaiterProps) {
           >
             <DollarSign className="h-4 w-4 text-amber-400" />
             <span>Abrir cajón</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={abrirModalLoginTpv}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold shadow-md border transition-all cursor-pointer ${
+              tpvAuthSession
+                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
+            }`}
+            title={
+              tpvAuthSession
+                ? `TPV conectado: ${tpvAuthSession.email} (${tpvAuthSession.role})`
+                : 'Sin sesión TPV · Pulsa para iniciar sesión'
+            }
+          >
+            <span
+              className={`h-2 w-2 rounded-full shrink-0 ${
+                tpvAuthSession ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-rose-400 animate-pulse'
+              }`}
+            />
+            {!tpvAuthSession && <Lock className="h-3.5 w-3.5 text-rose-400 shrink-0" />}
+            <span>{tpvAuthSession ? 'TPV conectado' : 'Sin sesión'}</span>
           </button>
 
           <button
