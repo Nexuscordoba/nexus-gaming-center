@@ -108,6 +108,7 @@ for (const route of seoConfig.routes) {
       '@type': 'Event',
       name: '¡PLAN DE JUEGO! — Café Bar Nexus',
       description: route.description,
+      startDate: '2027-01-10T12:00:00+01:00',
       eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
       eventStatus: 'https://schema.org/EventScheduled',
       image: [route.ogImage || seoConfig.defaultOgImage],

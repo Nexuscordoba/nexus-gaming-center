@@ -384,12 +384,21 @@ export default function EventosSection() {
           {/* Columna izquierda: Cartel + Datos clave */}
           <div className="space-y-5">
             <div className="overflow-hidden rounded-2xl border border-white/15 bg-slate-950/90 p-2 shadow-xl">
-              <img
-                src="/images/Plan-de-juego-10-enero-historia.jpg"
-                alt="Cartel del evento ¡PLAN DE JUEGO! — Domingo 10 de enero con Escape Room gratis en Café Bar Nexus"
-                loading="lazy"
-                className="w-full max-h-[560px] object-contain rounded-xl mx-auto"
-              />
+              <picture>
+                <source
+                  type="image/webp"
+                  srcSet="/images/Plan-de-juego-10-enero-historia-640w.webp 640w, /images/Plan-de-juego-10-enero-historia.webp 1080w"
+                  sizes="(max-width: 768px) 92vw, 480px"
+                />
+                <img
+                  src="/images/Plan-de-juego-10-enero-historia.jpg"
+                  alt="Cartel del evento ¡PLAN DE JUEGO! — Domingo 10 de enero con Escape Room gratis en Café Bar Nexus"
+                  width={1080}
+                  height={1920}
+                  loading="lazy"
+                  className="w-full max-h-[560px] object-contain rounded-xl mx-auto"
+                />
+              </picture>
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-[#0b1019]/80 p-5 space-y-3.5 text-sm text-slate-200">

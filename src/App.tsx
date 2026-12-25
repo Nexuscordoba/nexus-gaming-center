@@ -1,5 +1,5 @@
 // src/App.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { 
   Coffee, 
   Clock, 
@@ -29,18 +29,18 @@ import { redondearMoneda } from './fiscalService';
 import { emitirDocumentoFiscalConRespaldo, esErrorSesionOPermisos, tieneCredencialesEmisionFiscal } from './fiscalRpcClient';
 import { descontarStockVenta } from './stockService';
 import { formatearErrorSupabase } from './concurrencyHelpers';
-import StaffPortal from './StaffPortal';
-import EscapeRooms from './EscapeRooms';
-import EscapeLabExternalPanel from './EscapeLabExternalPanel';
-import LoyverseDashboard from './LoyverseDashboard';
-import KitchenDisplay from './KitchenDisplay';
-import BarDisplay from './BarDisplay';
-import TableQrGenerator from './TableQrGenerator';
-import TableOrder from './TableOrder';
-import TableWaiter from './TableWaiter';
-import GuisosPublicView from './GuisosPublicView';
-import CartaBarPublicView from './CartaBarPublicView';
-import FidelidadPublicView from './FidelidadPublicView';
+const StaffPortal = lazy(() => import('./StaffPortal'));
+const EscapeRooms = lazy(() => import('./EscapeRooms'));
+const EscapeLabExternalPanel = lazy(() => import('./EscapeLabExternalPanel'));
+const LoyverseDashboard = lazy(() => import('./LoyverseDashboard'));
+const KitchenDisplay = lazy(() => import('./KitchenDisplay'));
+const BarDisplay = lazy(() => import('./BarDisplay'));
+const TableQrGenerator = lazy(() => import('./TableQrGenerator'));
+const TableOrder = lazy(() => import('./TableOrder'));
+const TableWaiter = lazy(() => import('./TableWaiter'));
+const GuisosPublicView = lazy(() => import('./GuisosPublicView'));
+const CartaBarPublicView = lazy(() => import('./CartaBarPublicView'));
+const FidelidadPublicView = lazy(() => import('./FidelidadPublicView'));
 import PrivacidadModal from './PrivacidadModal';
 import LegalView from './LegalView';
 import NotFoundView from './NotFoundView';
@@ -620,7 +620,7 @@ export default function App() {
         name: '¡PLAN DE JUEGO! — Café Bar Nexus',
         description:
           'Torneos de cartas, tardes de juegos de mesa y eventos especiales en Café Bar Nexus, Polígono Chinales, Córdoba.',
-        // TODO: Actualizar startDate con la fecha ISO exacta de la próxima edición confirmada
+        startDate: '2027-01-10T12:00:00+01:00',
         eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
         eventStatus: 'https://schema.org/EventScheduled',
         image: ['https://www.nexusgamingcenter.es/images/Plan-de-juego-10-enero-historia.jpg'],
@@ -753,27 +753,43 @@ export default function App() {
     }
   };
 
+  const routeFallback = (
+    <div className="min-h-screen bg-[#0b0f17] text-slate-300 flex items-center justify-center text-sm">
+      Cargando...
+    </div>
+  );
+
   if (subdomainRoute === 'fidelidad') {
     return (
-      <FidelidadPublicView
-        tokenQr={fidelidadToken}
-        onBack={() => {
-          if (window.location.pathname.startsWith('/fidelidad/')) {
-            window.history.pushState({}, '', '/');
-          }
-          window.location.hash = '';
-          setSubdomainRoute('main');
-        }}
-      />
+      <Suspense fallback={routeFallback}>
+        <FidelidadPublicView
+          tokenQr={fidelidadToken}
+          onBack={() => {
+            if (window.location.pathname.startsWith('/fidelidad/')) {
+              window.history.pushState({}, '', '/');
+            }
+            window.location.hash = '';
+            setSubdomainRoute('main');
+          }}
+        />
+      </Suspense>
     );
   }
 
   if (subdomainRoute === 'staff') {
-    return <StaffPortal />;
+    return (
+      <Suspense fallback={routeFallback}>
+        <StaffPortal />
+      </Suspense>
+    );
   }
 
   if (subdomainRoute === 'escape-panel') {
-    return <EscapeLabExternalPanel />;
+    return (
+      <Suspense fallback={routeFallback}>
+        <EscapeLabExternalPanel />
+      </Suspense>
+    );
   }
 
   if (subdomainRoute === 'escape') {
@@ -799,7 +815,9 @@ export default function App() {
         </header>
 
         <main className="flex-1">
-          <EscapeRooms />
+          <Suspense fallback={routeFallback}>
+            <EscapeRooms />
+          </Suspense>
         </main>
 
         <footer className="border-t border-white/10 bg-[#0e0c0e] text-slate-500 text-xs py-6 text-center">
@@ -883,30 +901,48 @@ export default function App() {
     }
 
     return (
-      <LoyverseDashboard
-        initialTab={backofficeTab}
-        onBack={() => {
-          window.location.hash = '';
-          setSubdomainRoute('main');
-        }}
-      />
+      <Suspense fallback={routeFallback}>
+        <LoyverseDashboard
+          initialTab={backofficeTab}
+          onBack={() => {
+            window.location.hash = '';
+            setSubdomainRoute('main');
+          }}
+        />
+      </Suspense>
     );
   }
 
   if (subdomainRoute === 'cocina') {
-    return <KitchenDisplay />;
+    return (
+      <Suspense fallback={routeFallback}>
+        <KitchenDisplay />
+      </Suspense>
+    );
   }
 
   if (subdomainRoute === 'barra') {
-    return <BarDisplay />;
+    return (
+      <Suspense fallback={routeFallback}>
+        <BarDisplay />
+      </Suspense>
+    );
   }
 
   if (subdomainRoute === 'qr-generator') {
-    return <TableQrGenerator onBack={() => setSubdomainRoute('main')} />;
+    return (
+      <Suspense fallback={routeFallback}>
+        <TableQrGenerator onBack={() => setSubdomainRoute('main')} />
+      </Suspense>
+    );
   }
 
   if (subdomainRoute === 'mesa') {
-    return <TableOrder />;
+    return (
+      <Suspense fallback={routeFallback}>
+        <TableOrder />
+      </Suspense>
+    );
   }
 
   if (subdomainRoute === 'waiter') {
@@ -954,7 +990,9 @@ export default function App() {
             )}
           </div>
         )}
-        <TableWaiter onBack={() => setSubdomainRoute('main')} />
+        <Suspense fallback={routeFallback}>
+          <TableWaiter onBack={() => setSubdomainRoute('main')} />
+        </Suspense>
       </>
     );
   }
@@ -1243,14 +1281,18 @@ export default function App() {
       </header>
 
       {currentView === 'guisos' ? (
-        <GuisosPublicView onIrACartaBar={() => navigateTo('bar')} />
+        <Suspense fallback={routeFallback}>
+          <GuisosPublicView onIrACartaBar={() => navigateTo('bar')} />
+        </Suspense>
       ) : currentView === 'bar' ? (
-        <CartaBarPublicView
-          key={abrirAlergenosEnBar ? 'bar-alergenos' : irANavidadEnBar ? 'bar-navidad' : 'bar'}
-          onIrAGuisos={() => navigateTo('guisos')}
-          abrirAlergenosInicial={abrirAlergenosEnBar}
-          irANavidadInicial={irANavidadEnBar}
-        />
+        <Suspense fallback={routeFallback}>
+          <CartaBarPublicView
+            key={abrirAlergenosEnBar ? 'bar-alergenos' : irANavidadEnBar ? 'bar-navidad' : 'bar'}
+            onIrAGuisos={() => navigateTo('guisos')}
+            abrirAlergenosInicial={abrirAlergenosEnBar}
+            irANavidadInicial={irANavidadEnBar}
+          />
+        </Suspense>
       ) : currentView === 'aviso-legal' || currentView === 'privacidad' || currentView === 'cookies' ? (
         <LegalView tipo={currentView} onNavigate={navigateToPath} />
       ) : currentView === 'not-found' ? (
@@ -1260,7 +1302,7 @@ export default function App() {
           <section className="max-w-6xl mx-auto px-5 pt-12 sm:pt-16 pb-4 text-center space-y-3">
             <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/40 bg-cyan-500/10 px-4 py-1 text-xs font-bold uppercase tracking-wider text-cyan-300">
               <CalendarDays className="h-3.5 w-3.5" />
-              Eventos & Comunidad · Polígono Chinales
+              Próximo evento: domingo 10/01/2027 · Polígono Chinales
             </span>
             <h1 className="font-display text-3xl sm:text-5xl font-black text-white tracking-tight">
               Eventos, torneos de cartas y juegos de mesa en Córdoba
@@ -1322,8 +1364,10 @@ export default function App() {
           <section className="relative overflow-hidden py-24 sm:py-36 border-b border-white/10">
             <div className="absolute inset-0 z-0">
               <img
-                src="https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=2000&q=85"
+                src="https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1600&q=80"
                 alt="Ambiente Gaming y Competición"
+                width={1600}
+                height={900}
                 className="w-full h-full object-cover object-center opacity-75 brightness-95 contrast-105 scale-105 transition-transform duration-1000 ease-out"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/50 to-[#0b0f17]/30" />
@@ -1505,12 +1549,21 @@ export default function App() {
       <section className="max-w-6xl mx-auto px-5 pb-10 w-full">
         <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-8 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04] grid gap-6 md:grid-cols-[0.95fr_1.05fr] items-center">
           <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#050608] aspect-[4/3] flex items-center justify-center p-2">
-            <img
-              src="/images/lateral-izq1.jpg"
-              alt="Logo de neón de Café Bar Nexus en Córdoba"
-              loading="lazy"
-              className="h-full w-full object-contain"
-            />
+            <picture className="h-full w-full flex items-center justify-center">
+              <source
+                type="image/webp"
+                srcSet="/images/lateral-izq1-640w.webp 640w, /images/lateral-izq1.webp 2000w"
+                sizes="(max-width: 768px) 92vw, 480px"
+              />
+              <img
+                src="/images/lateral-izq1.jpg"
+                alt="Logo de neón de Café Bar Nexus en Córdoba"
+                width={2000}
+                height={977}
+                loading="lazy"
+                className="h-full w-full object-contain"
+              />
+            </picture>
           </div>
           <div className="space-y-3">
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-500/10 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-amber-300">
@@ -1595,12 +1648,21 @@ export default function App() {
 
             <div className="flex flex-col justify-between gap-4 md:border-l md:border-white/10 md:pl-10">
               <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950 aspect-[4/3]">
-                <img
-                  src="/images/fachada.jpg"
-                  alt="Fachada de Café Bar Nexus en Av. de Chinales 45, 14007 Córdoba"
-                  loading="lazy"
-                  className="h-full w-full object-cover object-[center_45%]"
-                />
+                <picture className="h-full w-full block">
+                  <source
+                    type="image/webp"
+                    srcSet="/images/fachada-640w.webp 640w, /images/fachada.webp 1280w"
+                    sizes="(max-width: 768px) 92vw, 500px"
+                  />
+                  <img
+                    src="/images/fachada.jpg"
+                    alt="Fachada de Café Bar Nexus en Av. de Chinales 45, 14007 Córdoba"
+                    width={1280}
+                    height={1600}
+                    loading="lazy"
+                    className="h-full w-full object-cover object-[center_45%]"
+                  />
+                </picture>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>

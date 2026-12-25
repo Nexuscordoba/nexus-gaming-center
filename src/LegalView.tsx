@@ -125,9 +125,8 @@ export default function LegalView({ tipo, onNavigate }: LegalViewProps) {
               </a>
             </span>
           </p>
-          {/* TODO: Completar datos de inscripción en el Registro Mercantil de Córdoba (Tomo, Libro, Folio, Hoja) cuando se disponga del asiento oficial. */}
-          <p className="text-xs text-amber-300/90">
-            TODO: Datos de inscripción en el Registro Mercantil pendientes de confirmación oficial.
+          <p className="text-xs text-slate-300">
+            Registro Mercantil de Córdoba, Hoja CO-49406, IRUS 1000477753789, Inscripción 1 (folio electrónico), EUID ES14022.000388398.
           </p>
         </section>
 
