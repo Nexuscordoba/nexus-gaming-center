@@ -5,6 +5,34 @@
       "destination": "/api/:path*"
     },
     {
+      "source": "/menu-del-dia",
+      "destination": "/menu-del-dia/index.html"
+    },
+    {
+      "source": "/bar",
+      "destination": "/menu-del-dia/index.html"
+    },
+    {
+      "source": "/guisos",
+      "destination": "/guisos/index.html"
+    },
+    {
+      "source": "/eventos",
+      "destination": "/eventos/index.html"
+    },
+    {
+      "source": "/aviso-legal",
+      "destination": "/aviso-legal/index.html"
+    },
+    {
+      "source": "/privacidad",
+      "destination": "/privacidad/index.html"
+    },
+    {
+      "source": "/cookies",
+      "destination": "/cookies/index.html"
+    },
+    {
       "source": "/fidelidad/:path*",
       "destination": "/index.html"
     }

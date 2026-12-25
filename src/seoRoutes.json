@@ -1,0 +1,111 @@
+{
+  "baseUrl": "https://www.nexusgamingcenter.es",
+  "defaultOgImage": "https://www.nexusgamingcenter.es/images/fachada.jpg",
+  "routes": [
+    {
+      "path": "/",
+      "view": "home",
+      "title": "Café Bar Nexus · Menú del día y desayunos en Polígono Chinales, Córdoba",
+      "description": "Cafetería en Av. de Chinales 45, Córdoba: desayunos, menú del día casero a 12 €, guisos por encargo y eventos de juegos. Lunes a viernes de 8:00 a 17:00.",
+      "canonical": "https://www.nexusgamingcenter.es/",
+      "ogImage": "https://www.nexusgamingcenter.es/images/fachada.jpg",
+      "priority": "1.0",
+      "changefreq": "weekly",
+      "h1": "Café Bar Nexus & Gaming Center en Polígono Chinales, Córdoba",
+      "paragraphs": [
+        "Cafetería y cocina casera en Av. de Chinales 45 (Polígono Chinales), 14007 Córdoba, España. Horario de lunes a viernes de 8:00 a 17:00 (sábados y domingos cerrado).",
+        "Desayunos recién hechos desde las 8:00, menú del día casero a 12 € (medio menú 8 €, tarjeta de sellos con el 10.º gratis), guisos tradicionales por encargo, torneos de cartas coleccionables y eventos de juegos."
+      ]
+    },
+    {
+      "path": "/menu-del-dia",
+      "view": "bar",
+      "title": "Menú del día 12 € en Polígono Chinales, Córdoba · Café Bar Nexus",
+      "description": "Menú casero a 12 € con primero, segundo, pan, postre o café y bebida. Medio menú 8 €. Desayunos desde las 8:00. Av. de Chinales 45.",
+      "canonical": "https://www.nexusgamingcenter.es/menu-del-dia",
+      "ogImage": "https://www.nexusgamingcenter.es/images/pizarra-menu-12.jpg",
+      "priority": "0.9",
+      "changefreq": "daily",
+      "h1": "Menú del día 12 € y desayunos en Café Bar Nexus",
+      "paragraphs": [
+        "Menú del día casero a 12 € (primero, segundo, pan, postre o café y bebida) y medio menú a 8 €. Con nuestra tarjeta de fidelidad, el 10.º menú es gratis.",
+        "Desayunos completos desde las 8:00 de lunes a viernes en Av. de Chinales 45, 14007 Córdoba. Salón para 50 personas y salones Río Eventos hasta 700 pax."
+      ]
+    },
+    {
+      "path": "/guisos",
+      "view": "guisos",
+      "title": "Guisos caseros por encargo en Córdoba · Café Bar Nexus",
+      "description": "Guisos tradicionales de cuchara por encargo, para comer en el bar o para llevar. Apúntate gratis y paga en el local. Polígono Chinales, Córdoba.",
+      "canonical": "https://www.nexusgamingcenter.es/guisos",
+      "ogImage": "https://www.nexusgamingcenter.es/images/fachada.jpg",
+      "priority": "0.9",
+      "changefreq": "daily",
+      "h1": "Guisos de la Casa por encargo en Córdoba",
+      "paragraphs": [
+        "Guisos tradicionales de cuchara elaborados en Café Bar Nexus por encargo y preventa, disponibles para comer en sala o para llevar.",
+        "Apúntate gratis sin pago anticipado y paga en el local en Av. de Chinales 45 (Polígono Chinales), 14007 Córdoba. Consulta la tabla completa de alérgenos."
+      ]
+    },
+    {
+      "path": "/eventos",
+      "view": "eventos",
+      "title": "Eventos, torneos de cartas y juegos de mesa en Córdoba · Café Bar Nexus",
+      "description": "Torneos de cartas, tardes de juegos de mesa y eventos especiales en Café Bar Nexus, Polígono Chinales, Córdoba. Consulta el próximo evento y apúntate.",
+      "canonical": "https://www.nexusgamingcenter.es/eventos",
+      "ogImage": "https://www.nexusgamingcenter.es/images/Plan-de-juego-10-enero-historia.jpg",
+      "priority": "0.8",
+      "changefreq": "weekly",
+      "h1": "Eventos, torneos de cartas y juegos de mesa en Córdoba",
+      "paragraphs": [
+        "Torneos de cartas coleccionables, tardes de juegos de mesa y eventos especiales de comunidad en Café Bar Nexus, Av. de Chinales 45, 14007 Córdoba.",
+        "Consulta las plazas disponibles en vivo, el próximo evento programado y reserva tu asistencia directamente desde la web."
+      ]
+    },
+    {
+      "path": "/aviso-legal",
+      "view": "aviso-legal",
+      "title": "Aviso legal · Café Bar Nexus",
+      "description": "Datos del titular de la web Café Bar Nexus.",
+      "canonical": "https://www.nexusgamingcenter.es/aviso-legal",
+      "ogImage": "https://www.nexusgamingcenter.es/images/fachada.jpg",
+      "priority": "0.3",
+      "changefreq": "yearly",
+      "h1": "Aviso Legal · Café Bar Nexus",
+      "paragraphs": [
+        "Titular del sitio web https://www.nexusgamingcenter.es: Nexus Córdoba SL, NIF B93887990, domicilio en Av. de Chinales 45 (Polígono Chinales), 14007 Córdoba, España.",
+        "Contacto: cafeterianexus26@gmail.com · Teléfono y WhatsApp: 624 26 20 59."
+      ]
+    },
+    {
+      "path": "/privacidad",
+      "view": "privacidad",
+      "title": "Política de privacidad · Café Bar Nexus",
+      "description": "Cómo tratamos tus datos en Café Bar Nexus.",
+      "canonical": "https://www.nexusgamingcenter.es/privacidad",
+      "ogImage": "https://www.nexusgamingcenter.es/images/fachada.jpg",
+      "priority": "0.3",
+      "changefreq": "yearly",
+      "h1": "Política de Privacidad · Café Bar Nexus",
+      "paragraphs": [
+        "Responsable del tratamiento: Nexus Córdoba SL (NIF B93887990), Av. de Chinales 45, 14007 Córdoba, España.",
+        "Los datos facilitados en reservas de guisos, eventos o comidas de grupo se usan exclusivamente para gestionar el servicio solicitado. Derechos RGPD en cafeterianexus26@gmail.com."
+      ]
+    },
+    {
+      "path": "/cookies",
+      "view": "cookies",
+      "title": "Política de cookies · Café Bar Nexus",
+      "description": "Qué cookies usa esta web.",
+      "canonical": "https://www.nexusgamingcenter.es/cookies",
+      "ogImage": "https://www.nexusgamingcenter.es/images/fachada.jpg",
+      "priority": "0.3",
+      "changefreq": "yearly",
+      "h1": "Política de Cookies · Café Bar Nexus",
+      "paragraphs": [
+        "Información sobre el uso de cookies técnicas esenciales y almacenamiento local en https://www.nexusgamingcenter.es (Nexus Córdoba SL, NIF B93887990).",
+        "Puedes gestionar o desactivar las cookies desde la configuración de tu navegador."
+      ]
+    }
+  ]
+}

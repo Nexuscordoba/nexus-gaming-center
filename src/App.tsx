@@ -42,11 +42,14 @@ import GuisosPublicView from './GuisosPublicView';
 import CartaBarPublicView from './CartaBarPublicView';
 import FidelidadPublicView from './FidelidadPublicView';
 import PrivacidadModal from './PrivacidadModal';
+import LegalView from './LegalView';
+import NotFoundView from './NotFoundView';
+import seoConfig from './seoRoutes.json';
 import { esCampanaNavidadActiva } from './ComidasNavidadSection';
 import EventosSection from './EventosSection';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'home' | 'bar' | 'guisos'>('home');
+  const [currentView, setCurrentView] = useState<'home' | 'bar' | 'guisos' | 'eventos' | 'aviso-legal' | 'privacidad' | 'cookies' | 'not-found'>('home');
   const [abrirAlergenosEnBar, setAbrirAlergenosEnBar] = useState(false);
   const [irANavidadEnBar, setIrANavidadEnBar] = useState(false);
   const [subdomainRoute, setSubdomainRoute] = useState<'main' | 'staff' | 'escape' | 'escape-panel' | 'ventas' | 'cocina' | 'barra' | 'qr-generator' | 'mesa' | 'waiter' | 'fidelidad'>('main');
@@ -427,15 +430,20 @@ export default function App() {
         searchParams.get('tab') === 'alergenos' ||
         searchParams.get('alergenos') === '1';
 
+      const normalizedPath = (pathname.toLowerCase().replace(/\/+$/, '') || '/');
+
       if (
         hashBase === '#bar' ||
         hashBase === '#/bar' ||
         hashBase === '#redes' ||
-        pathname.toLowerCase() === '/bar' ||
+        normalizedPath === '/bar' ||
         searchParams.has('bar')
       ) {
+        if (window.location.pathname !== '/menu-del-dia' || window.location.hash) {
+          window.history.replaceState({}, '', `/menu-del-dia${window.location.search}`);
+        }
         setAbrirAlergenosEnBar(quiereAlergenos);
-        setIrANavidadEnBar(hashParams.get('tab') === 'navidad');
+        setIrANavidadEnBar(hashParams.get('tab') === 'navidad' || searchParams.get('tab') === 'navidad');
         setCurrentView('bar');
         window.scrollTo(0, 0);
       } else if (hashBase === '#navidad' || hashBase === '#/navidad' || hashBase === '#comidas-navidad' || hashBase === '#comidas-empresa') {
@@ -443,12 +451,21 @@ export default function App() {
         setIrANavidadEnBar(esCampanaNavidadActiva());
         setCurrentView('bar');
       } else if (hashBase === '#guisos' || hashBase === '#/guisos') {
+        window.history.replaceState({}, '', `/guisos${window.location.search}`);
         setAbrirAlergenosEnBar(false);
         setIrANavidadEnBar(false);
         setCurrentView('guisos');
         window.scrollTo(0, 0);
-      } else if (hashBase === '#privacidad' || hashBase === '#aviso-legal' || hashBase === '#/privacidad') {
-        setPrivacidadOpen(true);
+      } else if (hashBase === '#privacidad' || hashBase === '#/privacidad') {
+        window.history.replaceState({}, '', '/privacidad');
+        setPrivacidadOpen(false);
+        setCurrentView('privacidad');
+        window.scrollTo(0, 0);
+      } else if (hashBase === '#aviso-legal' || hashBase === '#/aviso-legal') {
+        window.history.replaceState({}, '', '/aviso-legal');
+        setPrivacidadOpen(false);
+        setCurrentView('aviso-legal');
+        window.scrollTo(0, 0);
       } else if (hash === '#staff' || hash === '#equipo') {
         setSubdomainRoute('staff');
       } else if (hash === '#escape' || hash === '#escaperooms') {
@@ -508,12 +525,40 @@ export default function App() {
       } else if (hash === '#camarero' || hash === '#/camarero' || hash === '#waiter') {
         setSubdomainRoute('waiter');
       } else if (hashBase === '#eventos' || hashBase === '#/eventos') {
-        setCurrentView('home');
+        window.history.replaceState({}, '', `/eventos${window.location.search}`);
+        setCurrentView('eventos');
         window.setTimeout(() => {
           document.getElementById('eventos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 60);
-      } else {
+      } else if (normalizedPath === '/menu-del-dia') {
+        setAbrirAlergenosEnBar(quiereAlergenos);
+        setIrANavidadEnBar(searchParams.get('tab') === 'navidad');
+        setCurrentView('bar');
+        window.scrollTo(0, 0);
+      } else if (normalizedPath === '/guisos') {
+        setAbrirAlergenosEnBar(false);
+        setIrANavidadEnBar(false);
+        setCurrentView('guisos');
+        window.scrollTo(0, 0);
+      } else if (normalizedPath === '/eventos') {
+        setCurrentView('eventos');
+        window.setTimeout(() => {
+          document.getElementById('eventos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+      } else if (normalizedPath === '/aviso-legal') {
+        setCurrentView('aviso-legal');
+        window.scrollTo(0, 0);
+      } else if (normalizedPath === '/privacidad') {
+        setCurrentView('privacidad');
+        window.scrollTo(0, 0);
+      } else if (normalizedPath === '/cookies') {
+        setCurrentView('cookies');
+        window.scrollTo(0, 0);
+      } else if (normalizedPath === '/') {
         setCurrentView('home');
+      } else {
+        setCurrentView('not-found');
+        window.scrollTo(0, 0);
       }
     };
 
@@ -526,10 +571,86 @@ export default function App() {
     };
   }, []);
 
-  const navigateTo = (view: 'home' | 'bar' | 'guisos') => {
-    window.location.hash = view === 'bar' ? 'bar' : view === 'guisos' ? 'guisos' : '';
-    setCurrentView(view);
-    window.scrollTo(0, 0);
+  useEffect(() => {
+    const debeNoIndexar = subdomainRoute !== 'main' || currentView === 'not-found';
+    let robotsMeta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.name = 'robots';
+      document.head.appendChild(robotsMeta);
+    }
+    robotsMeta.content = debeNoIndexar ? 'noindex, nofollow' : 'index, follow';
+
+    if (debeNoIndexar) return;
+
+    const routeSeo = seoConfig.routes.find((r) => r.view === currentView) || seoConfig.routes[0];
+    if (!routeSeo) return;
+
+    document.title = routeSeo.title;
+
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      let tag = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
+      if (!tag) {
+        tag = document.createElement('meta');
+        tag.setAttribute(attr, key);
+        document.head.appendChild(tag);
+      }
+      tag.content = content;
+    };
+
+    upsertMeta('name', 'description', routeSeo.description);
+    upsertMeta('property', 'og:title', routeSeo.title);
+    upsertMeta('property', 'og:description', routeSeo.description);
+    upsertMeta('property', 'og:url', routeSeo.canonical);
+    upsertMeta('property', 'og:image', routeSeo.ogImage || seoConfig.defaultOgImage);
+
+    let canonicalLink = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = routeSeo.canonical;
+  }, [subdomainRoute, currentView]);
+
+  const navigateToPath = (
+    path: '/' | '/menu-del-dia' | '/guisos' | '/eventos' | '/aviso-legal' | '/privacidad' | '/cookies'
+  ) => {
+    if (window.location.pathname !== path || window.location.hash) {
+      window.history.pushState({}, '', path);
+    }
+    if (path === '/menu-del-dia') {
+      setAbrirAlergenosEnBar(false);
+      setCurrentView('bar');
+      window.scrollTo(0, 0);
+    } else if (path === '/guisos') {
+      setAbrirAlergenosEnBar(false);
+      setIrANavidadEnBar(false);
+      setCurrentView('guisos');
+      window.scrollTo(0, 0);
+    } else if (path === '/eventos') {
+      setCurrentView('eventos');
+      window.setTimeout(() => {
+        document.getElementById('eventos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    } else if (path === '/aviso-legal' || path === '/privacidad' || path === '/cookies') {
+      setCurrentView(path.slice(1) as 'aviso-legal' | 'privacidad' | 'cookies');
+      window.scrollTo(0, 0);
+    } else {
+      setIrANavidadEnBar(false);
+      setCurrentView('home');
+      window.scrollTo(0, 0);
+    }
+  };
+
+  const navigateTo = (view: 'home' | 'bar' | 'guisos' | 'eventos') => {
+    const pathMap: Record<'home' | 'bar' | 'guisos' | 'eventos', '/' | '/menu-del-dia' | '/guisos' | '/eventos'> = {
+      home: '/',
+      bar: '/menu-del-dia',
+      guisos: '/guisos',
+      eventos: '/eventos',
+    };
+    navigateToPath(pathMap[view]);
   };
 
   useEffect(() => {
@@ -958,10 +1079,12 @@ export default function App() {
           </div>
 
           <nav className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2.5 text-sm min-w-0">
-            {currentView !== 'home' ? (
+            {currentView !== 'home' && currentView !== 'eventos' ? (
               <>
-                <button
-                  onClick={() => {
+                <a
+                  href="/menu-del-dia"
+                  onClick={(e) => {
+                    e.preventDefault();
                     setIrANavidadEnBar(false);
                     navigateTo('bar');
                   }}
@@ -974,7 +1097,7 @@ export default function App() {
                   <Coffee className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                   <span className="hidden sm:inline">Cafetería & Menú</span>
                   <span className="sm:hidden">Menú</span>
-                </button>
+                </a>
                 {esCampanaNavidadActiva() && (
                   <button
                     onClick={() => {
@@ -996,8 +1119,12 @@ export default function App() {
                     <span className="md:hidden">Navidad</span>
                   </button>
                 )}
-                <button
-                  onClick={() => navigateTo('guisos')}
+                <a
+                  href="/guisos"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo('guisos');
+                  }}
                   className={`h-9 px-2.5 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     currentView === 'guisos'
                       ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
@@ -1007,34 +1134,46 @@ export default function App() {
                   <span className="shrink-0">🍲</span>
                   <span className="hidden sm:inline">Guisos de la Casa</span>
                   <span className="sm:hidden">Guisos</span>
-                </button>
-                <button
-                  onClick={() => navigateTo('home')}
+                </a>
+                <a
+                  href="/"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo('home');
+                  }}
                   className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                   <span className="hidden sm:inline">Volver a la web principal</span>
                   <span className="sm:hidden">Volver</span>
-                </button>
+                </a>
               </>
             ) : (
               <>
-                <button 
-                  onClick={() => navigateTo('bar')} 
+                <a
+                  href="/menu-del-dia"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo('bar');
+                  }}
                   className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-slate-200 hover:text-amber-300 font-semibold transition-all flex items-center gap-1.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
                 >
                   <Coffee className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400 shrink-0" />
                   <span className="hidden sm:inline">Cafetería & Menú</span>
                   <span className="sm:hidden">Menú</span>
-                </button>
-                <button 
-                  onClick={() => navigateTo('guisos')} 
+                </a>
+                <a
+                  href="/guisos"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo('guisos');
+                  }}
                   className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-slate-200 hover:text-amber-300 font-semibold transition-all flex items-center gap-1.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
                 >
                   <span className="shrink-0">🍲</span>
                   <span className="hidden sm:inline">Guisos de la Casa</span>
                   <span className="sm:hidden">Guisos</span>
-                </button>
+                </a>
                 <a 
                   href="https://escape.nexusgamingcenter.es" 
                   className="h-9 px-2.5 sm:px-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 text-slate-200 hover:text-cyan-300 font-semibold transition-all flex items-center gap-1.5 text-xs sm:text-sm whitespace-nowrap"
@@ -1043,7 +1182,14 @@ export default function App() {
                   <span className="hidden sm:inline">Escape Rooms</span>
                   <span className="sm:hidden">Escape</span>
                 </a>
-                <a href="#eventos" className="hidden md:inline hover:text-cyan-400 transition-colors">
+                <a
+                  href="/eventos"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo('eventos');
+                  }}
+                  className="hidden md:inline hover:text-cyan-400 transition-colors"
+                >
                   Eventos
                 </a>
                 <a href="#ubicacion" className="hidden md:inline hover:text-cyan-400 transition-colors">
@@ -1064,6 +1210,10 @@ export default function App() {
           abrirAlergenosInicial={abrirAlergenosEnBar}
           irANavidadInicial={irANavidadEnBar}
         />
+      ) : currentView === 'aviso-legal' || currentView === 'privacidad' || currentView === 'cookies' ? (
+        <LegalView tipo={currentView} onNavigate={navigateToPath} />
+      ) : currentView === 'not-found' ? (
+        <NotFoundView onNavigate={navigateToPath} />
       ) : (
         /* VISTA PRINCIPAL / PORTAL GENERAL */
         <main className="flex-grow">
@@ -1202,11 +1352,10 @@ export default function App() {
                 </div>
                 <div className="mt-7 pt-4 border-t border-cyan-400/20">
                   <a
-                    href="#eventos"
+                    href="/eventos"
                     onClick={(e) => {
                       e.preventDefault();
-                      window.location.hash = 'eventos';
-                      document.getElementById('eventos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      navigateTo('eventos');
                     }}
                     className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 py-3 text-xs font-black text-slate-950 uppercase tracking-wider hover:brightness-105 transition-all shadow-[0_6px_22px_rgba(6,182,212,0.28)]"
                   >
@@ -1416,18 +1565,43 @@ export default function App() {
         <div className="max-w-6xl mx-auto px-5 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>© {new Date().getFullYear()} NEXUS CORDOBA SL. NIF: B93887990. Todos los derechos reservados.</p>
           
-          <div className="flex items-center gap-4 text-slate-400 flex-wrap">
+          <div className="flex items-center gap-3 text-slate-400 flex-wrap justify-center">
             <span className="flex items-center gap-1">
               <Shield className="h-3.5 w-3.5" /> Empresa registrada
             </span>
             <span>·</span>
-            <button
-              type="button"
-              onClick={() => setPrivacidadOpen(true)}
-              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors cursor-pointer bg-transparent border-0 text-xs"
+            <a
+              href="/aviso-legal"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToPath('/aviso-legal');
+              }}
+              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
             >
-              Política de Privacidad y Aviso Legal
-            </button>
+              Aviso Legal
+            </a>
+            <span>·</span>
+            <a
+              href="/privacidad"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToPath('/privacidad');
+              }}
+              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
+            >
+              Privacidad
+            </a>
+            <span>·</span>
+            <a
+              href="/cookies"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToPath('/cookies');
+              }}
+              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
+            >
+              Cookies
+            </a>
           </div>
         </div>
 

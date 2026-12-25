@@ -1636,12 +1636,12 @@ export default function GuisosAdminPanel({ articulosCatalogo, notificar }: Guiso
           </div>
 
           <a
-            href="#guisos"
+            href="/guisos"
             target="_blank"
             rel="noreferrer"
             className="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-3 py-1.5 rounded-xl font-black text-xs transition-all whitespace-nowrap"
           >
-            🌐 Vista Pública (#guisos)
+            🌐 Vista Pública (/guisos)
           </a>
           <button
             type="button"

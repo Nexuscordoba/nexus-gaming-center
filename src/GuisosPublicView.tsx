@@ -1865,7 +1865,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs font-black uppercase tracking-wider shadow-[0_0_20px_rgba(245,158,11,0.3)] hover:opacity-95 cursor-pointer flex items-center gap-2"
               >
                 <UtensilsCrossed className="h-3.5 w-3.5" />
-                <span>Ir a la Carta Principal (#bar)</span>
+                <span>Ir a la Carta Principal</span>
               </button>
             </div>
           </div>
@@ -1990,7 +1990,7 @@ export default function GuisosPublicView({ onIrACartaBar }: GuisosPublicViewProp
                         className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-95 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-[0_0_20px_rgba(245,158,11,0.25)] flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                       >
                         <UtensilsCrossed className="h-4 w-4" />
-                        <span>Ver Carta Principal (#bar)</span>
+                        <span>Ver Carta Principal</span>
                         <ArrowRight className="h-4 w-4" />
                       </button>
                     </div>
