@@ -102,6 +102,39 @@ for (const route of seoConfig.routes) {
   const staticContent = renderStaticBody(route);
   html = html.replace('<div id="root"></div>', `<div id="root">${staticContent}</div>`);
 
+  if (route.path === '/eventos') {
+    const eventJsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'Event',
+      name: '¡PLAN DE JUEGO! — Café Bar Nexus',
+      description: route.description,
+      eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+      eventStatus: 'https://schema.org/EventScheduled',
+      image: [route.ogImage || seoConfig.defaultOgImage],
+      location: {
+        '@type': 'Place',
+        name: 'Café Bar Nexus',
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: 'Av. de Chinales 45',
+          addressLocality: 'Córdoba',
+          postalCode: '14007',
+          addressRegion: 'Córdoba',
+          addressCountry: 'ES',
+        },
+      },
+      organizer: {
+        '@type': 'Organization',
+        name: 'Café Bar Nexus · Nexus Córdoba SL',
+        url: 'https://www.nexusgamingcenter.es/',
+      },
+    };
+    html = html.replace(
+      '</head>',
+      `    <script id="jsonld-event" type="application/ld+json">${JSON.stringify(eventJsonLd)}</script>\n  </head>`
+    );
+  }
+
   if (route.path === '/') {
     fs.writeFileSync(path.join(distDir, 'index.html'), html, 'utf8');
   } else {

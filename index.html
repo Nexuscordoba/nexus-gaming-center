@@ -29,13 +29,16 @@
     <meta property="og:image" content="https://www.nexusgamingcenter.es/images/fachada.jpg" />
 
     <!-- Datos estructurados JSON-LD (Restaurant / LocalBusiness) -->
+    <!-- TODO: Añadir propiedad "geo": { "@type": "GeoCoordinates", "latitude": ..., "longitude": ... } cuando se confirmen las coordenadas exactas de Av. de Chinales 45, 14007 Córdoba -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": ["Restaurant", "LocalBusiness"],
         "name": "Café Bar Nexus",
         "image": "https://www.nexusgamingcenter.es/images/fachada.jpg",
-        "url": "https://www.nexusgamingcenter.es/menu-del-dia",
+        "url": "https://www.nexusgamingcenter.es/",
+        "hasMenu": "https://www.nexusgamingcenter.es/menu-del-dia",
+        "acceptsReservations": true,
         "telephone": "+34 624 26 20 59",
         "priceRange": "€",
         "servesCuisine": ["Desayunos", "Cocina casera", "Menú del día", "Tapas"],

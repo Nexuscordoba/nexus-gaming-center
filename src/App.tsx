@@ -611,6 +611,47 @@ export default function App() {
       document.head.appendChild(canonicalLink);
     }
     canonicalLink.href = routeSeo.canonical;
+
+    const existingEventLd = document.getElementById('jsonld-event');
+    if (currentView === 'eventos') {
+      const eventJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'Event',
+        name: '¡PLAN DE JUEGO! — Café Bar Nexus',
+        description:
+          'Torneos de cartas, tardes de juegos de mesa y eventos especiales en Café Bar Nexus, Polígono Chinales, Córdoba.',
+        // TODO: Actualizar startDate con la fecha ISO exacta de la próxima edición confirmada
+        eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+        eventStatus: 'https://schema.org/EventScheduled',
+        image: ['https://www.nexusgamingcenter.es/images/Plan-de-juego-10-enero-historia.jpg'],
+        location: {
+          '@type': 'Place',
+          name: 'Café Bar Nexus',
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress: 'Av. de Chinales 45',
+            addressLocality: 'Córdoba',
+            postalCode: '14007',
+            addressRegion: 'Córdoba',
+            addressCountry: 'ES',
+          },
+        },
+        organizer: {
+          '@type': 'Organization',
+          name: 'Café Bar Nexus · Nexus Córdoba SL',
+          url: 'https://www.nexusgamingcenter.es/',
+        },
+      };
+      const script = existingEventLd || document.createElement('script');
+      script.id = 'jsonld-event';
+      script.setAttribute('type', 'application/ld+json');
+      script.textContent = JSON.stringify(eventJsonLd);
+      if (!existingEventLd) {
+        document.head.appendChild(script);
+      }
+    } else if (existingEventLd) {
+      existingEventLd.remove();
+    }
   }, [subdomainRoute, currentView]);
 
   const navigateToPath = (
@@ -1214,6 +1255,67 @@ export default function App() {
         <LegalView tipo={currentView} onNavigate={navigateToPath} />
       ) : currentView === 'not-found' ? (
         <NotFoundView onNavigate={navigateToPath} />
+      ) : currentView === 'eventos' ? (
+        <main className="flex-grow">
+          <section className="max-w-6xl mx-auto px-5 pt-12 sm:pt-16 pb-4 text-center space-y-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/40 bg-cyan-500/10 px-4 py-1 text-xs font-bold uppercase tracking-wider text-cyan-300">
+              <CalendarDays className="h-3.5 w-3.5" />
+              Eventos & Comunidad · Polígono Chinales
+            </span>
+            <h1 className="font-display text-3xl sm:text-5xl font-black text-white tracking-tight">
+              Eventos, torneos de cartas y juegos de mesa en Córdoba
+            </h1>
+            <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto">
+              Consulta el próximo evento en Café Bar Nexus (Av. de Chinales 45, 14007 Córdoba) y reserva tu plaza en directo.
+            </p>
+          </section>
+
+          <EventosSection />
+
+          {/* Estructura base para historial de eventos pasados */}
+          <section className="max-w-6xl mx-auto px-5 py-12 sm:py-16">
+            <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-8 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">Archivo</span>
+                  <h2 className="font-display text-2xl font-bold text-white mt-1">
+                    Historial de eventos pasados
+                  </h2>
+                </div>
+                <span className="text-xs text-slate-400">
+                  {/* TODO: Añadir crónicas reales (fecha, título, 2-3 fotos y resumen de 2 líneas) conforme se celebren ediciones */}
+                  Próximamente crónicas y galería
+                </span>
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-3">
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>Fecha: Por confirmar (TODO)</span>
+                    <span className="rounded-full bg-white/5 px-2.5 py-0.5 text-[11px] text-slate-300">Plantilla</span>
+                  </div>
+                  <h3 className="font-display text-lg font-bold text-white">
+                    Torneo / Jornada de juegos en Café Bar Nexus
+                  </h3>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="aspect-[4/3] rounded-xl border border-dashed border-white/15 bg-slate-900/60 flex items-center justify-center text-[11px] text-slate-500">
+                      Foto 1
+                    </div>
+                    <div className="aspect-[4/3] rounded-xl border border-dashed border-white/15 bg-slate-900/60 flex items-center justify-center text-[11px] text-slate-500">
+                      Foto 2
+                    </div>
+                    <div className="aspect-[4/3] rounded-xl border border-dashed border-white/15 bg-slate-900/60 flex items-center justify-center text-[11px] text-slate-500">
+                      Foto 3
+                    </div>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed line-clamp-2">
+                    Espacio reservado para el resumen de dos líneas de cada evento celebrado en nuestro salón de Av. de Chinales 45.
+                  </p>
+                </article>
+              </div>
+            </div>
+          </section>
+        </main>
       ) : (
         /* VISTA PRINCIPAL / PORTAL GENERAL */
         <main className="flex-grow">
@@ -1244,14 +1346,15 @@ export default function App() {
                 </button>
               </div>
 
-              <h1 className="font-display text-4xl sm:text-6xl lg:text-[4rem] font-black text-white tracking-tight leading-[1.08] uppercase drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]">
-                El nexo donde confluyen{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-300 to-blue-400">
-                  el juego y la comunidad
-                </span>
+              <h1 className="font-display text-4xl sm:text-6xl lg:text-[3.75rem] font-black text-white tracking-tight leading-[1.08] uppercase drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]">
+                Cafetería y menú del día en el Polígono Chinales
               </h1>
 
-              <p className="mt-6 text-base sm:text-lg text-slate-100/90 max-w-2xl mx-auto leading-relaxed drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              <p className="mt-4 text-lg sm:text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-300 to-blue-400 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                El nexo donde confluyen el juego y la comunidad
+              </p>
+
+              <p className="mt-4 text-base sm:text-lg text-slate-100/90 max-w-2xl mx-auto leading-relaxed drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
                 Cafetería y cocina casera por las mañanas, torneos oficiales de cartas coleccionables y ocio gaming en eventos especiales.
               </p>
 
@@ -1290,7 +1393,18 @@ export default function App() {
             </div>
           </section>
 
-          <section className="max-w-6xl mx-auto px-5 py-20 sm:py-24">
+          <section className="max-w-6xl mx-auto px-5 pt-14 sm:pt-16">
+            <div className="rounded-3xl border border-slate-700/60 bg-[#121824]/95 p-6 sm:p-8 shadow-xl shadow-black/30 ring-1 ring-inset ring-white/[0.04]">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-amber-300 mb-3">
+                Tu cafetería de referencia en Av. de Chinales 45, Córdoba
+              </h2>
+              <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
+                Café Bar Nexus es la cafetería del Polígono Chinales, en la Avenida de Chinales 45 de Córdoba. De lunes a viernes, de 8:00 a 17:00, servimos desayunos y un menú del día casero a 12 € con primero, segundo, pan, postre o café y bebida (medio menú, 8 €). Con nuestra tarjeta de sellos, el décimo menú te sale gratis. Además, preparamos guisos tradicionales por encargo, para comer aquí o para llevar, y organizamos torneos de cartas, tardes de juegos de mesa y eventos especiales. Tenemos terraza y salón para grupos y comidas de empresa.
+              </p>
+            </div>
+          </section>
+
+          <section className="max-w-6xl mx-auto px-5 py-16 sm:py-20">
             <div className="grid gap-7 lg:gap-8 md:grid-cols-3">
               <div 
                 onClick={() => navigateTo('bar')}
@@ -1403,9 +1517,9 @@ export default function App() {
               <Users className="h-3.5 w-3.5" />
               <span>Quiénes Somos</span>
             </div>
-            <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
               Cercanía, cocina casera y trato diario en Chinales
-            </h3>
+            </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
               En <strong className="text-white">Café Bar Nexus</strong> te recibimos cada mañana desde las 8:00 con desayunos recién hechos, menú del día casero a 12 € y el trato cercano de siempre en Chinales.
             </p>
@@ -1436,7 +1550,7 @@ export default function App() {
           <div className="grid gap-8 md:grid-cols-2">
             <div>
               <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Dónde Encontrarnos</span>
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-white mt-1.5 mb-5">Ven a conocernos en Chinales</h3>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white mt-1.5 mb-5">Ven a conocernos en Chinales</h2>
               
               <div className="space-y-4 text-sm text-slate-300">
                 <div className="flex items-start gap-3">
@@ -1561,47 +1675,106 @@ export default function App() {
         </div>
       )}
 
-      <footer className="border-t border-white/10 bg-[#090d14] text-slate-400 text-xs py-9 relative">
-        <div className="max-w-6xl mx-auto px-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© {new Date().getFullYear()} NEXUS CORDOBA SL. NIF: B93887990. Todos los derechos reservados.</p>
-          
-          <div className="flex items-center gap-3 text-slate-400 flex-wrap justify-center">
-            <span className="flex items-center gap-1">
-              <Shield className="h-3.5 w-3.5" /> Empresa registrada
-            </span>
-            <span>·</span>
-            <a
-              href="/aviso-legal"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateToPath('/aviso-legal');
-              }}
-              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
-            >
-              Aviso Legal
-            </a>
-            <span>·</span>
-            <a
-              href="/privacidad"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateToPath('/privacidad');
-              }}
-              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
-            >
-              Privacidad
-            </a>
-            <span>·</span>
-            <a
-              href="/cookies"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateToPath('/cookies');
-              }}
-              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
-            >
-              Cookies
-            </a>
+      <footer className="border-t border-white/10 bg-[#090d14] text-slate-400 text-xs py-10 relative">
+        <div className="max-w-6xl mx-auto px-5 space-y-6">
+          <div className="grid gap-6 sm:grid-cols-3 text-center sm:text-left">
+            <div className="space-y-1.5">
+              <p className="font-bold text-white">Café Bar Nexus</p>
+              <p>Av. de Chinales 45 (Polígono Chinales), 14007 Córdoba, España</p>
+              <p>Horario: Lunes a viernes, 8:00–17:00 (S–D cerrado)</p>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-bold text-white">Contacto directo</p>
+              <p>
+                WhatsApp / Tel.:{' '}
+                <a
+                  href="https://wa.me/34624262059"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-300 hover:underline font-semibold"
+                >
+                  624 26 20 59
+                </a>
+              </p>
+              <p>
+                Email:{' '}
+                <a href="mailto:cafeterianexus26@gmail.com" className="text-cyan-300 hover:underline">
+                  cafeterianexus26@gmail.com
+                </a>
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-bold text-white">Redes sociales</p>
+              <div className="flex flex-wrap justify-center sm:justify-start gap-3">
+                <a
+                  href="https://www.instagram.com/cafebarnexus/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-amber-300 hover:underline"
+                >
+                  IG @cafebarnexus
+                </a>
+                <a
+                  href="https://www.facebook.com/cafebarnexus"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-amber-300 hover:underline"
+                >
+                  FB "Café Bar Nexus"
+                </a>
+                <a
+                  href="https://www.tiktok.com/@cafebar.nexus"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-amber-300 hover:underline"
+                >
+                  TT @cafebar.nexus
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p>© {new Date().getFullYear()} NEXUS CORDOBA SL. NIF: B93887990. Todos los derechos reservados.</p>
+
+            <div className="flex items-center gap-3 text-slate-400 flex-wrap justify-center">
+              <span className="flex items-center gap-1">
+                <Shield className="h-3.5 w-3.5" /> Empresa registrada
+              </span>
+              <span>·</span>
+              <a
+                href="/aviso-legal"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToPath('/aviso-legal');
+                }}
+                className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
+              >
+                Aviso Legal
+              </a>
+              <span>·</span>
+              <a
+                href="/privacidad"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToPath('/privacidad');
+                }}
+                className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
+              >
+                Privacidad
+              </a>
+              <span>·</span>
+              <a
+                href="/cookies"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToPath('/cookies');
+                }}
+                className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors text-xs"
+              >
+                Cookies
+              </a>
+            </div>
           </div>
         </div>
 

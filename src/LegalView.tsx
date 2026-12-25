@@ -168,6 +168,7 @@ export default function LegalView({ tipo, onNavigate }: LegalViewProps) {
                 <li><strong className="text-white">Guisos de la Casa:</strong> gestión de reservas, preventas, avisos y recogida o mesa.</li>
                 <li><strong className="text-white">Eventos y Comidas de Empresa:</strong> tramitación de inscripciones, aforo y reservas de grupo.</li>
                 <li><strong className="text-white">Tarjetas de Fidelidad:</strong> gestión de sellos de menú del día y ventajas asociadas.</li>
+                <li><strong className="text-white">Comunicaciones comerciales:</strong> envío de novedades, menús o avisos promocionales únicamente cuando el usuario haya otorgado su consentimiento expreso.</li>
               </ul>
             </section>
             <section className="space-y-1.5">
@@ -185,6 +186,10 @@ export default function LegalView({ tipo, onNavigate }: LegalViewProps) {
                 </a>{' '}
                 o acudiendo a Av. de Chinales 45, 14007 Córdoba.
               </p>
+              {/* TODO: Revisar esta Política de Privacidad con la asesoría jurídica/protección de datos de Nexus Córdoba SL antes de campañas comerciales. */}
+              <p className="text-xs text-amber-300/90 pt-1">
+                TODO: Revisión pendiente con asesoría jurídica de los textos de privacidad y consentimiento comercial.
+              </p>
             </section>
           </div>
         )}
@@ -198,13 +203,16 @@ export default function LegalView({ tipo, onNavigate }: LegalViewProps) {
               </p>
             </section>
             <section className="space-y-1.5">
-              <h2 className="text-xs font-black uppercase tracking-wider text-cyan-300">2. Cookies y almacenamiento utilizados</h2>
+              <h2 className="text-xs font-black uppercase tracking-wider text-cyan-300">2. Auditoría de cookies y almacenamiento en esta web</h2>
+              <p>
+                Esta web <strong className="text-white">no utiliza cookies analíticas, publicitarias ni de seguimiento</strong>. Únicamente se emplea almacenamiento técnico esencial en el navegador:
+              </p>
               <ul className="list-disc pl-5 space-y-1">
                 <li>
-                  <strong className="text-white">Técnicas / esenciales:</strong> necesarias para la navegación, gestión de sesión de administración (Supabase Auth) y funcionamiento offline de TPV/reservas. No requieren consentimiento previo según el art. 22.2 LSSI-CE.
+                  <strong className="text-white">Almacenamiento técnico / sesión (localStorage y sessionStorage):</strong> necesario para la sesión autenticada de administración/personal (Supabase Auth), cola offline de TPV y preferencias operativas internas. Está exento de consentimiento conforme al art. 22.2 LSSI-CE.
                 </li>
                 <li>
-                  <strong className="text-white">Servicios de terceros:</strong> al cargar el mapa incrustado de Google Maps en la sección de ubicación o pasarelas de pago externas, dichos proveedores pueden establecer sus propias cookies conforme a sus políticas.
+                  <strong className="text-white">Servicios externos incrustados:</strong> el mapa interactivo de Google Maps en la sección de ubicación puede establecer cookies técnicas propias del proveedor al mostrarse.
                 </li>
               </ul>
             </section>
