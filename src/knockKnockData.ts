@@ -16,9 +16,9 @@ export const KNOCK_KNOCK_CONFIG = {
   /** Espacio colaborador en Chinales */
   espacioNombre: 'Café Bar Nexus (Chinales)',
   espacioUrl: 'https://www.nexusgamingcenter.es',
-  /** Pendiente de definir por el cliente si se usa dominio/correo propio */
+  /** Dominio y correo de contacto de Knock Knock */
   dominioPropio: 'https://escape.nexusgamingcenter.es',
-  correoContacto: '',
+  correoContacto: 'knockknockjuegos@gmail.com',
 };
 
 export interface KnockIdea {

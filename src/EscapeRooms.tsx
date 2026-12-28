@@ -1583,6 +1583,11 @@ export default function EscapeRooms() {
               Instagram {KNOCK_KNOCK_CONFIG.instagramHandle}
             </a>
           )}
+          {KNOCK_KNOCK_CONFIG.correoContacto && (
+            <a href={`mailto:${KNOCK_KNOCK_CONFIG.correoContacto}`}>
+              {KNOCK_KNOCK_CONFIG.correoContacto}
+            </a>
+          )}
         </div>
       </footer>
 
