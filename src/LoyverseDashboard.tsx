@@ -981,6 +981,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [movFecha, setMovFecha] = useState<string>(new Date().toISOString().split('T')[0]);
   const [movCategoria, setMovCategoria] = useState<string>('MATERIA_PRIMA');
   const [movTercero, setMovTercero] = useState<string>('');
+  const [tercerosHistoricos, setTercerosHistoricos] = useState<Array<{ tercero: string; tipo: string }>>([]);
+  const [tercerosCatalogoLocal, setTercerosCatalogoLocal] = useState<Array<{ nombre: string; tipo: 'GASTO' | 'INGRESO' }>>(() => {
+    try {
+      const raw = localStorage.getItem('nexus_catalogo_terceros_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [mostrarSugerenciasTercero, setMostrarSugerenciasTercero] = useState<boolean>(false);
   const [movConcepto, setMovConcepto] = useState<string>('');
   const [movNumeroFactura, setMovNumeroFactura] = useState<string>('');
   const [movModoCalculo, setMovModoCalculo] = useState<'directo' | 'inverso'>('directo');
@@ -1557,6 +1569,107 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     const texto = fecha.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
     return texto.charAt(0).toUpperCase() + texto.slice(1);
   }, [mesGastos]);
+
+  const normalizarClaveTercero = (valor: string): string =>
+    valor
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[.]/g, '')
+      .replace(/[,_\-/()"']/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const catalogoTercerosDeduplicado = useMemo(() => {
+    const mapa = new Map<
+      string,
+      {
+        clave: string;
+        nombre: string;
+        conteo: number;
+        esGasto: boolean;
+        esIngreso: boolean;
+        enProveedores: boolean;
+      }
+    >();
+
+    const registrar = (
+      nombreRaw: string,
+      opts: { tipo?: 'GASTO' | 'INGRESO'; peso?: number; enProveedores?: boolean }
+    ) => {
+      const nombreLimpio = String(nombreRaw || '').trim();
+      if (!nombreLimpio) return;
+      const clave = normalizarClaveTercero(nombreLimpio);
+      if (!clave) return;
+
+      const existente = mapa.get(clave);
+      const peso = opts.peso ?? 1;
+      if (!existente) {
+        mapa.set(clave, {
+          clave,
+          nombre: nombreLimpio,
+          conteo: peso,
+          esGasto: opts.tipo === 'GASTO' || Boolean(opts.enProveedores),
+          esIngreso: opts.tipo === 'INGRESO',
+          enProveedores: Boolean(opts.enProveedores)
+        });
+      } else {
+        existente.conteo += peso;
+        if (opts.tipo === 'GASTO' || opts.enProveedores) existente.esGasto = true;
+        if (opts.tipo === 'INGRESO') existente.esIngreso = true;
+        if (opts.enProveedores) existente.enProveedores = true;
+        // Preferir variantes con mayúsculas/minúsculas mixtas frente a todo minúsculas o todo mayúsculas
+        const esMixtoNuevo = /[a-z]/.test(nombreLimpio) && /[A-Z]/.test(nombreLimpio);
+        const esMixtoActual = /[a-z]/.test(existente.nombre) && /[A-Z]/.test(existente.nombre);
+        if (esMixtoNuevo && !esMixtoActual) {
+          existente.nombre = nombreLimpio;
+        }
+      }
+    };
+
+    for (const p of listaProveedores) {
+      const nombre = typeof p === 'string' ? p : p?.nombre || '';
+      registrar(nombre, { tipo: 'GASTO', peso: 0, enProveedores: true });
+    }
+    for (const loc of tercerosCatalogoLocal) {
+      registrar(loc.nombre, { tipo: loc.tipo, peso: 0 });
+    }
+    for (const item of tercerosHistoricos) {
+      registrar(item.tercero, {
+        tipo: item.tipo === 'INGRESO' ? 'INGRESO' : 'GASTO',
+        peso: 1
+      });
+    }
+    for (const mov of movimientosGenerales) {
+      registrar(mov.tercero, {
+        tipo: mov.tipo === 'INGRESO' ? 'INGRESO' : 'GASTO',
+        peso: tercerosHistoricos.length > 0 ? 0 : 1
+      });
+    }
+
+    return Array.from(mapa.values()).sort((a, b) => {
+      const aCoincideTipo = movTipo === 'GASTO' ? a.esGasto : a.esIngreso;
+      const bCoincideTipo = movTipo === 'GASTO' ? b.esGasto : b.esIngreso;
+      if (aCoincideTipo !== bCoincideTipo) return aCoincideTipo ? -1 : 1;
+      if (b.conteo !== a.conteo) return b.conteo - a.conteo;
+      return a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
+    });
+  }, [listaProveedores, tercerosCatalogoLocal, tercerosHistoricos, movimientosGenerales, movTipo]);
+
+  const sugerenciasTerceroFiltradas = useMemo(() => {
+    const qClave = normalizarClaveTercero(movTercero);
+    if (!qClave) return catalogoTercerosDeduplicado.slice(0, 30);
+    return catalogoTercerosDeduplicado
+      .filter((item) => item.clave.includes(qClave))
+      .slice(0, 30);
+  }, [catalogoTercerosDeduplicado, movTercero]);
+
+  const coincidenciaExactaTercero = useMemo(() => {
+    const qClave = normalizarClaveTercero(movTercero);
+    if (!qClave) return null;
+    return catalogoTercerosDeduplicado.find((item) => item.clave === qClave) || null;
+  }, [catalogoTercerosDeduplicado, movTercero]);
 
   const cargarTurnosSemanales = async () => {
     try {
@@ -2389,6 +2502,55 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   };
 
   // Métodos Módulo Ingresos y Gastos Generales
+  const cargarTercerosHistoricos = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('movimientos_generales')
+        .select('tercero, tipo')
+        .not('tercero', 'is', null);
+      if (!error && data) {
+        setTercerosHistoricos(data);
+      }
+    } catch (err) {
+      console.warn('No se pudo cargar catálogo histórico de terceros:', err);
+    }
+  };
+
+  const registrarTerceroEnCatalogo = async (nombreRaw: string, tipo: 'GASTO' | 'INGRESO') => {
+    const nombreLimpio = nombreRaw.trim();
+    if (!nombreLimpio) return;
+    const claveNueva = normalizarClaveTercero(nombreLimpio);
+    if (!claveNueva) return;
+
+    setTercerosCatalogoLocal((prev) => {
+      const yaExiste = prev.some((p) => normalizarClaveTercero(p.nombre) === claveNueva && p.tipo === tipo);
+      if (yaExiste) return prev;
+      const actualizado = [{ nombre: nombreLimpio, tipo }, ...prev].slice(0, 300);
+      try {
+        localStorage.setItem('nexus_catalogo_terceros_v1', JSON.stringify(actualizado));
+      } catch {
+        // Ignorar errores de cuota de almacenamiento
+      }
+      return actualizado;
+    });
+
+    if (tipo === 'GASTO') {
+      try {
+        const { data: provExistente } = await supabase
+          .from('proveedores')
+          .select('id')
+          .ilike('nombre', nombreLimpio)
+          .limit(1);
+        if (!provExistente || provExistente.length === 0) {
+          await supabase.from('proveedores').insert([{ nombre: nombreLimpio }]);
+          await cargarProveedores();
+        }
+      } catch {
+        // No bloquear si la tabla proveedores o su RLS no permite escritura directa
+      }
+    }
+  };
+
   const cargarMovimientosGenerales = async (mesOverride?: string) => {
     setCargandoMovimientos(true);
     try {
@@ -2858,6 +3020,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         if (error) throw error;
       }
 
+      await registrarTerceroEnCatalogo(movTercero.trim(), movTipo);
+      await cargarTercerosHistoricos();
       limpiarFormMovimiento();
 
       // Si el usuario tiene un mes distinto seleccionado, cambiar automáticamente al mes del apunte para mostrarlo
@@ -3164,14 +3328,15 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         prev.map((m) => (m.id === modalMarcarPagado.mov.id ? actualizado : m))
       );
       setModalMarcarPagado(null);
+      const esIngresoModal = modalMarcarPagado.mov.tipo === 'INGRESO';
       notificar(
         pagadoCompleto
-          ? `Pago completado (${nuevoImportePagado.toFixed(2)} € · ${fechaLimpia}).`
-          : `Abono registrado: pagado ${nuevoImportePagado.toFixed(2)} € · pendiente ${nuevoPendiente.toFixed(2)} €.`,
+          ? `${esIngresoModal ? 'Cobro' : 'Pago'} completado (${nuevoImportePagado.toFixed(2)} € · ${fechaLimpia}).`
+          : `${esIngresoModal ? 'Cobro parcial' : 'Abono'} registrado: ${esIngresoModal ? 'cobrado' : 'pagado'} ${nuevoImportePagado.toFixed(2)} € · pendiente ${nuevoPendiente.toFixed(2)} €.`,
         'ok'
       );
     } catch (err: any) {
-      notificar('Error al registrar el pago: ' + err.message, 'error');
+      notificar(`Error al registrar el ${modalMarcarPagado?.mov?.tipo === 'INGRESO' ? 'cobro' : 'pago'}: ` + err.message, 'error');
       setModalMarcarPagado((prev) => (prev ? { ...prev, procesando: false } : null));
     }
   };
@@ -3608,7 +3773,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       cargarMovimientosInventario(pageMovimientos);
       cargarProveedores();
     }
-    if (adminVerificado && tabActiva === 'gastos') cargarMovimientosGenerales();
+    if (adminVerificado && tabActiva === 'gastos') {
+      cargarMovimientosGenerales();
+      cargarProveedores();
+      cargarTercerosHistoricos();
+    }
     if (adminVerificado && tabActiva === 'configuracion') cargarMetricasCuotas();
   }, [tabActiva, adminVerificado, mesGastos, filtroFichajeEmpleado, filtroFichajeDesde, filtroFichajeHasta]);
 
@@ -7442,18 +7611,86 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       )}
                     </select>
                   </div>
-                  <div>
+                  <div className="relative">
                     <label className="text-[10px] font-black uppercase text-slate-400">
                       {movTipo === 'GASTO' ? 'Proveedor / Acreedor *' : 'Cliente / Tercero *'}
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Ej: Distribuidora S.L."
+                      autoComplete="off"
+                      placeholder={movTipo === 'GASTO' ? 'Ej: Distribuidora S.L.' : 'Ej: Clientes Cafetería'}
                       value={movTercero}
-                      onChange={(e) => setMovTercero(e.target.value)}
+                      onFocus={() => setMostrarSugerenciasTercero(true)}
+                      onBlur={() => setTimeout(() => setMostrarSugerenciasTercero(false), 150)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setMostrarSugerenciasTercero(false);
+                        }
+                      }}
+                      onChange={(e) => {
+                        setMovTercero(e.target.value);
+                        setMostrarSugerenciasTercero(true);
+                      }}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
                     />
+                    {mostrarSugerenciasTercero && (sugerenciasTerceroFiltradas.length > 0 || movTercero.trim().length > 0) && (
+                      <div className="absolute left-0 right-0 top-full mt-1 z-40 bg-slate-950 border border-slate-700 rounded-xl shadow-2xl max-h-60 overflow-y-auto divide-y divide-slate-800/70">
+                        {sugerenciasTerceroFiltradas.map((item) => {
+                          const esCoincidenciaExacta = coincidenciaExactaTercero?.clave === item.clave;
+                          return (
+                            <button
+                              key={item.clave}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setMovTercero(item.nombre);
+                                setMostrarSugerenciasTercero(false);
+                              }}
+                              className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 hover:bg-slate-800/90 transition-colors cursor-pointer ${
+                                esCoincidenciaExacta ? 'bg-cyan-950/50 text-cyan-200' : 'text-slate-200'
+                              }`}
+                            >
+                              <span className="font-bold truncate">{item.nombre}</span>
+                              <span className="flex items-center gap-1 shrink-0 text-[9px] font-black uppercase">
+                                {esCoincidenciaExacta && movTercero.trim() !== item.nombre && (
+                                  <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                                    Existente
+                                  </span>
+                                )}
+                                {item.enProveedores && (
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                    Catálogo
+                                  </span>
+                                )}
+                                {item.conteo > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">
+                                    {item.conteo}
+                                  </span>
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {movTercero.trim() && !coincidenciaExactaTercero && (
+                          <button
+                            type="button"
+                            onMouseDown={async (e) => {
+                              e.preventDefault();
+                              const nuevoNombre = movTercero.trim();
+                              setMovTercero(nuevoNombre);
+                              setMostrarSugerenciasTercero(false);
+                              await registrarTerceroEnCatalogo(nuevoNombre, movTipo);
+                              notificar(`«${nuevoNombre}» añadido al catálogo de ${movTipo === 'GASTO' ? 'proveedores' : 'terceros'}.`, 'ok');
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs font-black text-emerald-300 bg-emerald-950/30 hover:bg-emerald-900/40 flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">Añadir «{movTercero.trim()}» al catálogo</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="text-[10px] font-black uppercase text-slate-400">Concepto / Descripción *</label>
@@ -7477,7 +7714,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-black uppercase text-slate-400">Método de Pago</label>
+                    <label className="text-[10px] font-black uppercase text-slate-400">
+                      {movTipo === 'INGRESO' ? 'Método de Cobro' : 'Método de Pago'}
+                    </label>
                     <select
                       value={movMetodoPago}
                       onChange={(e) => setMovMetodoPago(e.target.value)}
@@ -7757,7 +7996,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   {/* BLOQUE ESTADO (PAGOS PARCIALES) Y CONCILIACIÓN */}
                   <div className="lg:col-span-3 space-y-2.5 bg-slate-900/50 p-3 rounded-2xl border border-slate-800">
                     <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Estado de Pago</label>
+                      <label className="text-[10px] font-black uppercase text-slate-400">
+                        {movTipo === 'INGRESO' ? 'Estado de Cobro' : 'Estado de Pago'}
+                      </label>
                       <select
                         value={movEstadoPagoModo}
                         onChange={(e) => {
@@ -7766,8 +8007,12 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                         }}
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs font-bold text-white mt-1"
                       >
-                        <option value="completo">Pagado / Cobrado completo</option>
-                        <option value="parcial">Pago Parcial (Abono)</option>
+                        <option value="completo">
+                          {movTipo === 'INGRESO' ? 'Cobrado completo' : 'Pagado completo'}
+                        </option>
+                        <option value="parcial">
+                          {movTipo === 'INGRESO' ? 'Cobro Parcial (Abono)' : 'Pago Parcial (Abono)'}
+                        </option>
                         <option value="pendiente">Pendiente (0,00 €)</option>
                       </select>
                     </div>
@@ -7813,7 +8058,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       return (
                         <div className="space-y-1.5 bg-slate-950/60 border border-cyan-500/30 rounded-xl p-2">
                           <label className="text-[9px] font-black uppercase text-cyan-300 block">
-                            Importe Pagado / Abonado (€)
+                            {movTipo === 'INGRESO' ? 'Importe Cobrado (€)' : 'Importe Pagado / Abonado (€)'}
                           </label>
                           <input
                             type="text"
@@ -7972,7 +8217,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       }`}
                       title="Filtrar rápidamente los movimientos pendientes de pago o cobro"
                     >
-                      <span>⏳ Pendientes de pago</span>
+                      <span>⏳ Pendientes</span>
                       <span
                         className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] ${
                           filtroEstadoMov === 'pendiente'
@@ -8023,8 +8268,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-300"
                     >
                       <option value="TODOS">Todos (Estado)</option>
-                      <option value="pagado">Pagados</option>
-                      <option value="parcial">Pagos parciales</option>
+                      <option value="pagado">Pagados / Cobrados</option>
+                      <option value="parcial">Pagos / Cobros parciales</option>
                       <option value="pendiente">Pendientes</option>
                     </select>
 
@@ -8040,21 +8285,25 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[65vh] rounded-2xl border border-slate-800/70">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-800 text-slate-400 uppercase text-[10px] font-black">
-                        <th className="p-3">Fecha</th>
-                        <th className="p-3">Tipo</th>
-                        <th className="p-3">Nº Factura</th>
-                        <th className="p-3">Tercero / Concepto</th>
-                        <th className="p-3 text-right">Base</th>
-                        <th className="p-3 text-center">IVA</th>
-                        <th className="p-3 text-right">Total</th>
-                        <th className="p-3 text-center">Estado</th>
-                        <th className="p-3 text-center">Banco / Conciliación</th>
-                        <th className="p-3 text-center">Adjuntos</th>
-                        <th className="p-3 text-center">Acción</th>
+                      <tr className="border-b border-slate-800 text-slate-400 uppercase text-[10px] font-black bg-[#0f172a]">
+                        <th className="p-3 sticky top-0 z-20 md:left-0 md:z-30 bg-[#0f172a] md:border-r md:border-slate-800/70 sticky-left-header">
+                          Fecha
+                        </th>
+                        <th className="p-3 sticky top-0 z-20 bg-[#0f172a]">Tipo</th>
+                        <th className="p-3 sticky top-0 z-20 bg-[#0f172a]">Nº Factura</th>
+                        <th className="p-3 sticky top-0 z-20 bg-[#0f172a]">Tercero / Concepto</th>
+                        <th className="p-3 text-right sticky top-0 z-20 bg-[#0f172a]">Base</th>
+                        <th className="p-3 text-center sticky top-0 z-20 bg-[#0f172a]">IVA</th>
+                        <th className="p-3 text-right sticky top-0 z-20 bg-[#0f172a]">Total</th>
+                        <th className="p-3 text-center sticky top-0 z-20 bg-[#0f172a]">Estado</th>
+                        <th className="p-3 text-center sticky top-0 z-20 bg-[#0f172a]">Banco / Conciliación</th>
+                        <th className="p-3 text-center sticky top-0 z-20 bg-[#0f172a]">Adjuntos</th>
+                        <th className="p-3 text-center sticky top-0 right-0 z-30 bg-[#0f172a] border-l border-slate-800/80 shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.45)] sticky-action-header">
+                          Acción
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60 font-medium">
@@ -8078,10 +8327,17 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           const tooltipTramos = rIva.tramos
                             .map((t) => `${t.tipo}%: Base ${formatearImporte4Dec(t.base)}€ + IVA ${formatearImporte4Dec(t.cuota)}€`)
                             .join(' | ');
+                          const esIngresoRow = m.tipo === 'INGRESO';
+                          const rowStickyBg =
+                            editandoMovimiento?.id === m.id
+                              ? 'bg-[#0e2a3a]'
+                              : !rp.estaPagado
+                              ? 'bg-[#1d1c16] group-hover:bg-[#262319]'
+                              : 'bg-[#0f172a] group-hover:bg-[#172136]';
                           return (
                             <tr
                               key={m.id}
-                              className={`transition-colors ${
+                              className={`group transition-colors ${
                                 editandoMovimiento?.id === m.id
                                   ? 'bg-cyan-950/30'
                                   : !rp.estaPagado
@@ -8089,7 +8345,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                   : 'hover:bg-slate-800/30'
                               }`}
                             >
-                              <td className="p-3 text-slate-300 font-mono text-[11px] whitespace-nowrap">
+                              <td
+                                className={`p-3 text-slate-300 font-mono text-[11px] whitespace-nowrap md:sticky md:left-0 md:z-10 md:border-r md:border-slate-800/70 sticky-left-cell transition-colors ${rowStickyBg}`}
+                              >
                                 {m.fecha}
                               </td>
                               <td className="p-3">
@@ -8153,12 +8411,22 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                       ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                                       : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                                   }`}
-                                  title="Pulsa para registrar abono o ajustar pago"
+                                  title={
+                                    esIngresoRow
+                                      ? 'Pulsa para registrar cobro o ajustar importe cobrado'
+                                      : 'Pulsa para registrar abono o ajustar pago'
+                                  }
                                 >
-                                  {rp.estaPagado ? 'Pagado' : rp.esParcial ? 'Parcial' : 'Pendiente'}
+                                  {rp.estaPagado
+                                    ? esIngresoRow
+                                      ? 'Cobrado'
+                                      : 'Pagado'
+                                    : rp.esParcial
+                                    ? 'Parcial'
+                                    : 'Pendiente'}
                                 </button>
                                 <div className="text-[9px] font-mono text-slate-400 mt-0.5 whitespace-nowrap">
-                                  Pag: {rp.importePagado.toFixed(2)}€ · Pend: {rp.importePendiente.toFixed(2)}€
+                                  {esIngresoRow ? 'Cob:' : 'Pag:'} {rp.importePagado.toFixed(2)}€ · Pend: {rp.importePendiente.toFixed(2)}€
                                 </div>
                               </td>
                               <td className="p-3 text-center whitespace-nowrap">
@@ -8241,16 +8509,28 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                   <span className="text-slate-600">-</span>
                                 )}
                               </td>
-                              <td className="p-3 text-center">
+                              <td
+                                className={`p-3 text-center sticky right-0 z-10 border-l border-slate-800/80 shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.45)] sticky-action-cell transition-colors ${rowStickyBg}`}
+                              >
                                 <div className="inline-flex items-center gap-1">
                                   {!rp.estaPagado && (
                                     <button
                                       type="button"
                                       onClick={() => abrirModalMarcarPagado(m)}
                                       className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[10px] font-black transition-colors cursor-pointer whitespace-nowrap"
-                                      title="Registrar abono parcial o liquidar pago"
+                                      title={
+                                        esIngresoRow
+                                          ? 'Registrar cobro parcial o liquidar cobro'
+                                          : 'Registrar abono parcial o liquidar pago'
+                                      }
                                     >
-                                      {rp.esParcial ? '+ Abono' : '✓ Pagar'}
+                                      {esIngresoRow
+                                        ? rp.esParcial
+                                          ? '+ Cobro'
+                                          : '✓ Cobrar'
+                                        : rp.esParcial
+                                        ? '+ Abono'
+                                        : '✓ Pagar'}
                                     </button>
                                   )}
                                   <button
@@ -8350,9 +8630,10 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
               </div>
             </div>
 
-            {/* MODAL RÁPIDO: REGISTRAR PAGO / ABONO PARCIAL */}
+            {/* MODAL RÁPIDO: REGISTRAR PAGO / COBRO O ABONO PARCIAL */}
             {modalMarcarPagado && (() => {
               const rpModal = obtenerResumenPagoYRetencion(modalMarcarPagado.mov);
+              const esIngresoModal = modalMarcarPagado.mov.tipo === 'INGRESO';
               return (
               <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
                 <form
@@ -8361,7 +8642,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                 >
                   <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                     <div>
-                      <h3 className="text-base font-black text-white">💳 Registrar Pago / Abono Parcial</h3>
+                      <h3 className="text-base font-black text-white">
+                        {esIngresoModal ? '💳 Registrar Cobro / Cobro Parcial' : '💳 Registrar Pago / Abono Parcial'}
+                      </h3>
                       <p className="text-xs text-slate-400 mt-0.5 truncate max-w-xs">
                         {modalMarcarPagado.mov.tercero} · {modalMarcarPagado.mov.concepto}
                       </p>
@@ -8377,15 +8660,21 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
                   <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Total a pagar {rpModal.retencionImporte > 0 ? '(Neto tras retención)' : ''}:</span>
+                      <span className="text-slate-400">
+                        Total a {esIngresoModal ? 'cobrar' : 'pagar'} {!esIngresoModal && rpModal.retencionImporte > 0 ? '(Neto tras retención)' : ''}:
+                      </span>
                       <span className="font-mono font-black text-white">{rpModal.netoAPagar.toFixed(2)} €</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Ya pagado / abonado:</span>
+                      <span className="text-slate-400">
+                        {esIngresoModal ? 'Ya cobrado:' : 'Ya pagado / abonado:'}
+                      </span>
                       <span className="font-mono font-bold text-emerald-400">{rpModal.importePagado.toFixed(2)} €</span>
                     </div>
                     <div className="flex items-center justify-between border-t border-slate-800 pt-1.5">
-                      <span className="text-slate-300 font-bold">Pendiente actual:</span>
+                      <span className="text-slate-300 font-bold">
+                        {esIngresoModal ? 'Pendiente de cobro:' : 'Pendiente actual:'}
+                      </span>
                       <span className="font-mono font-black text-amber-300 text-sm">{rpModal.importePendiente.toFixed(2)} €</span>
                     </div>
                   </div>
@@ -8406,7 +8695,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           : 'bg-slate-950 border-slate-800 text-slate-400'
                       }`}
                     >
-                      + Añadir Abono
+                      {esIngresoModal ? '+ Añadir Cobro' : '+ Añadir Abono'}
                     </button>
                     <button
                       type="button"
@@ -8423,7 +8712,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           : 'bg-slate-950 border-slate-800 text-slate-400'
                       }`}
                     >
-                      Ajustar Total Pagado
+                      {esIngresoModal ? 'Ajustar Total Cobrado' : 'Ajustar Total Pagado'}
                     </button>
                   </div>
 
@@ -8431,7 +8720,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     <div className="flex items-center justify-between">
                       <label className="text-[10px] font-black uppercase text-slate-400">
                         {modalMarcarPagado.modoPago === 'abono'
-                          ? 'Importe del abono (€)'
+                          ? esIngresoModal
+                            ? 'Importe del cobro (€)'
+                            : 'Importe del abono (€)'
+                          : esIngresoModal
+                          ? 'Importe total cobrado (€)'
                           : 'Importe total pagado (€)'}
                       </label>
                       {Math.abs(rpModal.importePendiente) > 0.005 && (
@@ -8473,7 +8766,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   {rpModal.historialPagos.length > 0 && (
                     <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2.5 space-y-1 max-h-24 overflow-y-auto">
                       <span className="text-[9px] font-black uppercase text-slate-400 block">
-                        Historial de abonos ({rpModal.historialPagos.length})
+                        Historial de {esIngresoModal ? 'cobros' : 'abonos'} ({rpModal.historialPagos.length})
                       </span>
                       {rpModal.historialPagos.map((h, i) => (
                         <div key={i} className="flex justify-between text-[10px] font-mono text-slate-300">
@@ -8486,7 +8779,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Fecha de Pago</label>
+                      <label className="text-[10px] font-black uppercase text-slate-400">
+                        {esIngresoModal ? 'Fecha de Cobro' : 'Fecha de Pago'}
+                      </label>
                       <input
                         type="date"
                         required
@@ -8502,7 +8797,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-black uppercase text-slate-400">Método de Pago</label>
+                      <label className="text-[10px] font-black uppercase text-slate-400">
+                        {esIngresoModal ? 'Método de Cobro' : 'Método de Pago'}
+                      </label>
                       <select
                         value={modalMarcarPagado.metodoPago}
                         onChange={(e) =>
@@ -8537,7 +8834,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                         Marcar como conciliado en banco
                       </span>
                       <span className="text-[10px] text-slate-400 block">
-                        Guardará la fecha de pago en conciliación bancaria (`conciliado = true`)
+                        Guardará la fecha de {esIngresoModal ? 'cobro' : 'pago'} en conciliación bancaria (`conciliado = true`)
                       </span>
                     </div>
                   </label>
@@ -8555,7 +8852,11 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       disabled={modalMarcarPagado.procesando}
                       className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider cursor-pointer shadow-lg"
                     >
-                      {modalMarcarPagado.procesando ? 'Guardando...' : '✓ Confirmar Pago'}
+                      {modalMarcarPagado.procesando
+                        ? 'Guardando...'
+                        : esIngresoModal
+                        ? '✓ Confirmar Cobro'
+                        : '✓ Confirmar Pago'}
                     </button>
                   </div>
                 </form>

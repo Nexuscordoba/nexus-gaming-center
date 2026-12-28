@@ -118,6 +118,21 @@
   border-color: #e2e8f0 !important;
 }
 
+.backoffice-light table th.sticky-action-header,
+.backoffice-light table th.sticky-left-header {
+  background-color: #f1f5f9 !important;
+}
+
+.backoffice-light table td.sticky-action-cell,
+.backoffice-light table td.sticky-left-cell {
+  background-color: #ffffff !important;
+}
+
+.backoffice-light table tbody tr:hover td.sticky-action-cell,
+.backoffice-light table tbody tr:hover td.sticky-left-cell {
+  background-color: #f8fafc !important;
+}
+
 /* Insignias y fondos semánticos suaves */
 .backoffice-light [class*="bg-emerald-500/"],
 .backoffice-light [class*="bg-emerald-600/"],
