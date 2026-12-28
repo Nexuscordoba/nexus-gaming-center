@@ -8,9 +8,9 @@ export const KNOCK_KNOCK_CONFIG = {
   telefonoDisplay: '665 588 645',
   telefonoHref: 'tel:+34665588645',
   whatsappHref: 'https://wa.me/34665588645',
-  /** Pendiente de definir por el cliente: usuario real de Instagram */
-  instagramHandle: '',
-  instagramUrl: '',
+  /** Usuario de Instagram */
+  instagramHandle: '@knockknockjuegos',
+  instagramUrl: 'https://www.instagram.com/knockknockjuegos/',
   /** Pendiente de definir por el cliente: precio de los packs */
   packPrecio: 'Consultar precio',
   /** Espacio colaborador en Chinales */
