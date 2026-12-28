@@ -793,37 +793,28 @@ export default function App() {
   }
 
   if (subdomainRoute === 'escape') {
+    // BACKUP ESCAPE ANTERIOR - REVERTIR SI HACE FALTA
+    // <div className="min-h-screen bg-[#141214] text-slate-200 font-sans flex flex-col justify-between">
+    //   <header className="border-b border-white/10 bg-[#110f11]/95 backdrop-blur px-6 py-4 flex items-center justify-between sticky top-0 z-40">
+    //     <div className="flex items-center gap-3">
+    //       <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-500/40 bg-red-600/20 text-yellow-400">
+    //         <KeyRound className="h-5 w-5" />
+    //       </div>
+    //       <span className="font-black text-white tracking-wider text-base uppercase">
+    //         ESCAPE <span className="text-[#e11d2b]">LAB</span>
+    //       </span>
+    //     </div>
+    //     <a href="https://nexusgamingcenter.es" ...>Volver a la web principal</a>
+    //   </header>
+    //   <main className="flex-1"><Suspense fallback={routeFallback}><EscapeRooms /></Suspense></main>
+    //   <footer className="border-t border-white/10 bg-[#0e0c0e] text-slate-500 text-xs py-6 text-center">
+    //     ESCAPE LAB · NEXUS CORDOBA SL · NIF: B93887990 · Av. de Chinales 45, 14007 Córdoba
+    //   </footer>
+    // </div>
     return (
-      <div className="min-h-screen bg-[#141214] text-slate-200 font-sans flex flex-col justify-between">
-        <header className="border-b border-white/10 bg-[#110f11]/95 backdrop-blur px-6 py-4 flex items-center justify-between sticky top-0 z-40">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-500/40 bg-red-600/20 text-yellow-400">
-              <KeyRound className="h-5 w-5" />
-            </div>
-            <span className="font-black text-white tracking-wider text-base uppercase">
-              ESCAPE <span className="text-[#e11d2b]">LAB</span>
-            </span>
-          </div>
-
-          <a
-            href="https://nexusgamingcenter.es"
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-yellow-400 hover:text-[#141214] hover:border-yellow-400 font-bold text-xs text-slate-200 transition-all cursor-pointer"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Volver a la web principal</span>
-          </a>
-        </header>
-
-        <main className="flex-1">
-          <Suspense fallback={routeFallback}>
-            <EscapeRooms />
-          </Suspense>
-        </main>
-
-        <footer className="border-t border-white/10 bg-[#0e0c0e] text-slate-500 text-xs py-6 text-center">
-          ESCAPE LAB · NEXUS CORDOBA SL · NIF: B93887990 · Av. de Chinales 45, 14007 Córdoba
-        </footer>
-      </div>
+      <Suspense fallback={routeFallback}>
+        <EscapeRooms />
+      </Suspense>
     );
   }
 
