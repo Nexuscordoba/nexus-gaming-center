@@ -3674,12 +3674,18 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           if (!contentType.includes('application/json')) {
             return {
               ok: false,
-              error: `El endpoint /api/resend-quota devolvió HTTP ${resp.status} (sin JSON).`
+              error: `HTTP ${resp.status} sin respuesta JSON en /api/resend-quota.`
             };
           }
           const json = await resp.json();
-          if (!resp.ok && !json?.error) {
-            return { ok: false, error: `HTTP ${resp.status} consultando /api/resend-quota.` };
+          const motivoCorto = typeof json?.error === 'string'
+            ? json.error.trim().slice(0, 180)
+            : '';
+          if (!resp.ok || json?.ok === false) {
+            return {
+              ok: false,
+              error: motivoCorto || `HTTP ${resp.status} consultando /api/resend-quota.`
+            };
           }
           return json;
         } catch (fetchErr: any) {
@@ -10282,7 +10288,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                               <div>
                                 <p className="font-bold">No se pudo leer la cuota en vivo desde Resend</p>
                                 <p className="text-[11px] text-amber-300/90 mt-0.5">
-                                  {metricasResendCuota.avisoLive} Mostrando únicamente los registros guardados en{' '}
+                                  Motivo: {metricasResendCuota.avisoLive} Mostrando únicamente los registros guardados en{' '}
                                   <code className="text-amber-200">log_envios_email</code>.
                                 </p>
                               </div>
