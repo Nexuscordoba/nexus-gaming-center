@@ -158,6 +158,7 @@ interface MetricasResendCuota {
 interface IngredienteEscandalloUI {
   ingrediente_id: string;
   nombre_ingrediente: string;
+  ingrediente_activo?: boolean;
   cantidad: number;
   unidad_uso: UnidadMedida;
   unidad_base: UnidadMedida;
@@ -823,6 +824,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   ]);
   const [nuevaCategoriaInput, setNuevaCategoriaInput] = useState('');
   const [busquedaArticulo, setBusquedaArticulo] = useState('');
+  const [filtroEstadoArticulo, setFiltroEstadoArticulo] = useState<'activos' | 'inactivos' | 'todos'>('activos');
+  const [articulosConIngredienteInactivo, setArticulosConIngredienteInactivo] = useState<Record<string, string[]>>({});
+  const [reactivandoArticuloId, setReactivandoArticuloId] = useState<string | null>(null);
   const [subtabArticulos, setSubtabArticulos] = useState<'catalogo' | 'menu_semanal' | 'escandallos'>('catalogo');
   const [modalArticuloOpen, setModalArticuloOpen] = useState(false);
 
@@ -840,6 +844,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
   const [artStockInicial, setArtStockInicial] = useState('0');
   const [artStockMinimo, setArtStockMinimo] = useState('5');
   const [artVendibleTpv, setArtVendibleTpv] = useState(true);
+  const [artActivo, setArtActivo] = useState(true);
   const [artEsCompuesto, setArtEsCompuesto] = useState(false);
   const [lineasEscandallo, setLineasEscandallo] = useState<IngredienteEscandalloUI[]>([]);
 
@@ -4166,7 +4171,6 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       const { data: arts, error: errArts } = await supabase
         .from('articulos_cafeteria')
         .select('*')
-        .eq('activo', true)
         .order('nombre', { ascending: true });
 
       if (errArts) {
@@ -4174,7 +4178,28 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         throw errArts;
       }
 
-      setArticulosMaestro(arts || []);
+      const listaArts = arts || [];
+      setArticulosMaestro(listaArts);
+
+      const mapaArtsById = new Map<string, any>();
+      listaArts.forEach((a: any) => mapaArtsById.set(String(a.id), a));
+
+      const { data: escRows } = await supabase
+        .from('escandallos_cafeteria')
+        .select('articulo_padre_id, ingrediente_id');
+
+      const mapaInactivos: Record<string, string[]> = {};
+      (escRows || []).forEach((row: any) => {
+        const ing = mapaArtsById.get(String(row.ingrediente_id));
+        if (ing && ing.activo === false) {
+          const padreId = String(row.articulo_padre_id);
+          if (!mapaInactivos[padreId]) mapaInactivos[padreId] = [];
+          if (!mapaInactivos[padreId].includes(ing.nombre)) {
+            mapaInactivos[padreId].push(ing.nombre);
+          }
+        }
+      });
+      setArticulosConIngredienteInactivo(mapaInactivos);
     } catch (err) {
       console.error('Error en cargarArticulosYCategorias:', err);
       throw err;
@@ -4500,6 +4525,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       {
         ingrediente_id: ingObj.id,
         nombre_ingrediente: ingObj.nombre,
+        ingrediente_activo: ingObj.activo !== false,
         cantidad: cant,
         unidad_uso: ingredienteUnidadUso,
         unidad_base: (ingObj.unidad_medida || 'ud') as UnidadMedida,
@@ -4532,6 +4558,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setArtStockInicial('0');
     setArtStockMinimo('5');
     setArtVendibleTpv(true);
+    setArtActivo(true);
     setArtEsCompuesto(false);
     setLineasEscandallo([]);
     setArtEsCombo(false);
@@ -4561,7 +4588,8 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
     setArtControlaStock(Boolean(art.controla_stock));
     setArtStockInicial(String(art.stock_actual || 0));
     setArtStockMinimo(String(art.stock_minimo || 0));
-    setArtVendibleTpv(Boolean(art.vendible_tpv));
+    setArtVendibleTpv(art.activo === false ? false : Boolean(art.vendible_tpv));
+    setArtActivo(art.activo !== false);
     setArtEsCombo(Boolean(art.es_combo));
     setPasosCombo(art.opciones_combo || []);
     setArtEsCompuesto(Boolean(art.es_compuesto));
@@ -4572,7 +4600,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       try {
         const { data: escData } = await supabase
           .from('escandallos_cafeteria')
-          .select('*, ingrediente:articulos_cafeteria!ingrediente_id(nombre, unidad_medida, coste_unitario)')
+          .select('*, ingrediente:articulos_cafeteria!ingrediente_id(nombre, unidad_medida, coste_unitario, activo)')
           .eq('articulo_padre_id', art.id);
 
         if (escData) {
@@ -4582,6 +4610,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             return {
               ingrediente_id: e.ingrediente_id,
               nombre_ingrediente: e.ingrediente?.nombre || 'Ingrediente',
+              ingrediente_activo: e.ingrediente?.activo !== false,
               cantidad: Number(e.cantidad),
               unidad_uso: (e.unidad_uso || 'ud') as UnidadMedida,
               unidad_base: uBase,
@@ -4651,6 +4680,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       const destinoEfectivo: 'barra' | 'cocina' = esCategoriaMenuCocina(artCategoria, artNombre)
         ? 'cocina'
         : artDestino;
+      const vendibleEfectivo = artActivo ? artVendibleTpv : false;
 
       const payloadMaestro = {
         nombre: artNombre.trim(),
@@ -4667,12 +4697,12 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
         stock_actual: stockNum,
         stock_minimo: minNum,
         es_compuesto: artEsCompuesto,
-        vendible_tpv: artVendibleTpv,
+        vendible_tpv: vendibleEfectivo,
         es_combo: artEsCombo,
         opciones_combo: artEsCombo ? pasosCombo : [],
         alergenos: artAlergenos,
         trazas: artTrazas,
-        activo: true,
+        activo: artActivo,
         updated_at: new Date().toISOString()
       };
 
@@ -4724,7 +4754,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           precio: precioNum,
           categoria: artCategoria,
           destino: destinoEfectivo,
-          activo: artVendibleTpv,
+          activo: artActivo && vendibleEfectivo,
           imagen_url: artImagenUrl.trim(),
           codigo_barras: artCodigoBarras.trim(),
           coste_unitario: costeNum,
@@ -4755,7 +4785,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
             .update(payloadCarta)
             .eq('id', existeEnCarta.id);
           if (errUpdCarta) throw errUpdCarta;
-        } else if (artVendibleTpv) {
+        } else if (vendibleEfectivo) {
           const { error: errInsCarta } = await supabase
             .from('productos_carta')
             .insert([payloadCarta]);
@@ -4774,6 +4804,32 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
       notificar('Error guardando artículo: ' + err.message, 'error');
     } finally {
       setGuardandoArticulo(false);
+    }
+  };
+
+  const reactivarArticuloRapido = async (art: any) => {
+    if (!art?.id || reactivandoArticuloId) return;
+    setReactivandoArticuloId(art.id);
+    try {
+      const { error } = await supabase
+        .from('articulos_cafeteria')
+        .update({ activo: true, updated_at: new Date().toISOString() })
+        .eq('id', art.id);
+      if (error) throw error;
+
+      if (art.vendible_tpv) {
+        await supabase
+          .from('productos_carta')
+          .update({ activo: true })
+          .eq('articulo_inventario_id', art.id);
+      }
+
+      notificar(`Artículo "${art.nombre}" reactivado correctamente.`);
+      await cargarArticulosYCategorias();
+    } catch (err: any) {
+      notificar('Error al reactivar artículo: ' + (err?.message || 'Error desconocido'), 'error');
+    } finally {
+      setReactivandoArticuloId(null);
     }
   };
 
@@ -6276,7 +6332,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                       : 'bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800'
                   }`}
                 >
-                  📦 Catálogo de Artículos ({articulosMaestro.length})
+                  📦 Catálogo de Artículos ({articulosMaestro.filter((a) => a.activo !== false).length})
                 </button>
                 <button
                   type="button"
@@ -6383,13 +6439,45 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
               {/* TABLA DE ARTÍCULOS */}
               <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-5 space-y-4">
-                <input
-                  type="text"
-                  placeholder="🔍 Buscar artículo por nombre o categoría..."
-                  value={busquedaArticulo}
-                  onChange={(e) => setBusquedaArticulo(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs font-bold text-white"
-                />
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <input
+                    type="text"
+                    placeholder="🔍 Buscar artículo por nombre o categoría..."
+                    value={busquedaArticulo}
+                    onChange={(e) => setBusquedaArticulo(e.target.value)}
+                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs font-bold text-white"
+                  />
+                  <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl p-1 shrink-0">
+                    {(
+                      [
+                        {
+                          id: 'activos',
+                          label: `Activos (${articulosMaestro.filter((a) => a.activo !== false).length})`
+                        },
+                        {
+                          id: 'inactivos',
+                          label: `Inactivos (${articulosMaestro.filter((a) => a.activo === false).length})`
+                        },
+                        { id: 'todos', label: `Todos (${articulosMaestro.length})` }
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setFiltroEstadoArticulo(f.id)}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                          filtroEstadoArticulo === f.id
+                            ? f.id === 'inactivos'
+                              ? 'bg-rose-600/30 text-rose-200 border border-rose-500/40'
+                              : 'bg-indigo-600 text-white shadow'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <div className="overflow-x-auto max-h-[540px]">
                   <table className="w-full text-left border-collapse text-xs">
@@ -6400,25 +6488,58 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                         <th className="p-3 text-center">IVA</th>
                         <th className="p-3 text-right">PVP / Coste</th>
                         <th className="p-3 text-right">Stock</th>
-                        <th className="p-3 text-center">Editar</th>
+                        <th className="p-3 text-center">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60">
-                      {articulosMaestro
-                        .filter(
-                          (a) =>
+                      {(() => {
+                        const filtrados = articulosMaestro.filter((a) => {
+                          const esActivo = a.activo !== false;
+                          if (filtroEstadoArticulo === 'activos' && !esActivo) return false;
+                          if (filtroEstadoArticulo === 'inactivos' && esActivo) return false;
+                          return (
                             a.nombre.toLowerCase().includes(busquedaArticulo.toLowerCase()) ||
                             (a.categoria || '').toLowerCase().includes(busquedaArticulo.toLowerCase())
-                        )
-                        .map((art) => {
-                          const ivaArt = Number(art.porcentaje_iva ?? art.tipo_iva ?? 10) === 21 ? 21 : 10;
+                          );
+                        });
+                        if (filtrados.length === 0) {
                           return (
-                            <tr key={art.id} className="hover:bg-slate-900/40">
+                            <tr>
+                              <td colSpan={6} className="p-6 text-center text-slate-400">
+                                {filtroEstadoArticulo === 'inactivos'
+                                  ? 'No hay artículos inactivos.'
+                                  : 'No se encontraron artículos con ese filtro.'}
+                              </td>
+                            </tr>
+                          );
+                        }
+                        return filtrados.map((art) => {
+                          const ivaArt = Number(art.porcentaje_iva ?? art.tipo_iva ?? 10) === 21 ? 21 : 10;
+                          const esInactivo = art.activo === false;
+                          const ingInactivos = articulosConIngredienteInactivo[art.id] || [];
+                          return (
+                            <tr
+                              key={art.id}
+                              className={`hover:bg-slate-900/40 ${esInactivo ? 'opacity-70 bg-slate-950/30' : ''}`}
+                            >
                               <td className="p-3 font-black text-white">
-                                {art.nombre}
+                                <span>{art.nombre}</span>
+                                {esInactivo && (
+                                  <span className="ml-2 text-[9px] font-black uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30 px-1.5 py-0.5 rounded">
+                                    Inactivo
+                                  </span>
+                                )}
                                 {!art.vendible_tpv && (
                                   <span className="ml-2 text-[9px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded">
                                     Materia Prima
+                                  </span>
+                                )}
+                                {ingInactivos.length > 0 && (
+                                  <span
+                                    title={`Contiene ingrediente(s) inactivo(s) en su escandallo: ${ingInactivos.join(', ')}`}
+                                    className="ml-2 text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded"
+                                  >
+                                    ⚠️ Ingrediente inactivo
                                   </span>
                                 )}
                               </td>
@@ -6463,17 +6584,30 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                                 )}
                               </td>
                               <td className="p-3 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => seleccionarArticuloParaEditar(art)}
-                                  className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 font-bold text-[11px]"
-                                >
-                                  ✏️ Editar
-                                </button>
+                                <div className="flex items-center justify-center gap-1.5">
+                                  {esInactivo && (
+                                    <button
+                                      type="button"
+                                      disabled={reactivandoArticuloId === art.id}
+                                      onClick={() => reactivarArticuloRapido(art)}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 font-bold text-[11px] disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {reactivandoArticuloId === art.id ? '...' : '♻️ Reactivar'}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => seleccionarArticuloParaEditar(art)}
+                                    className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 font-bold text-[11px] cursor-pointer"
+                                  >
+                                    ✏️ Editar
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );
-                        })}
+                        });
+                      })()}
                     </tbody>
                   </table>
                 </div>
@@ -6493,8 +6627,13 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   className="bg-[#0f172a] border border-slate-800 rounded-3xl p-6 space-y-4 max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl my-auto"
                 >
                   <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <h3 className="text-lg font-black text-white">
-                      {editandoArticuloId ? '✏️ Editando Artículo' : '➕ Nuevo Artículo / Receta'}
+                    <h3 className="text-lg font-black text-white flex items-center gap-2">
+                      <span>{editandoArticuloId ? '✏️ Editando Artículo' : '➕ Nuevo Artículo / Receta'}</span>
+                      {!artActivo && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                          INACTIVO
+                        </span>
+                      )}
                     </h3>
                     <button
                       type="button"
@@ -6641,11 +6780,42 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-4 pt-2 border-t border-slate-800 text-xs font-bold">
-                    <label className="flex items-center gap-2 cursor-pointer">
+                  <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-800 text-xs font-bold">
+                    <label
+                      className={`flex items-center gap-2 cursor-pointer px-2.5 py-1 rounded-lg border transition-colors ${
+                        artActivo
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                      }`}
+                    >
                       <input
                         type="checkbox"
-                        checked={artVendibleTpv}
+                        checked={artActivo}
+                        onChange={(e) => {
+                          const siguiente = e.target.checked;
+                          setArtActivo(siguiente);
+                          if (!siguiente) {
+                            setArtVendibleTpv(false);
+                          }
+                        }}
+                      />
+                      <span>Artículo activo</span>
+                      {!artActivo && (
+                        <span className="text-[9px] font-black uppercase bg-rose-500/30 text-rose-200 px-1.5 py-0.5 rounded">
+                          INACTIVO
+                        </span>
+                      )}
+                    </label>
+                    <label
+                      className={`flex items-center gap-2 ${
+                        artActivo ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
+                      }`}
+                      title={!artActivo ? 'Reactiva el artículo para mostrarlo en la Carta TPV' : undefined}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={artActivo ? artVendibleTpv : false}
+                        disabled={!artActivo}
                         onChange={(e) => setArtVendibleTpv(e.target.checked)}
                       />
                       <span>Visible en Carta TPV</span>
@@ -6692,7 +6862,7 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                           >
                             <option value="">Elegir ingrediente...</option>
                             {articulosMaestro
-                              .filter((a) => a.id !== editandoArticuloId)
+                              .filter((a) => a.id !== editandoArticuloId && a.activo !== false)
                               .map((a) => (
                                 <option key={a.id} value={a.id}>
                                   {a.nombre} ({a.coste_unitario}€/{a.unidad_medida})
@@ -6738,26 +6908,49 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
 
                       {lineasEscandallo.length > 0 && (
                         <div className="space-y-1.5 pt-2">
-                          {lineasEscandallo.map((l, idx) => (
-                            <div
-                              key={idx}
-                              className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg text-xs"
-                            >
-                              <span>
-                                <strong>{l.nombre_ingrediente}</strong> · {l.cantidad} {l.unidad_uso}
-                              </span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-amber-300 font-bold">{l.coste_calculado.toFixed(3)}€</span>
-                                <button
-                                  type="button"
-                                  onClick={() => eliminarLineaEscandallo(idx)}
-                                  className="text-rose-400 font-black"
-                                >
-                                  ✕
-                                </button>
-                              </div>
+                          {lineasEscandallo.some(
+                            (l) =>
+                              l.ingrediente_activo === false ||
+                              articulosMaestro.find((a) => a.id === l.ingrediente_id)?.activo === false
+                          ) && (
+                            <div className="bg-amber-500/10 border border-amber-500/30 text-amber-200 rounded-xl px-3 py-2 text-[11px] font-bold">
+                              ⚠️ Este escandallo incluye ingredientes marcados como inactivos. Se conserva su coste histórico para no romper el cálculo.
                             </div>
-                          ))}
+                          )}
+                          {lineasEscandallo.map((l, idx) => {
+                            const ingInactivo =
+                              l.ingrediente_activo === false ||
+                              articulosMaestro.find((a) => a.id === l.ingrediente_id)?.activo === false;
+                            return (
+                              <div
+                                key={idx}
+                                className={`flex justify-between items-center px-3 py-2 rounded-lg text-xs ${
+                                  ingInactivo
+                                    ? 'bg-amber-500/10 border border-amber-500/30'
+                                    : 'bg-slate-900'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 flex-wrap">
+                                  <strong>{l.nombre_ingrediente}</strong> · {l.cantidad} {l.unidad_uso}
+                                  {ingInactivo && (
+                                    <span className="text-[9px] font-black uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30 px-1.5 py-0.5 rounded">
+                                      Ingrediente inactivo
+                                    </span>
+                                  )}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-amber-300 font-bold">{l.coste_calculado.toFixed(3)}€</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => eliminarLineaEscandallo(idx)}
+                                    className="text-rose-400 font-black"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -6883,7 +7076,9 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-bold text-white mt-1"
                 >
                   <option value="">Seleccionar artículo...</option>
-                  {articulosMaestro.map((a) => (
+                  {articulosMaestro
+                    .filter((a) => a.activo !== false)
+                    .map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.nombre} (Stock: {Number(a.stock_actual ?? 0).toFixed(2)} {a.unidad_medida || 'ud'})
                     </option>
@@ -6982,13 +7177,14 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
                     {(() => {
+                      const activosInventario = articulosMaestro.filter((a) => a.activo !== false);
                       const filasStock = soloAlertasStock
-                        ? articulosMaestro.filter((a) => {
+                        ? activosInventario.filter((a) => {
                             const s = Number(a.stock_actual ?? 0);
                             const m = Number(a.stock_minimo ?? 0);
                             return s < 0 || s <= m;
                           })
-                        : articulosMaestro;
+                        : activosInventario;
                       if (filasStock.length === 0) {
                         return (
                           <tr>

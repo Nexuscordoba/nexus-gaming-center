@@ -382,7 +382,16 @@ export default function TableOrder() {
         });
 
         const productosNormalizados: Producto[] = data
-          .filter((p: any) => p.activo === true && !esProductoLibre(p.nombre, p.categoria))
+          .filter((p: any) => {
+            if (p.activo !== true || esProductoLibre(p.nombre, p.categoria)) return false;
+            const artVinculado =
+              (p.articulo_inventario_id && mapaPorId.get(String(p.articulo_inventario_id))) ||
+              mapaPorNombre.get(String(p.nombre || '').trim().toLowerCase());
+            if (artVinculado && (artVinculado.activo === false || artVinculado.vendible_tpv === false)) {
+              return false;
+            }
+            return true;
+          })
           .map((p: any) => {
             const artVinculado =
               (p.articulo_inventario_id && mapaPorId.get(String(p.articulo_inventario_id))) ||
