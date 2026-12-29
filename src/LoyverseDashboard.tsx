@@ -4772,12 +4772,27 @@ export default function LoyverseDashboard({ onBack, initialTab = 'resumen' }: Ba
           articulo_inventario_id: articuloIdFinal
         };
 
-        const { data: existeEnCarta, error: errBuscarCarta } = await supabase
+        let existeEnCarta: { id: any } | null = null;
+        const { data: cartaPorId, error: errBuscarPorId } = await supabase
           .from('productos_carta')
           .select('id')
-          .or(`articulo_inventario_id.eq.${articuloIdFinal},nombre.eq.${artNombre.trim()}`)
+          .eq('articulo_inventario_id', articuloIdFinal)
+          .limit(1)
           .maybeSingle();
-        if (errBuscarCarta) throw errBuscarCarta;
+        if (errBuscarPorId) throw errBuscarPorId;
+
+        if (cartaPorId) {
+          existeEnCarta = cartaPorId;
+        } else {
+          const { data: cartaPorNombre, error: errBuscarPorNombre } = await supabase
+            .from('productos_carta')
+            .select('id')
+            .eq('nombre', artNombre.trim())
+            .limit(1)
+            .maybeSingle();
+          if (errBuscarPorNombre) throw errBuscarPorNombre;
+          existeEnCarta = cartaPorNombre;
+        }
 
         if (existeEnCarta) {
           const { error: errUpdCarta } = await supabase
