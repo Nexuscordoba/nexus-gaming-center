@@ -190,61 +190,13 @@ export async function descontarStockVenta(
 
     const obsBase = contexto?.origen ? `Venta (${contexto.origen}): ${nombreLimpio}` : `Venta: ${nombreLimpio}`;
 
-    // 1. Descontar stock directo en productos_carta y/o articulos_cafeteria
-    if (artInvId && articuloMaestroDB) {
-      const resArt = await descontarStockConCAS({
-        tabla: 'articulos_cafeteria',
-        id: artInvId,
-        cantidad: cantidadVendida,
-        permitirNegativo: true
-      });
-
-      if (!resArt.ok) {
-        errores.push(`No se pudo descontar "${articuloMaestroDB.nombre}": ${resArt.motivo || 'ERROR'}`);
-      } else {
-        descontados++;
-        if (articuloMaestroDB.controla_stock !== false) {
-          if (resArt.nuevoStock !== undefined) {
-            await sincronizarStockProductosCarta(artInvId, resArt.nuevoStock);
-          }
-          const errMov = await registrarMovimientoVenta({
-            articuloId: artInvId,
-            cantidad: cantidadVendida,
-            usuario: contexto?.usuario,
-            observaciones: obsBase
-          });
-          if (errMov) errores.push(errMov);
-        }
-      }
-
-      // Si productoDB no está vinculado por articulo_inventario_id, descontarlo también
-      if (productoDB && productoDB.articulo_inventario_id !== artInvId) {
-        const resProd = await descontarStockConCAS({
-          tabla: 'productos_carta',
-          id: productoDB.id,
-          cantidad: cantidadVendida,
-          permitirNegativo: true
-        });
-        if (!resProd.ok) {
-          errores.push(`No se pudo descontar producto_carta "${productoDB.nombre || nombreLimpio}": ${resProd.motivo || 'ERROR'}`);
-        }
-      }
-    } else if (productoDB) {
-      const resProd = await descontarStockConCAS({
-        tabla: 'productos_carta',
-        id: productoDB.id,
-        cantidad: cantidadVendida,
-        permitirNegativo: true
-      });
-      if (!resProd.ok) {
-        errores.push(`No se pudo descontar producto_carta "${productoDB.nombre || nombreLimpio}": ${resProd.motivo || 'ERROR'}`);
-      } else {
-        descontados++;
-      }
-    }
-
-    // 2. Descontar variedad / sabor específico (Monster, Refrescos, Zumos/Batidos, Combinados)
-    let saborArtId = item.sabor_articulo_id || item.saborArticuloId || null;
+    // Resolver primero si el ítem corresponde a una variedad / materia prima concreta elegida en submenú
+    // (Monster, Refrescos, Zumos/Batidos, Combinados). Si es así, el stock se descuenta del artículo
+    // elegido y NO del artículo raíz/contenedor para evitar negativos y doble descuento.
+    let saborArtId: string | null =
+      item.sabor_articulo_id || item.saborArticuloId
+        ? String(item.sabor_articulo_id || item.saborArticuloId)
+        : null;
     if (!saborArtId) {
       const mVar = nombreLimpio.match(/^(?:Monster|Refresco|Zumo\s*\/\s*Batido|Combinado)\s*\((.+)\)$/i);
       if (mVar && mVar[1]) {
@@ -260,40 +212,111 @@ export async function descontarStockVenta(
             .limit(1)
             .maybeSingle();
           if (varRow?.id) {
-            saborArtId = varRow.id;
+            saborArtId = String(varRow.id);
             break;
           }
         }
       }
     }
 
-    if (saborArtId && String(saborArtId) !== String(artInvId || '')) {
-      const saborArtIdStr = String(saborArtId);
-      const resSabor = await descontarStockConCAS({
-        tabla: 'articulos_cafeteria',
-        id: saborArtId,
-        cantidad: cantidadVendida,
-        permitirNegativo: true
-      });
-      if (!resSabor.ok) {
-        errores.push(`No se pudo descontar variedad (${saborArtIdStr}): ${resSabor.motivo || 'ERROR'}`);
-      } else {
-        descontados++;
-        if (resSabor.nuevoStock !== undefined && resSabor.stockAnterior !== resSabor.nuevoStock) {
-          console.info(`[Stock] Variedad ${saborArtIdStr}: ${resSabor.stockAnterior} -> ${resSabor.nuevoStock} (-${cantidadVendida})`);
-          await sincronizarStockProductosCarta(saborArtIdStr, resSabor.nuevoStock);
-          const errMov = await registrarMovimientoVenta({
-            articuloId: saborArtIdStr,
+    const tieneVariedadSubmenu = Boolean(saborArtId && String(saborArtId) !== String(artInvId || ''));
+
+    // 1. Descontar stock directo en productos_carta y/o articulos_cafeteria
+    //    (Omitido cuando el ítem proviene de un submenú con variedad/materia prima concreta)
+    if (!tieneVariedadSubmenu) {
+      if (artInvId && articuloMaestroDB) {
+        if (articuloMaestroDB.controla_stock !== false) {
+          const resArt = await descontarStockConCAS({
+            tabla: 'articulos_cafeteria',
+            id: artInvId,
             cantidad: cantidadVendida,
-            usuario: contexto?.usuario,
-            observaciones: obsBase
+            permitirNegativo: true
           });
-          if (errMov) errores.push(errMov);
+
+          if (!resArt.ok) {
+            errores.push(`No se pudo descontar "${articuloMaestroDB.nombre}": ${resArt.motivo || 'ERROR'}`);
+          } else {
+            descontados++;
+            if (resArt.nuevoStock !== undefined) {
+              await sincronizarStockProductosCarta(artInvId, resArt.nuevoStock);
+            }
+            const errMov = await registrarMovimientoVenta({
+              articuloId: artInvId,
+              cantidad: cantidadVendida,
+              usuario: contexto?.usuario,
+              observaciones: obsBase
+            });
+            if (errMov) errores.push(errMov);
+          }
+        }
+
+        // Si productoDB no está vinculado por articulo_inventario_id, descontarlo también
+        if (productoDB && productoDB.articulo_inventario_id !== artInvId && productoDB.controla_stock !== false) {
+          const resProd = await descontarStockConCAS({
+            tabla: 'productos_carta',
+            id: productoDB.id,
+            cantidad: cantidadVendida,
+            permitirNegativo: true
+          });
+          if (!resProd.ok) {
+            errores.push(`No se pudo descontar producto_carta "${productoDB.nombre || nombreLimpio}": ${resProd.motivo || 'ERROR'}`);
+          }
+        }
+      } else if (productoDB && productoDB.controla_stock !== false) {
+        const resProd = await descontarStockConCAS({
+          tabla: 'productos_carta',
+          id: productoDB.id,
+          cantidad: cantidadVendida,
+          permitirNegativo: true
+        });
+        if (!resProd.ok) {
+          errores.push(`No se pudo descontar producto_carta "${productoDB.nombre || nombreLimpio}": ${resProd.motivo || 'ERROR'}`);
+        } else {
+          descontados++;
+        }
+      }
+    }
+
+    // 2. Descontar variedad / sabor específico (Monster, Refrescos, Zumos/Batidos, Combinados)
+    if (saborArtId && (tieneVariedadSubmenu || !artInvId)) {
+      const saborArtIdStr = String(saborArtId);
+      const { data: saborDB, error: errSaborDB } = await supabase
+        .from('articulos_cafeteria')
+        .select('id, controla_stock')
+        .eq('id', saborArtIdStr)
+        .maybeSingle();
+
+      if (errSaborDB) {
+        errores.push(`Error buscando variedad (${saborArtIdStr}): ${errSaborDB.message}`);
+      } else if (saborDB && saborDB.controla_stock !== false) {
+        const resSabor = await descontarStockConCAS({
+          tabla: 'articulos_cafeteria',
+          id: saborArtIdStr,
+          cantidad: cantidadVendida,
+          permitirNegativo: true
+        });
+        if (!resSabor.ok) {
+          errores.push(`No se pudo descontar variedad (${saborArtIdStr}): ${resSabor.motivo || 'ERROR'}`);
+        } else {
+          descontados++;
+          if (resSabor.nuevoStock !== undefined && resSabor.stockAnterior !== resSabor.nuevoStock) {
+            console.info(`[Stock] Variedad ${saborArtIdStr}: ${resSabor.stockAnterior} -> ${resSabor.nuevoStock} (-${cantidadVendida})`);
+            await sincronizarStockProductosCarta(saborArtIdStr, resSabor.nuevoStock);
+            const errMov = await registrarMovimientoVenta({
+              articuloId: saborArtIdStr,
+              cantidad: cantidadVendida,
+              usuario: contexto?.usuario,
+              observaciones: obsBase
+            });
+            if (errMov) errores.push(errMov);
+          }
         }
       }
     }
 
     // 3. Descontar ingredientes del escandallo / receta si existen
+    //    Si se eligió una variedad en submenú, se consulta el escandallo de la variedad elegida.
+    const articuloEscandalloId = tieneVariedadSubmenu ? saborArtId : artInvId;
     let lineasEscandallo: Array<{
       ingrediente_id: string;
       cantidad: number;
@@ -301,19 +324,20 @@ export async function descontarStockVenta(
       merma_porcentaje?: number;
     }> = [];
 
-    if (artInvId) {
+    if (articuloEscandalloId) {
       const { data: escData, error: escErr } = await supabase
         .from('escandallos_cafeteria')
         .select('ingrediente_id, cantidad, unidad_uso, merma_porcentaje')
-        .eq('articulo_padre_id', artInvId);
+        .eq('articulo_padre_id', articuloEscandalloId);
       if (escErr) {
-        errores.push(`Error leyendo escandallo de ${artInvId}: ${escErr.message}`);
+        errores.push(`Error leyendo escandallo de ${articuloEscandalloId}: ${escErr.message}`);
       } else if (escData && escData.length > 0) {
         lineasEscandallo = escData;
       }
     }
 
     if (
+      !tieneVariedadSubmenu &&
       lineasEscandallo.length === 0 &&
       Array.isArray(productoDB?.escandallo_json) &&
       productoDB.escandallo_json.length > 0
